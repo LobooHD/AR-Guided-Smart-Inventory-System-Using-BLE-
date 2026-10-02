@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Merged into the Unity app's manifest when the AAR is added to Assets/Plugins/Android. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Reading the RFID (NFC) chip on each tool. No location or Bluetooth access needed. -->
+    <uses-permission android:name="android.permission.NFC" />
+
+    <!-- Not required, so the store still lists the app on phones without NFC;
+         the app shows a message instead of the scan feature. -->
+    <uses-feature android:name="android.hardware.nfc" android:required="false" />
+</manifest>

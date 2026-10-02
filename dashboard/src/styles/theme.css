@@ -1,0 +1,86 @@
+/*
+ * Same tokens as the Unity app's Theme.uss: black background, cyan outlines.
+ * See docs/design/ui-style-guide.md.
+ */
+:root {
+  --gp-color-bg: #000000;
+  --gp-color-surface: #0a0f12;
+  --gp-color-accent: #00e5ff;
+  --gp-color-accent-dim: #00838f;
+  --gp-color-text: #e6fbff;
+  --gp-color-text-muted: #8fb3ba;
+  --gp-color-success: #00e676;
+  --gp-color-danger: #ff5252;
+  --gp-color-warning: #ffd740;
+
+  --gp-border-width: 2px;
+  --gp-radius: 10px;
+  --gp-space-xs: 4px;
+  --gp-space-sm: 8px;
+  --gp-space-md: 16px;
+  --gp-space-lg: 24px;
+
+  color-scheme: dark;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--gp-color-bg);
+  color: var(--gp-color-text);
+}
+
+main { max-width: 1200px; margin: 0 auto; padding: var(--gp-space-lg) var(--gp-space-md); }
+
+h1 { color: var(--gp-color-accent); margin: 0 0 var(--gp-space-md); }
+h2 { color: var(--gp-color-accent); font-size: 1.1rem; margin: var(--gp-space-lg) 0 var(--gp-space-sm); }
+
+.muted { color: var(--gp-color-text-muted); }
+.error { color: var(--gp-color-danger); min-height: 1.4em; }
+
+.card {
+  background: var(--gp-color-surface);
+  border: var(--gp-border-width) solid var(--gp-color-accent);
+  border-radius: var(--gp-radius);
+  padding: var(--gp-space-md);
+}
+
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: var(--gp-space-md); flex-wrap: wrap; }
+
+button, input, select {
+  font: inherit;
+  color: var(--gp-color-accent);
+  background: var(--gp-color-bg);
+  border: var(--gp-border-width) solid var(--gp-color-accent);
+  border-radius: var(--gp-radius);
+  padding: var(--gp-space-sm) var(--gp-space-md);
+  min-height: 44px;
+}
+input, select { color: var(--gp-color-text); border-color: var(--gp-color-accent-dim); width: 100%; }
+input:focus, select:focus { outline: none; border-color: var(--gp-color-accent); }
+button { cursor: pointer; }
+button:hover { background: var(--gp-color-surface); }
+button:focus-visible { outline: 2px solid var(--gp-color-text); outline-offset: 2px; }
+button.primary { background: var(--gp-color-accent); color: var(--gp-color-bg); font-weight: 600; }
+button.danger { color: var(--gp-color-danger); border-color: var(--gp-color-danger); }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+label { display: block; margin: var(--gp-space-sm) 0; color: var(--gp-color-text-muted); }
+
+.login { max-width: 420px; margin: 10vh auto 0; }
+
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: var(--gp-space-sm); border-bottom: 1px solid var(--gp-color-accent-dim); vertical-align: middle; }
+th { color: var(--gp-color-text-muted); font-weight: 500; }
+tr.selected td { background: var(--gp-color-surface); }
+
+.badge { display: inline-block; padding: 2px var(--gp-space-sm); border: var(--gp-border-width) solid; border-radius: var(--gp-radius); font-size: 0.85rem; }
+.badge.available, .badge.good { color: var(--gp-color-success); }
+.badge.issued { color: var(--gp-color-warning); }
+.badge.damaged { color: var(--gp-color-danger); }
+
+.actions { display: flex; gap: var(--gp-space-sm); flex-wrap: wrap; }
+.stack > * + * { margin-top: var(--gp-space-md); }

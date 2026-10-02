@@ -1,0 +1,191 @@
+/*
+ * GP theme: black background, cyan outlines.
+ * Every colour, size and border width lives here as a variable. Screens only use classes
+ * from this file, so changing the look is a one-file job. The token names match the
+ * dashboard's theme.css and docs/design/ui-style-guide.md.
+ */
+
+:root {
+    --gp-color-bg: #000000;
+    --gp-color-surface: #0A0F12;
+    --gp-color-accent: #00E5FF;          /* the cyan */
+    --gp-color-accent-dim: #00838F;
+    --gp-color-text: #E6FBFF;
+    --gp-color-text-muted: #8FB3BA;
+    --gp-color-success: #00E676;
+    --gp-color-danger: #FF5252;
+    --gp-color-warning: #FFD740;
+
+    --gp-border-width: 2px;
+    --gp-radius: 10px;
+    --gp-space-xs: 4px;
+    --gp-space-sm: 8px;
+    --gp-space-md: 16px;
+    --gp-space-lg: 24px;
+    --gp-font-sm: 28px;
+    --gp-font-md: 34px;
+    --gp-font-lg: 46px;
+    --gp-touch-min: 96px;                /* 48dp on a typical xxhdpi Samsung screen */
+}
+
+/* ---------- layout ---------- */
+
+.gp-screen {
+    flex-grow: 1;
+    background-color: var(--gp-color-bg);
+    padding: var(--gp-space-lg);
+    color: var(--gp-color-text);
+}
+
+.gp-screen--transparent {
+    background-color: rgba(0, 0, 0, 0);
+}
+
+.gp-row { flex-direction: row; align-items: center; }
+.gp-grow { flex-grow: 1; }
+.gp-hidden { display: none; }
+
+/* ---------- text ---------- */
+
+.gp-title {
+    font-size: var(--gp-font-lg);
+    -unity-font-style: bold;
+    color: var(--gp-color-accent);
+    margin-bottom: var(--gp-space-md);
+}
+
+.gp-label { font-size: var(--gp-font-md); color: var(--gp-color-text); }
+.gp-label--muted { font-size: var(--gp-font-sm); color: var(--gp-color-text-muted); }
+.gp-label--error { font-size: var(--gp-font-sm); color: var(--gp-color-danger); white-space: normal; }
+
+/* ---------- outlined surfaces ---------- */
+
+.gp-card {
+    background-color: var(--gp-color-surface);
+    border-width: var(--gp-border-width);
+    border-color: var(--gp-color-accent);
+    border-radius: var(--gp-radius);
+    padding: var(--gp-space-md);
+    margin-bottom: var(--gp-space-md);
+}
+
+/* ---------- buttons ---------- */
+
+.gp-button {
+    min-height: var(--gp-touch-min);
+    font-size: var(--gp-font-md);
+    color: var(--gp-color-accent);
+    background-color: var(--gp-color-bg);
+    border-width: var(--gp-border-width);
+    border-color: var(--gp-color-accent);
+    border-radius: var(--gp-radius);
+    margin-top: var(--gp-space-sm);
+    margin-bottom: var(--gp-space-sm);
+    transition-duration: 0.12s;
+}
+
+.gp-button:hover, .gp-button:focus { background-color: var(--gp-color-surface); }
+.gp-button:active { background-color: var(--gp-color-accent); color: var(--gp-color-bg); }
+.gp-button:disabled { border-color: var(--gp-color-accent-dim); color: var(--gp-color-accent-dim); }
+
+.gp-button--primary { background-color: var(--gp-color-accent); color: var(--gp-color-bg); -unity-font-style: bold; }
+.gp-button--danger { border-color: var(--gp-color-danger); color: var(--gp-color-danger); }
+
+/* ---------- inputs ---------- */
+
+.gp-input { margin-top: var(--gp-space-sm); margin-bottom: var(--gp-space-sm); font-size: var(--gp-font-md); }
+.gp-input > .unity-base-field__label { color: var(--gp-color-text-muted); font-size: var(--gp-font-sm); }
+.gp-input .unity-base-text-field__input {
+    min-height: var(--gp-touch-min);
+    background-color: var(--gp-color-bg);
+    color: var(--gp-color-text);
+    border-width: var(--gp-border-width);
+    border-color: var(--gp-color-accent-dim);
+    border-radius: var(--gp-radius);
+    padding-left: var(--gp-space-md);
+    padding-right: var(--gp-space-md);
+}
+.gp-input:focus .unity-base-text-field__input { border-color: var(--gp-color-accent); }
+
+.gp-toggle { font-size: var(--gp-font-sm); color: var(--gp-color-text); margin-top: var(--gp-space-sm); margin-bottom: var(--gp-space-sm); }
+.gp-toggle .unity-toggle__checkmark { border-color: var(--gp-color-accent); background-color: var(--gp-color-bg); }
+
+/* ---------- badges ---------- */
+
+.gp-badge {
+    font-size: var(--gp-font-sm);
+    border-width: var(--gp-border-width);
+    border-radius: var(--gp-radius);
+    padding-top: var(--gp-space-xs);
+    padding-bottom: var(--gp-space-xs);
+    padding-left: var(--gp-space-sm);
+    padding-right: var(--gp-space-sm);
+    margin-left: var(--gp-space-sm);
+    -unity-text-align: middle-center;
+}
+.gp-badge--available { color: var(--gp-color-success); border-color: var(--gp-color-success); }
+.gp-badge--issued { color: var(--gp-color-warning); border-color: var(--gp-color-warning); }
+.gp-badge--good { color: var(--gp-color-success); border-color: var(--gp-color-success); }
+.gp-badge--damaged { color: var(--gp-color-danger); border-color: var(--gp-color-danger); }
+
+/* ---------- filter chips ---------- */
+
+.gp-chip {
+    flex-grow: 1;
+    min-height: 72px;
+    font-size: var(--gp-font-sm);
+    color: var(--gp-color-text-muted);
+    background-color: var(--gp-color-bg);
+    border-width: var(--gp-border-width);
+    border-color: var(--gp-color-accent-dim);
+    border-radius: var(--gp-radius);
+    margin-right: var(--gp-space-sm);
+}
+.gp-chip--selected { color: var(--gp-color-bg); background-color: var(--gp-color-accent); border-color: var(--gp-color-accent); }
+
+/* ---------- list rows ---------- */
+
+.gp-list { flex-grow: 1; }
+.gp-list-row {
+    flex-direction: row;
+    align-items: center;
+    min-height: 120px;
+    padding-left: var(--gp-space-md);
+    padding-right: var(--gp-space-md);
+    border-bottom-width: 1px;
+    border-color: var(--gp-color-accent-dim);
+}
+
+/* ---------- tab bar ---------- */
+
+.gp-tabbar {
+    flex-direction: row;
+    border-top-width: var(--gp-border-width);
+    border-color: var(--gp-color-accent);
+    background-color: var(--gp-color-bg);
+    padding-top: var(--gp-space-sm);
+}
+.gp-tab {
+    flex-grow: 1;
+    min-height: var(--gp-touch-min);
+    font-size: var(--gp-font-sm);
+    color: var(--gp-color-text-muted);
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+}
+.gp-tab--active { color: var(--gp-color-accent); -unity-font-style: bold; }
+
+/* ---------- AR guidance overlay ---------- */
+
+.gp-cue {
+    font-size: 64px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    color: var(--gp-color-accent);
+    background-color: rgba(0, 0, 0, 0.6);
+    border-width: var(--gp-border-width);
+    border-color: var(--gp-color-accent);
+    border-radius: var(--gp-radius);
+    padding: var(--gp-space-md);
+}
+.gp-cue--reached { color: var(--gp-color-success); border-color: var(--gp-color-success); }

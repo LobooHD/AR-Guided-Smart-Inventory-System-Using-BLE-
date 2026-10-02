@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Read by the External Dependency Manager (installed with the Firebase SDK). The gp-native AAR
+  is written in Kotlin and needs the Kotlin runtime in the final app; this pulls it in.
+  Keep the version in step with android/gp-native/gradle/libs.versions.toml.
+-->
+<dependencies>
+  <androidPackages>
+    <androidPackage spec="org.jetbrains.kotlin:kotlin-stdlib:2.2.20" />
+  </androidPackages>
+</dependencies>

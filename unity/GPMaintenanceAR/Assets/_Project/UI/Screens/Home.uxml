@@ -1,0 +1,26 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Style src="../Theme/Theme.uss" />
+    <ui:Template name="TabBar" src="TabBar.uxml" />
+    <ui:VisualElement name="home" class="gp-screen">
+        <ui:VisualElement class="gp-row">
+            <ui:VisualElement class="gp-grow">
+                <ui:Label name="greeting" text="Hello" class="gp-title" />
+                <ui:Label name="role" class="gp-label--muted" />
+            </ui:VisualElement>
+            <ui:Button name="sign-out" text="Sign out" class="gp-button" />
+        </ui:VisualElement>
+        <ui:VisualElement class="gp-grow">
+            <ui:VisualElement class="gp-card">
+                <ui:Label text="Scan a tool" class="gp-label" />
+                <ui:Label name="scan-hint" text="Hold the back of the phone against the tool's tag." class="gp-label--muted" />
+            </ui:VisualElement>
+            <ui:VisualElement class="gp-card gp-row">
+                <ui:VisualElement class="gp-grow">
+                    <ui:Label text="Equipment" class="gp-label" />
+                    <ui:Label name="summary" text="Loading..." class="gp-label--muted" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:Instance template="TabBar" />
+    </ui:VisualElement>
+</ui:UXML>

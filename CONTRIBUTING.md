@@ -1,0 +1,34 @@
+# Contributing
+
+## Workflow
+
+1. Branch from `main`: `feature/<short-name>`, `fix/<short-name>` or `docs/<short-name>`.
+2. Keep each pull request to one change. Small PRs get reviewed faster.
+3. Add a line to `CHANGELOG.md` under **Unreleased**.
+4. CI must be green before merging.
+
+## Commit messages
+
+Use [Conventional Commits](https://www.conventionalcommits.org/):
+`feat: add return button to equipment page`, `fix: stop arrow flicker near 30 degrees`,
+`docs: explain marker placement`.
+
+## Code rules we agreed on
+
+- **No god files.** One class or concern per file. If a file passes ~250 lines, split it.
+- **Layers only point inward.** UI and AR depend on `GP.Core`; `GP.Core` depends on nothing
+  from Unity. Only `GP.App` (the composition root) knows the concrete classes.
+- **Comments explain why**, in plain sentences, for the next student who reads it.
+  Don't comment what the code already says.
+- **Security first.** Any new Firestore field or collection needs a rule and a rules test
+  in the same PR.
+- **No dead code.** Delete it; git remembers.
+
+## Running the checks locally
+
+| Part | Command |
+|---|---|
+| Unity core logic | `dotnet test unity/CoreTests` |
+| Firestore rules | `cd firebase && npm ci && npm test` (needs Java 21) |
+| Dashboard | `cd dashboard && npm ci && npm run lint && npm test && npm run build` |
+| Android plugin | `cd android/gp-native && ./gradlew :nativebridge:testDebugUnitTest` |

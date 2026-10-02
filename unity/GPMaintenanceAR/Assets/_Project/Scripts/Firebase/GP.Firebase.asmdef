@@ -1,0 +1,10 @@
+{
+  "name": "GP.Firebase",
+  "rootNamespace": "GP.Firebase",
+  "references": ["GP.Core"],
+  "autoReferenced": true,
+  "defineConstraints": ["GP_FIREBASE"],
+  "versionDefines": [
+    { "name": "com.google.firebase.firestore", "expression": "13.0.0", "define": "GP_FIREBASE" }
+  ]
+}

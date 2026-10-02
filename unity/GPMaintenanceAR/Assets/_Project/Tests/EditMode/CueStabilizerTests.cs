@@ -1,0 +1,42 @@
+using GP.Core.Navigation;
+using NUnit.Framework;
+
+namespace GP.Core.Tests
+{
+    public class CueStabilizerTests
+    {
+        [Test]
+        public void TakesFirstCueStraightAway()
+        {
+            var stabilizer = new CueStabilizer(3);
+            Assert.AreEqual(GuidanceCue.Left, stabilizer.Push(GuidanceCue.Left));
+        }
+
+        [Test]
+        public void IgnoresOneFrameFlicker()
+        {
+            var stabilizer = new CueStabilizer(3);
+            stabilizer.Push(GuidanceCue.Forward);
+            stabilizer.Push(GuidanceCue.Left);
+            Assert.AreEqual(GuidanceCue.Forward, stabilizer.Push(GuidanceCue.Forward));
+        }
+
+        [Test]
+        public void SwitchesAfterEnoughFrames()
+        {
+            var stabilizer = new CueStabilizer(3);
+            stabilizer.Push(GuidanceCue.Forward);
+            stabilizer.Push(GuidanceCue.Left);
+            stabilizer.Push(GuidanceCue.Left);
+            Assert.AreEqual(GuidanceCue.Left, stabilizer.Push(GuidanceCue.Left));
+        }
+
+        [Test]
+        public void ReachedWinsImmediately()
+        {
+            var stabilizer = new CueStabilizer(10);
+            stabilizer.Push(GuidanceCue.ToolClose);
+            Assert.AreEqual(GuidanceCue.Reached, stabilizer.Push(GuidanceCue.Reached));
+        }
+    }
+}

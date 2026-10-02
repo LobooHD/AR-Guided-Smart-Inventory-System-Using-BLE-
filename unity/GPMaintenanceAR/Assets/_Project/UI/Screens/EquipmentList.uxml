@@ -1,0 +1,16 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Style src="../Theme/Theme.uss" />
+    <ui:Template name="TabBar" src="TabBar.uxml" />
+    <ui:VisualElement name="equipment-list" class="gp-screen">
+        <ui:Label text="All equipment" class="gp-title" />
+        <ui:TextField name="search" label="Search" max-length="60" class="gp-input" />
+        <ui:VisualElement class="gp-row" style="margin-bottom: 16px;">
+            <ui:Button name="filter-all" text="All" class="gp-chip gp-chip--selected" />
+            <ui:Button name="filter-available" text="Available" class="gp-chip" />
+            <ui:Button name="filter-issued" text="In use" class="gp-chip" />
+        </ui:VisualElement>
+        <ui:Label name="empty" text="No equipment matches." class="gp-label--muted gp-hidden" />
+        <ui:ListView name="list" fixed-item-height="120" selection-type="Single" class="gp-list" />
+        <ui:Instance template="TabBar" />
+    </ui:VisualElement>
+</ui:UXML>

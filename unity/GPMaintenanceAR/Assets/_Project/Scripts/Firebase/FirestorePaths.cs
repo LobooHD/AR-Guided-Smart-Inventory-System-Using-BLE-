@@ -1,0 +1,13 @@
+namespace GP.Firebase
+{
+    /// <summary>Collection and field names, in one place so a typo cannot hide in a query.</summary>
+    internal static class FirestorePaths
+    {
+        public const string Users = "users";
+        public const string Equipment = "equipment";
+        public const string ConditionNotes = "conditionNotes";
+        public const string Tags = "tags";
+        public const string Locations = "locations";
+        public const string TrackingLogs = "trackingLogs";
+    }
+}

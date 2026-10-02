@@ -1,0 +1,190 @@
+rules_version = '2';
+
+// Access rules for the GP inventory. Everything is denied unless a rule below allows it.
+// The schema these rules enforce is described in docs/architecture/database-schema.md.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- who is asking ----------
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function profilePath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function profile() {
+      return get(profilePath()).data;
+    }
+
+    // A signed-in user only counts if an admin created their profile and it is not disabled.
+    function isActive() {
+      return signedIn() && exists(profilePath()) && profile().active == true;
+    }
+
+    function isAdmin() {
+      return isActive() && profile().role == 'admin';
+    }
+
+    function isTechnician() {
+      return isActive() && profile().role in ['technician', 'admin'];
+    }
+
+    // ---------- helpers ----------
+
+    function changedOnly(fields) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+    }
+
+    function stampedNow(data) {
+      return data.updatedAt == request.time && data.updatedBy == request.auth.uid;
+    }
+
+    function logPath(logId) {
+      return /databases/$(database)/documents/trackingLogs/$(logId);
+    }
+
+    // The equipment write must point at a brand new log, written in the same batch,
+    // by the same user, for the same tool and action.
+    function hasMatchingNewLog(equipmentId, action) {
+      let logId = request.resource.data.lastLogId;
+      let log = getAfter(logPath(logId)).data;
+      return !exists(logPath(logId))
+        && log.equipmentId == equipmentId
+        && log.action == action
+        && log.userUid == request.auth.uid;
+    }
+
+    // ---------- users ----------
+
+    function validUser(d) {
+      return d.keys().hasAll(['displayName', 'email', 'employeeId', 'role', 'active', 'createdAt'])
+        && d.keys().hasOnly(['displayName', 'email', 'employeeId', 'role', 'active', 'createdAt'])
+        && d.displayName is string && d.displayName.size() > 0 && d.displayName.size() <= 80
+        && d.email is string
+        && d.employeeId is string
+        && d.role in ['admin', 'technician', 'employee']
+        && d.active is bool
+        && d.createdAt is timestamp;
+    }
+
+    match /users/{uid} {
+      allow read: if (signedIn() && request.auth.uid == uid) || isAdmin();
+      // Nobody edits their own profile, so nobody can promote themselves.
+      allow create, update: if isAdmin() && validUser(request.resource.data);
+      allow delete: if isAdmin() && uid != request.auth.uid;
+    }
+
+    // ---------- equipment ----------
+
+    function validEquipment(d) {
+      let fields = ['name', 'category', 'serialNumber', 'nfcTagId', 'locationId',
+                    'status', 'condition', 'holderUid', 'holderName', 'lastUserUid',
+                    'lastUserName', 'lastLogId', 'updatedAt', 'updatedBy'];
+      return d.keys().hasAll(fields) && d.keys().hasOnly(fields)
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 80
+        && d.status in ['available', 'issued']
+        && d.condition in ['good', 'damaged']
+        // An issued tool always has a holder, an available one never does.
+        && (d.status == 'issued') == (d.holderUid != null)
+        && (d.holderUid == null) == (d.holderName == null);
+    }
+
+    function isIssueToSelf(equipmentId) {
+      let next = request.resource.data;
+      return isActive()
+        && resource.data.status == 'available'
+        && resource.data.condition == 'good'
+        && next.status == 'issued'
+        && next.holderUid == request.auth.uid && next.holderName == profile().displayName
+        && next.lastUserUid == request.auth.uid && next.lastUserName == profile().displayName
+        && stampedNow(next)
+        && changedOnly(['status', 'holderUid', 'holderName', 'lastUserUid', 'lastUserName',
+                        'lastLogId', 'updatedAt', 'updatedBy'])
+        && hasMatchingNewLog(equipmentId, 'issue');
+    }
+
+    function isReturnByHolder(equipmentId) {
+      let next = request.resource.data;
+      return isActive()
+        && resource.data.status == 'issued'
+        && resource.data.holderUid == request.auth.uid
+        && next.status == 'available'
+        && next.holderUid == null && next.holderName == null
+        && stampedNow(next)
+        && changedOnly(['status', 'holderUid', 'holderName', 'lastLogId', 'updatedAt', 'updatedBy'])
+        && hasMatchingNewLog(equipmentId, 'return');
+    }
+
+    function isConditionChange(equipmentId) {
+      let next = request.resource.data;
+      return isTechnician()
+        && next.condition in ['good', 'damaged']
+        && stampedNow(next)
+        && changedOnly(['condition', 'lastLogId', 'updatedAt', 'updatedBy'])
+        && hasMatchingNewLog(equipmentId, 'condition');
+    }
+
+    match /equipment/{equipmentId} {
+      allow read: if isActive();
+      allow create: if isAdmin() && validEquipment(request.resource.data);
+      allow delete: if isAdmin();
+      allow update: if validEquipment(request.resource.data) && (
+        isAdmin()
+        || isIssueToSelf(equipmentId)
+        || isReturnByHolder(equipmentId)
+        || isConditionChange(equipmentId)
+      );
+
+      match /conditionNotes/{noteId} {
+        allow read: if isActive();
+        allow create: if isTechnician()
+          && request.resource.data.keys().hasOnly(['authorUid', 'authorName', 'condition', 'message', 'createdAt'])
+          && request.resource.data.authorUid == request.auth.uid
+          && request.resource.data.authorName == profile().displayName
+          && request.resource.data.condition in ['good', 'damaged']
+          && request.resource.data.message is string
+          && request.resource.data.message.size() > 0
+          && request.resource.data.message.size() <= 500
+          && request.resource.data.createdAt == request.time;
+        // Notes are evidence. They are never edited or removed.
+        allow update, delete: if false;
+      }
+    }
+
+    // ---------- tracking logs ----------
+
+    match /trackingLogs/{logId} {
+      allow read: if isTechnician() || (isActive() && resource.data.userUid == request.auth.uid);
+
+      // A log can only be written together with the equipment change it describes.
+      allow create: if isActive()
+        && request.resource.data.keys().hasOnly(['equipmentId', 'userUid', 'userName', 'action', 'locationId', 'at'])
+        && request.resource.data.userUid == request.auth.uid
+        && request.resource.data.userName == profile().displayName
+        && request.resource.data.action in ['issue', 'return', 'condition']
+        && request.resource.data.at == request.time
+        && getAfter(/databases/$(database)/documents/equipment/$(request.resource.data.equipmentId)).data.lastLogId == logId;
+
+      allow update, delete: if false;
+    }
+
+    // ---------- reference data ----------
+
+    match /tags/{tagId} {
+      allow read: if isActive();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['kind', 'equipmentId'])
+        && request.resource.data.kind == 'nfc'
+        && request.resource.data.equipmentId is string;
+      allow delete: if isAdmin();
+    }
+
+    match /locations/{locationId} {
+      allow read: if isActive();
+      allow write: if isAdmin();
+    }
+  }
+}

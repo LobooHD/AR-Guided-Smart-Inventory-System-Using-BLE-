@@ -1,0 +1,12 @@
+# Docs
+
+| Folder | What's inside |
+|---|---|
+| [research/](research/01-technology-research.md) | Stage 1 research: RFID chips, AR, database choice, versions |
+| [adr/](adr/) | Architecture decisions, one per file |
+| [architecture/frontend.md](architecture/frontend.md) | Unity app layers, screens, AR flow; dashboard modules |
+| [architecture/backend.md](architecture/backend.md) | Firebase setup, environments, deploys |
+| [architecture/database-schema.md](architecture/database-schema.md) | Every collection and field, and how issue/return stays honest |
+| [design/ui-style-guide.md](design/ui-style-guide.md) | Black and cyan tokens, components, contrast |
+| [security/threat-model.md](security/threat-model.md) | Threats, controls, known gaps |
+| [setup/getting-started.md](setup/getting-started.md) | Install, run, connect Firebase, set up tags |

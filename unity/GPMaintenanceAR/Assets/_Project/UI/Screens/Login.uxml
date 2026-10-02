@@ -1,0 +1,14 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Style src="../Theme/Theme.uss" />
+    <ui:VisualElement name="login" class="gp-screen" style="justify-content: center;">
+        <ui:Label text="GP Maintenance" class="gp-title" />
+        <ui:Label text="Sign in with your company account" class="gp-label--muted" />
+        <ui:VisualElement class="gp-card">
+            <ui:TextField name="email" label="Email" keyboard-type="EmailAddress" max-length="120" class="gp-input" />
+            <ui:TextField name="password" label="Password" password="true" max-length="128" class="gp-input" />
+            <ui:Toggle name="remember-me" label="Remember me" class="gp-toggle" />
+            <ui:Label name="error" class="gp-label--error gp-hidden" />
+            <ui:Button name="sign-in" text="Sign in" class="gp-button gp-button--primary" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

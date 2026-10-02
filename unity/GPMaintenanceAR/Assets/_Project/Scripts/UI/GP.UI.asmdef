@@ -1,0 +1,6 @@
+{
+  "name": "GP.UI",
+  "rootNamespace": "GP.UI",
+  "references": ["GP.Core"],
+  "autoReferenced": true
+}

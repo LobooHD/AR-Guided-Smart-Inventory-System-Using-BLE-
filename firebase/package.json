@@ -1,0 +1,29 @@
+{
+  "name": "gp-firebase",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Firestore rules, rules tests and seed data for the GP inventory",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "emulators": "firebase emulators:start --project demo-gp",
+    "test": "firebase emulators:exec --only firestore --project demo-gp \"vitest run\"",
+    "seed": "tsx seed/seed.ts",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
+    "@types/node": "^22.0.0",
+    "firebase": "^12.0.0",
+    "firebase-admin": "^14.5.0",
+    "firebase-tools": "^15.0.0",
+    "tsx": "^4.23.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.0.3"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "^1.14.5"
+  }
+}

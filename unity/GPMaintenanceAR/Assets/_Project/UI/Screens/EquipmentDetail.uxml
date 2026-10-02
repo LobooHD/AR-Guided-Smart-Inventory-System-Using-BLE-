@@ -1,0 +1,38 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Style src="../Theme/Theme.uss" />
+    <ui:VisualElement name="equipment-detail" class="gp-screen">
+        <ui:Button name="back" text="Back" class="gp-button" style="align-self: flex-start;" />
+        <ui:ScrollView class="gp-grow">
+            <ui:Label name="name" class="gp-title" />
+            <ui:VisualElement class="gp-card">
+                <ui:VisualElement class="gp-row">
+                    <ui:Label text="Status" class="gp-label gp-grow" />
+                    <ui:Label name="status" class="gp-badge" />
+                </ui:VisualElement>
+                <ui:VisualElement class="gp-row">
+                    <ui:Label text="Condition" class="gp-label gp-grow" />
+                    <ui:Label name="condition" class="gp-badge" />
+                </ui:VisualElement>
+                <ui:Label name="holder" class="gp-label--muted" />
+                <ui:Label name="last-user" class="gp-label--muted" />
+                <ui:Label name="location" class="gp-label--muted" />
+                <ui:Label name="serial" class="gp-label--muted" />
+            </ui:VisualElement>
+            <ui:VisualElement class="gp-card">
+                <ui:Label text="Technician notes" class="gp-label" />
+                <ui:VisualElement name="notes" />
+                <ui:Label name="no-notes" text="No notes yet." class="gp-label--muted gp-hidden" />
+            </ui:VisualElement>
+            <ui:VisualElement name="note-editor" class="gp-card gp-hidden">
+                <ui:Label text="Add a condition note" class="gp-label" />
+                <ui:Toggle name="note-damaged" label="Mark as damaged" class="gp-toggle" />
+                <ui:TextField name="note-message" multiline="true" max-length="500" class="gp-input" />
+                <ui:Button name="note-save" text="Save note" class="gp-button" />
+            </ui:VisualElement>
+            <ui:Label name="error" class="gp-label--error gp-hidden" />
+        </ui:ScrollView>
+        <ui:Button name="issue" text="Issue to me" class="gp-button gp-button--primary gp-hidden" />
+        <ui:Button name="return" text="Return tool" class="gp-button gp-hidden" />
+        <ui:Button name="track" text="Find with AR" class="gp-button" />
+    </ui:VisualElement>
+</ui:UXML>

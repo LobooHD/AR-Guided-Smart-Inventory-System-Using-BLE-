@@ -1,0 +1,26 @@
+<!--
+  Runs the GP.Core unit tests with plain .NET, no Unity install or licence needed.
+  It compiles the same .cs files Unity uses (linked, not copied), so CI catches logic
+  bugs on every push. LangVersion is pinned to what Unity 6 supports.
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../GPMaintenanceAR/Assets/_Project/Scripts/Core/**/*.cs" LinkBase="Core" />
+    <Compile Include="../GPMaintenanceAR/Assets/_Project/Tests/EditMode/**/*.cs" LinkBase="Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="5.0.0" />
+  </ItemGroup>
+</Project>

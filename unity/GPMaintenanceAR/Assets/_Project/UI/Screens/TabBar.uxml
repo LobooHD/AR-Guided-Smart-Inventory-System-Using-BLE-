@@ -1,0 +1,7 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement name="tabbar" class="gp-tabbar">
+        <ui:Button name="tab-home" text="Home" class="gp-tab" />
+        <ui:Button name="tab-equipment" text="Equipment" class="gp-tab" />
+        <ui:Button name="tab-tracking" text="Tracking" class="gp-tab" />
+    </ui:VisualElement>
+</ui:UXML>

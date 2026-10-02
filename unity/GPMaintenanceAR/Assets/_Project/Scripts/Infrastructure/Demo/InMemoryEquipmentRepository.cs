@@ -1,0 +1,134 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using GP.Core.Domain;
+using GP.Core.Services;
+
+namespace GP.Infrastructure.Demo
+{
+    /// <summary>
+    /// Five fake tools held in memory, matching firebase/seed/dummy-data.json.
+    /// Lets you click through every screen in the Editor before Firebase is set up.
+    /// Same business rules as the server, so the demo does not teach the UI bad habits.
+    /// </summary>
+    public sealed class InMemoryEquipmentRepository : IEquipmentRepository
+    {
+        private readonly Dictionary<string, Equipment> _items;
+        private readonly Dictionary<string, StorageLocation> _locations;
+        private readonly Dictionary<string, List<ConditionNote>> _notes = new Dictionary<string, List<ConditionNote>>();
+        private event Action<IReadOnlyList<Equipment>> Changed;
+
+        public InMemoryEquipmentRepository()
+        {
+            _locations = new[]
+            {
+                new StorageLocation("loc-shelf-a1", "Shelf A, row 1", "Workshop", 1.5f, 0f, 3.0f),
+                new StorageLocation("loc-shelf-a2", "Shelf A, row 2", "Workshop", 1.5f, 0f, 4.5f),
+                new StorageLocation("loc-cabinet-b", "Cabinet B", "Workshop", -2.0f, 0f, 5.0f),
+                new StorageLocation("loc-floor-c", "Floor bay C", "Yard", 0f, 0f, 8.0f),
+            }.ToDictionary(l => l.Id);
+
+            _items = new[]
+            {
+                Make("eq-pipe-wrench", "Pipe Wrench 24in", "Hand tool", "04A1B2C3D4E501", "loc-shelf-a1", EquipmentCondition.Good, "demo-employee", "Employee One"),
+                Make("eq-torque-wrench", "Torque Wrench 1/2in Drive", "Hand tool", "04A1B2C3D4E502", "loc-shelf-a1", EquipmentCondition.Good),
+                Make("eq-pressure-gauge", "Pressure Gauge 0-5000 psi", "Instrument", "04A1B2C3D4E503", "loc-shelf-a2", EquipmentCondition.Good),
+                Make("eq-gas-detector", "Portable H2S Gas Detector", "Safety", "04A1B2C3D4E504", "loc-cabinet-b", EquipmentCondition.Damaged),
+                Make("eq-field-toolbox", "Field Toolbox", "Kit", "04A1B2C3D4E505", "loc-floor-c", EquipmentCondition.Good),
+            }.ToDictionary(e => e.Id);
+
+            _notes["eq-gas-detector"] = new List<ConditionNote>
+            {
+                new ConditionNote("n2", "Field Technician", EquipmentCondition.Damaged, "Calibration kit ordered. Housing also cracked near the clip.", DateTime.UtcNow.AddHours(-2)),
+                new ConditionNote("n1", "Field Technician", EquipmentCondition.Damaged, "Sensor fails bump test. Do not use until recalibrated.", DateTime.UtcNow.AddDays(-1)),
+            };
+        }
+
+        public IDisposable WatchAll(Action<IReadOnlyList<Equipment>> onChanged, Action<Exception> onError)
+        {
+            Changed += onChanged;
+            onChanged(Snapshot());
+            return new Subscription(() => Changed -= onChanged);
+        }
+
+        public Task<Equipment> GetAsync(string equipmentId) =>
+            Task.FromResult(_items.TryGetValue(equipmentId, out var item) ? item : null);
+
+        public Task<Equipment> FindByTagAsync(string normalizedTagId) =>
+            Task.FromResult(_items.Values.FirstOrDefault(e => e.NfcTagId == normalizedTagId));
+
+        public Task<IReadOnlyList<ConditionNote>> GetLatestNotesAsync(string equipmentId, int count)
+        {
+            IReadOnlyList<ConditionNote> notes = _notes.TryGetValue(equipmentId, out var list)
+                ? list.OrderByDescending(n => n.CreatedAt).Take(count).ToList()
+                : new List<ConditionNote>();
+            return Task.FromResult(notes);
+        }
+
+        public Task<StorageLocation> GetLocationAsync(string locationId) =>
+            Task.FromResult(_locations.TryGetValue(locationId, out var loc) ? loc : null);
+
+        public Task IssueAsync(string equipmentId, UserProfile user)
+        {
+            var item = Require(equipmentId);
+            if (item.IsIssued) throw new InvalidOperationException("Someone already has this tool.");
+            if (item.Condition == EquipmentCondition.Damaged) throw new InvalidOperationException("Damaged tools cannot be issued.");
+
+            Replace(item, EquipmentStatus.Issued, item.Condition, user.Uid, user.DisplayName, user.Uid, user.DisplayName);
+            return Task.CompletedTask;
+        }
+
+        public Task ReturnAsync(string equipmentId, UserProfile user)
+        {
+            var item = Require(equipmentId);
+            if (!item.IsIssued) throw new InvalidOperationException("This tool is not issued.");
+            if (item.HolderUid != user.Uid && user.Role != UserRole.Admin)
+                throw new InvalidOperationException("Only the person holding the tool can return it.");
+
+            Replace(item, EquipmentStatus.Available, item.Condition, null, null, item.LastUserUid, item.LastUserName);
+            return Task.CompletedTask;
+        }
+
+        public Task AddConditionNoteAsync(string equipmentId, UserProfile author, EquipmentCondition condition, string message)
+        {
+            var item = Require(equipmentId);
+            if (!_notes.TryGetValue(equipmentId, out var list)) _notes[equipmentId] = list = new List<ConditionNote>();
+            list.Add(new ConditionNote(Guid.NewGuid().ToString("N"), author.DisplayName, condition, message, DateTime.UtcNow));
+
+            if (item.Condition != condition)
+                Replace(item, item.Status, condition, item.HolderUid, item.HolderName, item.LastUserUid, item.LastUserName);
+            return Task.CompletedTask;
+        }
+
+        private static Equipment Make(string id, string name, string category, string tag, string location,
+            EquipmentCondition condition, string holderUid = null, string holderName = null) =>
+            new Equipment(id, name, category, id.ToUpperInvariant(), tag, location,
+                holderUid == null ? EquipmentStatus.Available : EquipmentStatus.Issued, condition,
+                holderUid, holderName, holderUid, holderName, DateTime.UtcNow);
+
+        private Equipment Require(string id) =>
+            _items.TryGetValue(id, out var item) ? item : throw new KeyNotFoundException($"No equipment '{id}'.");
+
+        private void Replace(Equipment old, EquipmentStatus status, EquipmentCondition condition,
+            string holderUid, string holderName, string lastUid, string lastName)
+        {
+            _items[old.Id] = new Equipment(old.Id, old.Name, old.Category, old.SerialNumber, old.NfcTagId,
+                old.LocationId, status, condition, holderUid, holderName, lastUid, lastName, DateTime.UtcNow);
+            Changed?.Invoke(Snapshot());
+        }
+
+        private IReadOnlyList<Equipment> Snapshot() => _items.Values.OrderBy(e => e.Name).ToList();
+
+        private sealed class Subscription : IDisposable
+        {
+            private Action _onDispose;
+            public Subscription(Action onDispose) => _onDispose = onDispose;
+            public void Dispose()
+            {
+                _onDispose?.Invoke();
+                _onDispose = null;
+            }
+        }
+    }
+}

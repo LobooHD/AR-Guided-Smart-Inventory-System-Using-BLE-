@@ -1,0 +1,131 @@
+# Runs on every push and pull request. Each part of the repo has its own job so a failure
+# points straight at the part that broke.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Least privilege: jobs can read the code and nothing else.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core-tests:
+    name: Unity core logic (C#)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "8.0.x"
+      - name: Run GP.Core unit tests
+        run: dotnet test unity/CoreTests/GP.Core.Tests.csproj --logger "console;verbosity=normal"
+
+  firestore-rules:
+    name: Firestore rules
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: firebase
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: firebase/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - run: npm ci
+      - run: npm run typecheck
+      - name: Rules tests on the emulator
+        run: npm test
+      - name: Audit runtime dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+  dashboard:
+    name: Admin dashboard
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Audit dependencies
+        run: npm audit --audit-level=high
+
+  android-plugin:
+    name: Android native plugin
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android/gp-native
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      # Fails the build if someone swaps gradle-wrapper.jar for a tampered one.
+      - uses: gradle/actions/wrapper-validation@v4
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Unit tests, lint and release AAR
+        run: ./gradlew --no-daemon :nativebridge:testDebugUnitTest :nativebridge:lintRelease :nativebridge:assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gp-native-aar
+          path: android/gp-native/nativebridge/build/outputs/aar/*.aar
+          retention-days: 14
+
+  secret-scan:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Full Unity EditMode tests need a Unity licence. Turn this on by setting the repository
+  # variable UNITY_CI=true and adding UNITY_LICENSE, UNITY_EMAIL and UNITY_PASSWORD secrets.
+  unity-editmode:
+    name: Unity EditMode tests
+    if: ${{ vars.UNITY_CI == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          lfs: true
+      - uses: actions/cache@v4
+        with:
+          path: unity/GPMaintenanceAR/Library
+          key: unity-library-${{ hashFiles('unity/GPMaintenanceAR/Packages/packages-lock.json') }}
+      - uses: game-ci/unity-test-runner@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: unity/GPMaintenanceAR
+          testMode: editmode

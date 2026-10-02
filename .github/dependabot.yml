@@ -1,0 +1,22 @@
+# Weekly dependency update PRs, grouped so they don't flood the repo.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /dashboard
+    schedule: { interval: weekly }
+    groups:
+      dashboard: { patterns: ["*"] }
+  - package-ecosystem: npm
+    directory: /firebase
+    schedule: { interval: weekly }
+    groups:
+      firebase-tooling: { patterns: ["*"] }
+  - package-ecosystem: gradle
+    directory: /android/gp-native
+    schedule: { interval: weekly }
+  - package-ecosystem: nuget
+    directory: /unity/CoreTests
+    schedule: { interval: monthly }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }

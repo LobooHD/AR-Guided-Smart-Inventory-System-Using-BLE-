@@ -1,0 +1,56 @@
+# ---------- secrets: never commit these ----------
+.env
+.env.*
+!.env.example
+google-services.json
+GoogleService-Info.plist
+*serviceAccount*.json
+*-firebase-adminsdk-*.json
+*.keystore
+*.jks
+.firebaserc
+
+# ---------- Unity ----------
+unity/GPMaintenanceAR/[Ll]ibrary/
+unity/GPMaintenanceAR/[Tt]emp/
+unity/GPMaintenanceAR/[Oo]bj/
+unity/GPMaintenanceAR/[Bb]uild/
+unity/GPMaintenanceAR/[Bb]uilds/
+unity/GPMaintenanceAR/[Ll]ogs/
+unity/GPMaintenanceAR/[Uu]ser[Ss]ettings/
+unity/GPMaintenanceAR/[Mm]emoryCaptures/
+unity/GPMaintenanceAR/*.csproj
+unity/GPMaintenanceAR/*.sln
+unity/GPMaintenanceAR/*.slnx
+*.apk
+*.aab
+*.unitypackage
+crashlytics-build.properties
+# Firebase Unity SDK tarballs are downloaded per machine (see docs/setup)
+unity/GPMaintenanceAR/ThirdParty/
+
+# ---------- .NET test harness ----------
+unity/CoreTests/bin/
+unity/CoreTests/obj/
+
+# ---------- Node ----------
+node_modules/
+dist/
+coverage/
+*.log
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+
+# ---------- Android / Gradle ----------
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+
+# ---------- OS / editors ----------
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json

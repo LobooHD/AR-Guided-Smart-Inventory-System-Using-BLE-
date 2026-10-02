@@ -1,0 +1,6 @@
+{
+  "name": "GP.Infrastructure",
+  "rootNamespace": "GP.Infrastructure",
+  "references": ["GP.Core"],
+  "autoReferenced": true
+}

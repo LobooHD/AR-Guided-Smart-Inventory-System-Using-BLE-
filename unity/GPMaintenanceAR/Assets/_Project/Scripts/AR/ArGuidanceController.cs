@@ -1,0 +1,98 @@
+using System;
+using GP.Core.Domain;
+using GP.Core.Navigation;
+using UnityEngine;
+
+namespace GP.AR
+{
+    /// <summary>
+    /// Runs guidance every frame: where is the camera, where is the tool, and which arrow should
+    /// show. The decision-making lives in GP.Core (DirectionResolver, CueStabilizer) so it can be
+    /// unit tested without a phone. Tapping the tool's RFID chip is the final, certain "reached".
+    /// </summary>
+    public sealed class ArGuidanceController : MonoBehaviour, IGuidanceSession
+    {
+        [SerializeField] private Camera arCamera;
+        [SerializeField] private MarkerOrigin markerOrigin;
+        [SerializeField] private GuidanceArrowView arrowView;
+
+        private readonly GuidanceSettings _settings = new GuidanceSettings();
+        private DirectionResolver _resolver;
+        private CueStabilizer _stabilizer;
+
+        private bool _active;
+        private bool _confirmedByTag;
+        private string _targetTagId;
+        private Vector3 _targetMarkerSpace;
+        private GuidanceCue _lastCue = GuidanceCue.None;
+        private float? _lastReportedDistance;
+
+        public bool HasOrigin => markerOrigin.HasOrigin;
+
+        public event Action<GuidanceCue, float?> CueChanged;
+        public event Action<bool> OriginChanged;
+
+        public void Begin(StorageLocation target, string nfcTagId)
+        {
+            _targetMarkerSpace = new Vector3(target.X, target.Y, target.Z);
+            _targetTagId = nfcTagId;
+            _stabilizer.Reset();
+            _lastCue = GuidanceCue.None;
+            _lastReportedDistance = null;
+            _confirmedByTag = false;
+            _active = true;
+        }
+
+        public bool TryConfirmTag(string normalizedTagId)
+        {
+            if (!_active || string.IsNullOrEmpty(_targetTagId) || normalizedTagId != _targetTagId) return false;
+
+            // The chip only answers from a few centimetres, so a tap is proof the user is at the tool.
+            _confirmedByTag = true;
+            arrowView.Hide();
+            Report(GuidanceCue.Reached, 0f);
+            return true;
+        }
+
+        public void End()
+        {
+            _active = false;
+            _targetTagId = null;
+            arrowView.Hide();
+        }
+
+        private void Awake()
+        {
+            _resolver = new DirectionResolver(_settings);
+            _stabilizer = new CueStabilizer(_settings.FramesToConfirmChange);
+            markerOrigin.OriginChanged += has => OriginChanged?.Invoke(has);
+        }
+
+        private void Update()
+        {
+            if (!_active || _confirmedByTag || !markerOrigin.HasOrigin) return;
+
+            var cam = arCamera.transform;
+            var targetWorld = markerOrigin.ToWorld(_targetMarkerSpace);
+            var toTarget = targetWorld - cam.position;
+
+            var raw = _resolver.Resolve(cam.forward.x, cam.forward.z, toTarget.x, toTarget.z);
+            var cue = _stabilizer.Push(raw);
+            arrowView.Show(cue, targetWorld);
+
+            var distance = new Vector2(toTarget.x, toTarget.z).magnitude;
+            if (cue != _lastCue || DistanceMovedEnough(distance)) Report(cue, distance);
+        }
+
+        private void Report(GuidanceCue cue, float distance)
+        {
+            _lastCue = cue;
+            _lastReportedDistance = distance;
+            CueChanged?.Invoke(cue, distance);
+        }
+
+        // Only tell the UI about distance changes it can show (0.1 m steps), not every frame.
+        private bool DistanceMovedEnough(float distance) =>
+            !_lastReportedDistance.HasValue || Mathf.Abs(distance - _lastReportedDistance.Value) >= 0.1f;
+    }
+}

@@ -1,0 +1,10 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement class="gp-list-row">
+        <ui:VisualElement class="gp-grow">
+            <ui:Label name="name" class="gp-label" />
+            <ui:Label name="detail" class="gp-label--muted" />
+        </ui:VisualElement>
+        <ui:Label name="status" class="gp-badge" />
+        <ui:Label name="condition" class="gp-badge" />
+    </ui:VisualElement>
+</ui:UXML>
