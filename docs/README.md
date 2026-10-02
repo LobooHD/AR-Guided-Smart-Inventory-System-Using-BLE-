@@ -9,4 +9,5 @@
 | [architecture/database-schema.md](architecture/database-schema.md) | Every collection and field, and how issue/return stays honest |
 | [design/ui-style-guide.md](design/ui-style-guide.md) | Black and cyan tokens, components, contrast |
 | [security/threat-model.md](security/threat-model.md) | Threats, controls, known gaps |
+| [security/audit-2026-10.md](security/audit-2026-10.md) | October 2026 bug and security audit: every finding, its fix and its test |
 | [setup/getting-started.md](setup/getting-started.md) | Install, run, connect Firebase, set up tags |

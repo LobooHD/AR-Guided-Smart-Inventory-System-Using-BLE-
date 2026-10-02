@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
 import { assertFails, assertSucceeds, type RulesTestEnvironment } from "@firebase/rules-unit-testing";
-import { doc, getDoc, updateDoc } from "firebase/firestore";
-import { createEnv, issueFields, modular, resetData, returnFields, UID, writeChange } from "./helpers";
+import { doc, getDoc, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
+import { TAG, UID, createEnv, equipment, issueFields, location, modular, note, resetData, returnFields, writeChange } from "./helpers";
 
 let env: RulesTestEnvironment;
 const as = (uid: string) => modular(env.authenticatedContext(uid).firestore());
+const stamp = (uid: string) => ({ updatedAt: serverTimestamp(), updatedBy: uid });
 
 beforeAll(async () => { env = await createEnv(); });
 beforeEach(async () => { await resetData(env); });
@@ -24,6 +25,10 @@ describe("reading equipment", () => {
 describe("issuing", () => {
   it("lets an employee issue a good, available tool to themselves", async () => {
     await assertSucceeds(writeChange(as(UID.employee), UID.employee, "available-good", "issue", issueFields(UID.employee)));
+  });
+
+  it("lets an admin issue a tool to themselves the same way", async () => {
+    await assertSucceeds(writeChange(as(UID.admin), UID.admin, "available-good", "issue", issueFields(UID.admin)));
   });
 
   it("refuses to issue a damaged tool", async () => {
@@ -56,10 +61,15 @@ describe("returning", () => {
 
   it("stops anyone else returning it", async () => {
     await assertFails(writeChange(as(UID.otherEmployee), UID.otherEmployee, "issued-to-employee", "return", returnFields));
+    await assertFails(writeChange(as(UID.tech), UID.tech, "issued-to-employee", "return", returnFields));
   });
 
-  it("lets an admin return it on someone's behalf", async () => {
+  it("lets an admin return it on someone's behalf, with a log", async () => {
     await assertSucceeds(writeChange(as(UID.admin), UID.admin, "issued-to-employee", "return", returnFields));
+  });
+
+  it("refuses to 'return' a tool that is already in storage", async () => {
+    await assertFails(writeChange(as(UID.admin), UID.admin, "available-good", "return", returnFields));
   });
 });
 
@@ -68,13 +78,112 @@ describe("condition", () => {
     await assertSucceeds(writeChange(as(UID.tech), UID.tech, "available-good", "condition", { condition: "damaged" }));
   });
 
+  it("lets an admin mark a tool good again", async () => {
+    await assertSucceeds(writeChange(as(UID.admin), UID.admin, "available-damaged", "condition", { condition: "good" }));
+  });
+
+  it("lets a technician change the condition of a tool that is out", async () => {
+    await assertSucceeds(writeChange(as(UID.tech), UID.tech, "issued-to-employee", "condition", { condition: "damaged" }));
+  });
+
+  it("writes the explaining note in the same batch as the change", async () => {
+    await assertSucceeds(
+      writeChange(as(UID.tech), UID.tech, "available-good", "condition", { condition: "damaged" }, {
+        note: note(UID.tech, { condition: "damaged", message: "Ratchet slips under load." }),
+      }),
+    );
+  });
+
   it("does not let an employee change condition", async () => {
     await assertFails(writeChange(as(UID.employee), UID.employee, "available-good", "condition", { condition: "damaged" }));
   });
+
+  it("does not accept a condition outside good and damaged", async () => {
+    await assertFails(writeChange(as(UID.tech), UID.tech, "available-good", "condition", { condition: "lost" }));
+  });
 });
 
-describe("direct edits", () => {
-  it("does not let an employee edit tool details", async () => {
+describe("tool details (admin)", () => {
+  it("lets an admin rename a tool and fix its serial number", async () => {
+    await assertSucceeds(
+      updateDoc(doc(as(UID.admin), "equipment/available-good"), { name: "Torque Wrench 1/2in", serialNumber: "TW-12-002", ...stamp(UID.admin) }),
+    );
+  });
+
+  it("accepts a name of exactly 80 characters and refuses 81", async () => {
+    await assertSucceeds(updateDoc(doc(as(UID.admin), "equipment/available-good"), { name: "n".repeat(80), ...stamp(UID.admin) }));
+    await assertFails(updateDoc(doc(as(UID.admin), "equipment/available-good"), { name: "n".repeat(81), ...stamp(UID.admin) }));
+  });
+
+  it("refuses an empty name", async () => {
+    await assertFails(updateDoc(doc(as(UID.admin), "equipment/available-good"), { name: "  ", ...stamp(UID.admin) }));
+  });
+
+  it("lets an admin move a tool to another place that exists, but not to one that doesn't", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(modular(ctx.firestore()), "locations/loc-2"), location({ name: "Shelf B" }));
+    });
+    await assertSucceeds(updateDoc(doc(as(UID.admin), "equipment/available-good"), { locationId: "loc-2", ...stamp(UID.admin) }));
+    await assertFails(updateDoc(doc(as(UID.admin), "equipment/available-good"), { locationId: "nowhere", ...stamp(UID.admin) }));
+  });
+
+  it("lets an admin swap a tool's chip when the chip link is written in the same batch", async () => {
+    const db = as(UID.admin);
+    const batch = writeBatch(db);
+    batch.update(doc(db, "equipment", "available-good"), { nfcTagId: "04AABBCCDDEE20", ...stamp(UID.admin) });
+    batch.set(doc(db, "tags", "04AABBCCDDEE20"), { kind: "nfc", equipmentId: "available-good" });
+    await assertSucceeds(batch.commit());
+  });
+
+  it("refuses a chip swap that leaves the chip link out", async () => {
+    await assertFails(updateDoc(doc(as(UID.admin), "equipment/available-good"), { nfcTagId: "04AABBCCDDEE20", ...stamp(UID.admin) }));
+  });
+
+  it("lets an admin clear a chip that fell off", async () => {
+    await assertSucceeds(updateDoc(doc(as(UID.admin), "equipment/available-good"), { nfcTagId: "", ...stamp(UID.admin) }));
+  });
+
+  it("does not let an employee or technician edit tool details", async () => {
     await assertFails(updateDoc(doc(as(UID.employee), "equipment/available-good"), { name: "Mine now" }));
+    await assertFails(updateDoc(doc(as(UID.tech), "equipment/available-good"), { name: "Mine now", ...stamp(UID.tech) }));
+  });
+});
+
+describe("adding and retiring tools (admin)", () => {
+  const newTool = (overrides: Record<string, unknown> = {}) =>
+    equipment({ name: "Multimeter", nfcTagId: "04AABBCCDDEE30", lastLogId: "", ...stamp(UID.admin), ...overrides });
+
+  it("adds a tool together with its chip link", async () => {
+    const db = as(UID.admin);
+    const batch = writeBatch(db);
+    batch.set(doc(db, "equipment", "eq-multimeter"), newTool());
+    batch.set(doc(db, "tags", "04AABBCCDDEE30"), { kind: "nfc", equipmentId: "eq-multimeter" });
+    await assertSucceeds(batch.commit());
+  });
+
+  it("adds a tool whose chip is not stuck on yet", async () => {
+    await assertSucceeds(setDoc(doc(as(UID.admin), "equipment", "eq-multimeter"), newTool({ nfcTagId: "" })));
+  });
+
+  it("refuses a new tool whose chip link is missing", async () => {
+    await assertFails(setDoc(doc(as(UID.admin), "equipment", "eq-multimeter"), newTool()));
+  });
+
+  it("refuses a new tool with fields the schema doesn't have", async () => {
+    await assertFails(setDoc(doc(as(UID.admin), "equipment", "eq-multimeter"), newTool({ nfcTagId: "", price: 10 })));
+  });
+
+  it("retires a tool that is in storage, together with its chip link", async () => {
+    const db = as(UID.admin);
+    const batch = writeBatch(db);
+    batch.delete(doc(db, "equipment", "available-good"));
+    batch.delete(doc(db, "tags", TAG["available-good"]));
+    await assertSucceeds(batch.commit());
+  });
+
+  it("does not let a technician add or retire tools", async () => {
+    const db = as(UID.tech);
+    await assertFails(setDoc(doc(db, "equipment", "eq-multimeter"), newTool({ nfcTagId: "", updatedBy: UID.tech })));
+    await assertFails(writeBatch(db).delete(doc(db, "equipment", "available-good")).commit());
   });
 });

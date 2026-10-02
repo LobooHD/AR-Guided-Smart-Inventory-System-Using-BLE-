@@ -1,6 +1,10 @@
 // Shape of dummy-data.json, so a typo in the seed file fails the typecheck instead of the demo.
-export type Role = "admin" | "technician" | "employee";
-export type Condition = "good" | "damaged";
+// The value lists mirror firestore.rules and dashboard/src/lib/schema.ts.
+export const ROLES = ["admin", "technician", "employee"] as const;
+export const CONDITIONS = ["good", "damaged"] as const;
+
+export type Role = (typeof ROLES)[number];
+export type Condition = (typeof CONDITIONS)[number];
 
 export interface SeedUser {
   key: string;
@@ -8,6 +12,8 @@ export interface SeedUser {
   email: string;
   employeeId: string;
   role: Role;
+  /** Defaults to true. A false profile can sign in to Firebase but is locked out by the rules. */
+  active?: boolean;
 }
 
 export interface SeedLocation {
@@ -25,9 +31,11 @@ export interface SeedEquipment {
   nfcTagId: string;
   locationId: string;
   condition: Condition;
+  /** Key of the user who has it now, or null when it is in storage. */
   issuedTo: string | null;
 }
 
+/** Listed oldest first; the last note for a tool must match the tool's condition. */
 export interface SeedNote {
   equipmentId: string;
   author: string;

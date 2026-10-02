@@ -38,5 +38,23 @@ namespace GP.Core.Tests
             stabilizer.Push(GuidanceCue.ToolClose);
             Assert.AreEqual(GuidanceCue.Reached, stabilizer.Push(GuidanceCue.Reached));
         }
+
+        [Test]
+        public void FramesWithNoAnswerKeepTheCurrentArrow()
+        {
+            var stabilizer = new CueStabilizer(2);
+            stabilizer.Push(GuidanceCue.Right);
+            for (var i = 0; i < 10; i++) Assert.AreEqual(GuidanceCue.Right, stabilizer.Push(GuidanceCue.None));
+        }
+
+        [Test]
+        public void ResetStartsOver()
+        {
+            var stabilizer = new CueStabilizer(5);
+            stabilizer.Push(GuidanceCue.Right);
+            stabilizer.Reset();
+            Assert.AreEqual(GuidanceCue.None, stabilizer.Current);
+            Assert.AreEqual(GuidanceCue.Left, stabilizer.Push(GuidanceCue.Left));
+        }
     }
 }

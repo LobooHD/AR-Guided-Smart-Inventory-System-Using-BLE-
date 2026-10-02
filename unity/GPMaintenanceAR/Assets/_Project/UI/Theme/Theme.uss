@@ -15,6 +15,8 @@
     --gp-color-success: #00E676;
     --gp-color-danger: #FF5252;
     --gp-color-warning: #FFD740;
+    --gp-color-selected: #06222A;        /* selected list row */
+    --gp-color-divider: #12323A;         /* lines between list entries */
 
     --gp-border-width: 2px;
     --gp-radius: 10px;

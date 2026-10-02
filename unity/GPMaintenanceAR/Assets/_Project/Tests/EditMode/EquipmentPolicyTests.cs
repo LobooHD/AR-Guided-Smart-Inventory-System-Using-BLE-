@@ -11,14 +11,16 @@ namespace GP.Core.Tests
         private static readonly UserProfile Tech = new UserProfile("t1", "Tech", "t@gp.test", "T1", UserRole.Technician, true);
         private static readonly UserProfile Admin = new UserProfile("a1", "Admin", "a@gp.test", "A1", UserRole.Admin, true);
         private static readonly UserProfile Disabled = new UserProfile("d1", "Off", "d@gp.test", "D1", UserRole.Employee, false);
+        private static readonly UserProfile DisabledAdmin = new UserProfile("d2", "Off", "d2@gp.test", "D2", UserRole.Admin, false);
 
-        private static Equipment Tool(EquipmentStatus status, EquipmentCondition condition, string holder = null) =>
-            new Equipment("x", "Tool", "Kit", "S", "04A1B2C3", "l", status, condition, holder, holder, holder, holder, null);
+        private static Equipment Tool(EquipmentStatus status, EquipmentCondition condition, string holder = null, string location = "l") =>
+            new Equipment("x", "Tool", "Kit", "S", "04A1B2C3", location, status, condition, holder, holder, holder, holder, null);
 
         [Test]
         public void AnyActiveUserCanIssueAGoodAvailableTool()
         {
             Assert.IsTrue(EquipmentPolicy.CanIssue(Tool(EquipmentStatus.Available, EquipmentCondition.Good), Employee));
+            Assert.IsTrue(EquipmentPolicy.CanIssue(Tool(EquipmentStatus.Available, EquipmentCondition.Good), Admin));
             Assert.IsFalse(EquipmentPolicy.CanIssue(Tool(EquipmentStatus.Available, EquipmentCondition.Good), Disabled));
         }
 
@@ -35,7 +37,9 @@ namespace GP.Core.Tests
             var tool = Tool(EquipmentStatus.Issued, EquipmentCondition.Good, "e1");
             Assert.IsTrue(EquipmentPolicy.CanReturn(tool, Employee));
             Assert.IsFalse(EquipmentPolicy.CanReturn(tool, Other));
+            Assert.IsFalse(EquipmentPolicy.CanReturn(tool, Tech));
             Assert.IsTrue(EquipmentPolicy.CanReturn(tool, Admin));
+            Assert.IsFalse(EquipmentPolicy.CanReturn(tool, DisabledAdmin));
         }
 
         [Test]
@@ -44,6 +48,24 @@ namespace GP.Core.Tests
             Assert.IsFalse(EquipmentPolicy.CanWriteConditionNote(Employee));
             Assert.IsTrue(EquipmentPolicy.CanWriteConditionNote(Tech));
             Assert.IsTrue(EquipmentPolicy.CanWriteConditionNote(Admin));
+            Assert.IsFalse(EquipmentPolicy.CanWriteConditionNote(DisabledAdmin));
+            Assert.IsFalse(EquipmentPolicy.CanWriteConditionNote(null));
+        }
+
+        [Test]
+        public void OnlyToolsInStorageWithAPlaceCanBeTracked()
+        {
+            Assert.IsTrue(EquipmentPolicy.CanTrack(Tool(EquipmentStatus.Available, EquipmentCondition.Damaged)));
+            Assert.IsFalse(EquipmentPolicy.CanTrack(Tool(EquipmentStatus.Issued, EquipmentCondition.Good, "e1")));
+            Assert.IsFalse(EquipmentPolicy.CanTrack(Tool(EquipmentStatus.Available, EquipmentCondition.Good, location: "")));
+            Assert.IsFalse(EquipmentPolicy.CanTrack(null));
+        }
+
+        [Test]
+        public void NoToolMeansNoButtons()
+        {
+            Assert.IsFalse(EquipmentPolicy.CanIssue(null, Admin));
+            Assert.IsFalse(EquipmentPolicy.CanReturn(null, Admin));
         }
     }
 }

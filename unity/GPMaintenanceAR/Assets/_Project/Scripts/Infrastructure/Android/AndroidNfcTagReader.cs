@@ -43,7 +43,8 @@ namespace GP.Infrastructure.Android
 
         public void Dispose()
         {
-            StopListening();
+            // Only stop a bridge that exists; going through Bridge here would create one just to stop it.
+            _bridge?.Call("stop");
             _bridge?.Dispose();
             _bridge = null;
         }

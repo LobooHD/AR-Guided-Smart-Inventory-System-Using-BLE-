@@ -5,11 +5,14 @@ export default defineConfig({
     outDir: "dist",
     sourcemap: false,
     target: "es2022",
-    // The Firebase SDK alone is ~500 kB minified; the warning is about it, not our code.
+    // The Firebase SDK alone is ~550 kB minified; the warning is about it, not our code.
     chunkSizeWarningLimit: 800,
   },
+  // Dev server and preview only listen on this machine. Use `--host` on purpose if a phone needs to reach them.
   server: {
-    // Dev server only listens on this machine. Use `vite --host` on purpose if you need the phone to reach it.
+    host: "127.0.0.1",
+  },
+  preview: {
     host: "127.0.0.1",
   },
 });

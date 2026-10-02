@@ -1,8 +1,12 @@
 // Mirrors docs/architecture/database-schema.md. If you change one, change the other.
-export type Role = "admin" | "technician" | "employee";
-export type Status = "available" | "issued";
-export type Condition = "good" | "damaged";
-export type LogAction = "issue" | "return" | "condition";
+import type { CONDITIONS, LOG_ACTIONS, ROLES, STATUSES } from "./schema";
+
+export type Role = (typeof ROLES)[number];
+export type Status = (typeof STATUSES)[number];
+export type Condition = (typeof CONDITIONS)[number];
+export type LogAction = (typeof LOG_ACTIONS)[number];
+
+export type Unsubscribe = () => void;
 
 export interface UserProfile {
   uid: string;
@@ -32,7 +36,8 @@ export interface TrackingLog {
   id: string;
   equipmentId: string;
   userName: string;
-  action: LogAction;
+  /** null when the stored action is not one this dashboard knows. */
+  action: LogAction | null;
   at: Date | null;
 }
 

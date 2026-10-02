@@ -1,0 +1,64 @@
+using System;
+using GP.Core.Services;
+using NUnit.Framework;
+
+namespace GP.Core.Tests
+{
+    public class ScanDebouncerTests
+    {
+        private static readonly DateTime T0 = new DateTime(2026, 10, 2, 9, 0, 0, DateTimeKind.Utc);
+
+        [Test]
+        public void HandlesTheFirstScan()
+        {
+            Assert.IsTrue(new ScanDebouncer().ShouldHandle("04A1B2C3", T0));
+        }
+
+        [Test]
+        public void IgnoresTheSameChipStraightAgain()
+        {
+            var debouncer = new ScanDebouncer();
+            debouncer.ShouldHandle("04A1B2C3", T0);
+            Assert.IsFalse(debouncer.ShouldHandle("04A1B2C3", T0.AddMilliseconds(300)));
+        }
+
+        [Test]
+        public void KeepsIgnoringAChipHeldAgainstThePhone()
+        {
+            var debouncer = new ScanDebouncer(TimeSpan.FromSeconds(2));
+            debouncer.ShouldHandle("04A1B2C3", T0);
+            for (var s = 1; s <= 10; s++) Assert.IsFalse(debouncer.ShouldHandle("04A1B2C3", T0.AddSeconds(s)));
+        }
+
+        [Test]
+        public void HandlesTheSameChipAfterAPause()
+        {
+            var debouncer = new ScanDebouncer(TimeSpan.FromSeconds(2));
+            debouncer.ShouldHandle("04A1B2C3", T0);
+            Assert.IsTrue(debouncer.ShouldHandle("04A1B2C3", T0.AddSeconds(3)));
+        }
+
+        [Test]
+        public void HandlesADifferentChipAtOnce()
+        {
+            var debouncer = new ScanDebouncer();
+            debouncer.ShouldHandle("04A1B2C3", T0);
+            Assert.IsTrue(debouncer.ShouldHandle("04A1B2C4", T0.AddMilliseconds(100)));
+        }
+
+        [Test]
+        public void NeverSwallowsAScanWhenTheClockJumpsBack()
+        {
+            var debouncer = new ScanDebouncer();
+            debouncer.ShouldHandle("04A1B2C3", T0);
+            Assert.IsTrue(debouncer.ShouldHandle("04A1B2C3", T0.AddMinutes(-5)));
+        }
+
+        [Test]
+        public void IgnoresEmptyIds()
+        {
+            Assert.IsFalse(new ScanDebouncer().ShouldHandle(null, T0));
+            Assert.IsFalse(new ScanDebouncer().ShouldHandle("", T0));
+        }
+    }
+}

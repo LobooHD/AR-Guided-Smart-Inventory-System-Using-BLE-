@@ -50,9 +50,14 @@ namespace GP.Core.Services
 
         public async Task<UserProfile> SignInAsync(string email, string password, bool rememberMe)
         {
-            var user = await _auth.SignInAsync(email.Trim(), password);
+            // Same answer as a wrong password, so a blank form tells nobody anything.
+            var trimmed = email?.Trim() ?? string.Empty;
+            if (trimmed.Length == 0 || string.IsNullOrEmpty(password))
+                throw new AuthException(AuthFailure.InvalidCredentials);
 
-            if (rememberMe) _preferences.Remember(email.Trim());
+            var user = await _auth.SignInAsync(trimmed, password);
+
+            if (rememberMe) _preferences.Remember(trimmed);
             else _preferences.Forget();
 
             return user;

@@ -91,29 +91,41 @@ namespace GP.Firebase
                     ["holderName"] = null,
                 });
 
-        public async Task AddConditionNoteAsync(string equipmentId, UserProfile author, EquipmentCondition condition, string message)
+        public Task AddConditionNoteAsync(string equipmentId, UserProfile author, EquipmentCondition condition, string message)
         {
-            var trimmed = (message ?? string.Empty).Trim();
-            if (trimmed.Length == 0 || trimmed.Length > ConditionNote.MaxMessageLength)
-                throw new ArgumentException($"A note must be 1 to {ConditionNote.MaxMessageLength} characters.", nameof(message));
+            var text = ConditionNote.NormalizeMessage(message);
+            if (!EquipmentPolicy.CanWriteConditionNote(author))
+                throw new InvalidOperationException("Only technicians can write condition notes.");
 
-            var noteRef = EquipmentCollection.Document(equipmentId).Collection(FirestorePaths.ConditionNotes).Document();
-            await noteRef.SetAsync(new Dictionary<string, object>
+            var itemRef = EquipmentCollection.Document(equipmentId);
+            var noteRef = itemRef.Collection(FirestorePaths.ConditionNotes).Document();
+            var logRef = Logs.Document();
+            var wireCondition = FirestoreMapping.ToWire(condition);
+
+            // One transaction for the note and, when the condition changes, the change and its log.
+            // The rules require the note to match the tool's condition after the write, so the badge
+            // and the latest note never disagree, and a failed save leaves nothing half-written.
+            return _db.RunTransactionAsync(async transaction =>
             {
-                ["authorUid"] = author.Uid,
-                ["authorName"] = author.DisplayName,
-                ["condition"] = FirestoreMapping.ToWire(condition),
-                ["message"] = trimmed,
-                ["createdAt"] = FieldValue.ServerTimestamp,
+                var snapshot = await transaction.GetSnapshotAsync(itemRef);
+                if (!snapshot.Exists) throw new InvalidOperationException("This tool no longer exists.");
+                var current = FirestoreMapping.ToEquipment(snapshot);
+
+                transaction.Set(noteRef, new Dictionary<string, object>
+                {
+                    ["authorUid"] = author.Uid,
+                    ["authorName"] = author.DisplayName,
+                    ["condition"] = wireCondition,
+                    ["message"] = text,
+                    ["createdAt"] = FieldValue.ServerTimestamp,
+                });
+
+                if (current.Condition != condition)
+                {
+                    LogAndUpdate(transaction, itemRef, logRef, author, "condition", current.LocationId,
+                        new Dictionary<string, object> { ["condition"] = wireCondition });
+                }
             });
-
-            var current = await GetAsync(equipmentId);
-            if (current != null && current.Condition != condition)
-            {
-                await ChangeWithLog(equipmentId, author, "condition",
-                    _ => EquipmentPolicy.CanWriteConditionNote(author),
-                    new Dictionary<string, object> { ["condition"] = FirestoreMapping.ToWire(condition) });
-            }
         }
 
         private Task ChangeWithLog(
@@ -133,24 +145,33 @@ namespace GP.Firebase
                 var current = FirestoreMapping.ToEquipment(snapshot);
                 if (!isAllowed(current)) throw new InvalidOperationException("This action is no longer possible. Refresh and try again.");
 
-                transaction.Set(logRef, new Dictionary<string, object>
-                {
-                    ["equipmentId"] = equipmentId,
-                    ["userUid"] = user.Uid,
-                    ["userName"] = user.DisplayName,
-                    ["action"] = action,
-                    ["locationId"] = current.LocationId,
-                    ["at"] = FieldValue.ServerTimestamp,
-                });
-
-                var update = new Dictionary<string, object>(changes)
-                {
-                    ["lastLogId"] = logRef.Id,
-                    ["updatedAt"] = FieldValue.ServerTimestamp,
-                    ["updatedBy"] = user.Uid,
-                };
-                transaction.Update(itemRef, update);
+                LogAndUpdate(transaction, itemRef, logRef, user, action, current.LocationId, changes);
             });
+        }
+
+        // The new tracking log and the tool pointing at it (lastLogId). The log copies the tool's
+        // stored place, which the rules compare.
+        private static void LogAndUpdate(
+            Transaction transaction, DocumentReference itemRef, DocumentReference logRef,
+            UserProfile user, string action, string locationId, Dictionary<string, object> changes)
+        {
+            transaction.Set(logRef, new Dictionary<string, object>
+            {
+                ["equipmentId"] = itemRef.Id,
+                ["userUid"] = user.Uid,
+                ["userName"] = user.DisplayName,
+                ["action"] = action,
+                ["locationId"] = locationId,
+                ["at"] = FieldValue.ServerTimestamp,
+            });
+
+            var update = new Dictionary<string, object>(changes)
+            {
+                ["lastLogId"] = logRef.Id,
+                ["updatedAt"] = FieldValue.ServerTimestamp,
+                ["updatedBy"] = user.Uid,
+            };
+            transaction.Update(itemRef, update);
         }
 
         private sealed class ListenerHandle : IDisposable

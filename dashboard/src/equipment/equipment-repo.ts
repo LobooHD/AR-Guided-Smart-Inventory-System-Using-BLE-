@@ -1,9 +1,9 @@
-// Firestore reads and writes for equipment. Status changes go through a transaction that also
-// writes a tracking log, which is what firestore.rules requires (see database-schema.md).
+// Firestore reads and writes for equipment. Every change goes through a transaction that also writes
+// a tracking log (and, for condition changes, the note that explains it), which is what
+// firestore.rules requires. See docs/architecture/database-schema.md.
 import {
   collection,
   doc,
-  getDocs,
   limit,
   onSnapshot,
   orderBy,
@@ -11,103 +11,120 @@ import {
   runTransaction,
   serverTimestamp,
   where,
-  type DocumentData,
-  type Timestamp,
+  type DocumentReference,
+  type Firestore,
+  type Transaction,
 } from "firebase/firestore";
-import { db } from "../firebase";
-import type { Condition, ConditionNote, Equipment, LogAction, TrackingLog, UserProfile } from "../lib/types";
+import { UserFacingError } from "../lib/errors";
+import { conditionLabel } from "../lib/format";
+import { COLLECTIONS, LIMITS, PAGE_SIZES } from "../lib/schema";
+import type { Condition, ConditionNote, Equipment, LogAction, TrackingLog, Unsubscribe, UserProfile } from "../lib/types";
+import { toEquipment, toLog, toNote } from "./equipment-mapper";
 
-const toDate = (value: unknown): Date | null => (value ? (value as Timestamp).toDate() : null);
-
-function toEquipment(id: string, d: DocumentData): Equipment {
-  return {
-    id,
-    name: String(d.name ?? ""),
-    category: String(d.category ?? ""),
-    serialNumber: String(d.serialNumber ?? ""),
-    nfcTagId: String(d.nfcTagId ?? ""),
-    locationId: String(d.locationId ?? ""),
-    status: d.status === "issued" ? "issued" : "available",
-    condition: d.condition === "damaged" ? "damaged" : "good",
-    holderUid: d.holderUid ?? null,
-    holderName: d.holderName ?? null,
-    lastUserName: d.lastUserName ?? null,
-    updatedAt: toDate(d.updatedAt),
-  };
+export interface EquipmentRepo {
+  watchAll(onChange: (items: Equipment[]) => void, onError: (error: unknown) => void): Unsubscribe;
+  watchHistory(equipmentId: string, onChange: (logs: TrackingLog[]) => void, onError: (error: unknown) => void): Unsubscribe;
+  watchNotes(equipmentId: string, onChange: (notes: ConditionNote[]) => void, onError: (error: unknown) => void): Unsubscribe;
+  /** Admin only: takes a tool back from whoever has it (lost badge, left site, and so on). */
+  forceReturn(actor: UserProfile, equipmentId: string): Promise<void>;
+  /** Technicians and admins: changes the condition and writes the note that explains why, together. */
+  changeCondition(actor: UserProfile, equipmentId: string, condition: Condition, message: string): Promise<void>;
+  /** Technicians and admins: a note about the tool as it is now. */
+  addNote(actor: UserProfile, equipmentId: string, message: string): Promise<void>;
 }
 
-export function watchEquipment(onChange: (items: Equipment[]) => void, onError: (e: Error) => void): () => void {
-  const q = query(collection(db, "equipment"), orderBy("name"));
-  return onSnapshot(q, (snap) => onChange(snap.docs.map((s) => toEquipment(s.id, s.data()))), onError);
+export function checkNoteMessage(message: string): string {
+  const text = message.trim();
+  if (text === "") throw new UserFacingError("Write a short note first.");
+  if (text.length > LIMITS.noteMessage) throw new UserFacingError(`Keep the note under ${LIMITS.noteMessage} characters.`);
+  return text;
 }
 
-export function watchHistory(equipmentId: string, onChange: (logs: TrackingLog[]) => void, onError: (e: Error) => void): () => void {
-  const q = query(collection(db, "trackingLogs"), where("equipmentId", "==", equipmentId), orderBy("at", "desc"), limit(20));
-  return onSnapshot(
-    q,
-    (snap) =>
-      onChange(
-        snap.docs.map((s) => {
-          const d = s.data();
-          return { id: s.id, equipmentId, userName: String(d.userName ?? ""), action: d.action as LogAction, at: toDate(d.at) };
-        }),
-      ),
-    onError,
-  );
-}
+export function createEquipmentRepo(db: Firestore): EquipmentRepo {
+  const itemRef = (id: string) => doc(db, COLLECTIONS.equipment, id);
+  const notesOf = (id: string) => collection(db, COLLECTIONS.equipment, id, COLLECTIONS.conditionNotes);
 
-export async function latestNotes(equipmentId: string, count = 2): Promise<ConditionNote[]> {
-  const q = query(collection(db, "equipment", equipmentId, "conditionNotes"), orderBy("createdAt", "desc"), limit(count));
-  const snap = await getDocs(q);
-  return snap.docs.map((s) => {
-    const d = s.data();
-    return {
-      id: s.id,
-      authorName: String(d.authorName ?? ""),
-      condition: d.condition === "damaged" ? "damaged" : "good",
-      message: String(d.message ?? ""),
-      createdAt: toDate(d.createdAt),
-    };
-  });
-}
+  // Reads the tool inside the transaction, so two people acting at once can't both win.
+  async function readCurrent(tx: Transaction, ref: DocumentReference): Promise<{ item: Equipment; raw: Record<string, unknown> }> {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) throw new UserFacingError("This tool no longer exists.");
+    return { item: toEquipment(snap.id, snap.data()), raw: snap.data() };
+  }
 
-async function changeWithLog(
-  actor: UserProfile,
-  equipmentId: string,
-  action: LogAction,
-  allowed: (current: Equipment) => boolean,
-  changes: Record<string, unknown>,
-): Promise<void> {
-  const itemRef = doc(db, "equipment", equipmentId);
-  const logRef = doc(collection(db, "trackingLogs"));
-
-  await runTransaction(db, async (tx) => {
-    const snap = await tx.get(itemRef);
-    if (!snap.exists()) throw new Error("This tool no longer exists.");
-    const current = toEquipment(snap.id, snap.data());
-    if (!allowed(current)) throw new Error("Someone changed this tool a moment ago. Check it and try again.");
-
+  // The new log, and the tool pointing at it. The log copies the tool's stored place exactly,
+  // because the rules compare the two.
+  function logAndStamp(tx: Transaction, actor: UserProfile, ref: DocumentReference, raw: Record<string, unknown>, action: LogAction, changes: Record<string, unknown>): void {
+    const logRef = doc(collection(db, COLLECTIONS.trackingLogs));
     tx.set(logRef, {
-      equipmentId,
+      equipmentId: ref.id,
       userUid: actor.uid,
       userName: actor.displayName,
       action,
-      locationId: current.locationId,
+      locationId: raw.locationId,
       at: serverTimestamp(),
     });
-    tx.update(itemRef, { ...changes, lastLogId: logRef.id, updatedAt: serverTimestamp(), updatedBy: actor.uid });
-  });
-}
+    tx.update(ref, { ...changes, lastLogId: logRef.id, updatedAt: serverTimestamp(), updatedBy: actor.uid });
+  }
 
-/** Admin-only: takes a tool back from whoever has it (lost badge, left site, and so on). */
-export function forceReturn(actor: UserProfile, equipmentId: string): Promise<void> {
-  return changeWithLog(actor, equipmentId, "return", (c) => c.status === "issued", {
-    status: "available",
-    holderUid: null,
-    holderName: null,
-  });
-}
+  function noteData(actor: UserProfile, condition: Condition, message: string) {
+    return { authorUid: actor.uid, authorName: actor.displayName, condition, message, createdAt: serverTimestamp() };
+  }
 
-export function setCondition(actor: UserProfile, equipmentId: string, condition: Condition): Promise<void> {
-  return changeWithLog(actor, equipmentId, "condition", (c) => c.condition !== condition, { condition });
+  return {
+    // No orderBy: Firestore leaves out documents missing the ordered field, and a tool typed in by
+    // hand without a name must still show up. The table sorts on the client.
+    watchAll(onChange, onError) {
+      return onSnapshot(
+        collection(db, COLLECTIONS.equipment),
+        (snap) => onChange(snap.docs.map((s) => toEquipment(s.id, s.data()))),
+        onError,
+      );
+    },
+
+    watchHistory(equipmentId, onChange, onError) {
+      const q = query(
+        collection(db, COLLECTIONS.trackingLogs),
+        where("equipmentId", "==", equipmentId),
+        orderBy("at", "desc"),
+        limit(PAGE_SIZES.history),
+      );
+      return onSnapshot(q, (snap) => onChange(snap.docs.map((s) => toLog(s.id, s.data()))), onError);
+    },
+
+    watchNotes(equipmentId, onChange, onError) {
+      const q = query(notesOf(equipmentId), orderBy("createdAt", "desc"), limit(PAGE_SIZES.notes));
+      return onSnapshot(q, (snap) => onChange(snap.docs.map((s) => toNote(s.id, s.data()))), onError);
+    },
+
+    forceReturn(actor, equipmentId) {
+      const ref = itemRef(equipmentId);
+      return runTransaction(db, async (tx) => {
+        const { item, raw } = await readCurrent(tx, ref);
+        if (item.status !== "issued") throw new UserFacingError("This tool is already back in storage.");
+        logAndStamp(tx, actor, ref, raw, "return", { status: "available", holderUid: null, holderName: null });
+      });
+    },
+
+    changeCondition(actor, equipmentId, condition, message) {
+      const text = checkNoteMessage(message);
+      const ref = itemRef(equipmentId);
+      return runTransaction(db, async (tx) => {
+        const { item, raw } = await readCurrent(tx, ref);
+        if (item.condition === condition) {
+          throw new UserFacingError(`Someone already marked it ${conditionLabel(condition).toLowerCase()}. Your note wasn't saved.`);
+        }
+        tx.set(doc(notesOf(equipmentId)), noteData(actor, condition, text));
+        logAndStamp(tx, actor, ref, raw, "condition", { condition });
+      });
+    },
+
+    addNote(actor, equipmentId, message) {
+      const text = checkNoteMessage(message);
+      const ref = itemRef(equipmentId);
+      return runTransaction(db, async (tx) => {
+        const { item } = await readCurrent(tx, ref);
+        tx.set(doc(notesOf(equipmentId)), noteData(actor, item.condition, text));
+      });
+    },
+  };
 }

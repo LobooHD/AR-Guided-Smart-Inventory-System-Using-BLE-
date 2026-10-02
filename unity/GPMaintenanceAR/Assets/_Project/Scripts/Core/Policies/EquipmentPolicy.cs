@@ -10,17 +10,28 @@ namespace GP.Core.Policies
     public static class EquipmentPolicy
     {
         public static bool CanIssue(Equipment item, UserProfile user) =>
-            IsUsable(user)
+            item != null
+            && IsUsable(user)
             && item.Status == EquipmentStatus.Available
             && item.Condition == EquipmentCondition.Good;
 
         public static bool CanReturn(Equipment item, UserProfile user) =>
-            IsUsable(user)
+            item != null
+            && IsUsable(user)
             && item.Status == EquipmentStatus.Issued
             && (item.HolderUid == user.Uid || user.Role == UserRole.Admin);
 
         public static bool CanWriteConditionNote(UserProfile user) =>
             IsUsable(user) && user.Role >= UserRole.Technician;
+
+        /// <summary>
+        /// AR guidance leads to the tool's storage spot, so it only makes sense while the tool is in
+        /// storage and has a spot. A tool someone has is with them, not on the shelf.
+        /// </summary>
+        public static bool CanTrack(Equipment item) =>
+            item != null
+            && item.Status == EquipmentStatus.Available
+            && !string.IsNullOrEmpty(item.LocationId);
 
         /// <summary>How many technician notes the equipment page shows.</summary>
         public const int NotesShownOnEquipmentPage = 2;

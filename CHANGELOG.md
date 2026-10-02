@@ -8,6 +8,50 @@ Add your change under **Unreleased** in the same pull request as the code.
 
 ## [Unreleased]
 
+Bug and security audit, October 2026. Every item is listed with its test in
+[docs/security/audit-2026-10.md](docs/security/audit-2026-10.md).
+
+### Security
+- Rules: admins can no longer change custody or condition without a tracking log, sign changes
+  with someone else's id, backdate them, retire a tool someone still has, create tools already
+  "issued" or stored at a place that doesn't exist, or switch off / demote their own account.
+- Rules: logs copy the tool's place; notes must match the tool's condition, belong to an existing
+  tool and hold real text; "condition" logs need a real change; chip links and tools must point at
+  each other; places need numeric coordinates; every field has a type and size limit.
+- Rules: each update checks only the transition that fits, staying inside Firestore's
+  1000-expression budget (new `budget.rules.test.ts`).
+- Dashboard: session ends with the tab unless "Keep me signed in" is ticked, and after 30 idle
+  minutes; a switched-off or demoted account is signed out or downgraded at once; raw Firebase
+  errors are never shown; `el()` refuses event-handler attributes and script URLs; stricter
+  ESLint (no `eval`, `document.write`); more hosting headers (`object-src 'none'`,
+  `Permissions-Policy`, `X-Frame-Options`, COOP, `noindex`).
+
+### Fixed
+- Dashboard: signing in with an employee or switched-off account reset the form silently; a
+  profile arriving after sign-out could open the dashboard; any change to any tool rebuilt the
+  open panel; a deleted tool stayed open with working buttons; "Retrying..." when nothing
+  retried; a production build made with the emulator setting crashed on start.
+- Seed: a typo in `issuedTo` seeded the tool as available; re-running duplicated notes and logs;
+  notes shared one timestamp (random order); a fake "condition changed" entry for every tool.
+- Firebase: `npm test` failed while the dev emulators were running (own ports now).
+- App: a dismissed camera prompt froze the Tracking screen; a condition note and its change were
+  two separate writes; the equipment list's error message was invisible; AR tracking was offered
+  for tools that are out; unknown chips did nothing; double taps opened a page twice; startup
+  errors left a blank screen; "with you" counted every free tool when nobody was signed in.
+- Docs: the emulator password in getting-started didn't match the seed.
+
+### Added
+- Dashboard: search and status/condition filters, loading and empty states, take-back
+  confirmation, condition changes and notes with a required explanation (technicians too),
+  live notes and users, offline banner, selection kept in the address, phone layout,
+  keyboard and screen-reader support for rows.
+- App: NFC on/off hint on Home, search by category, serial and holder, clear messages when a
+  tool can't be tracked.
+- Seed: data validation before writing, fixed ids, `npm run seed:reset`, a switched-off demo
+  account, a clear message when the emulators aren't running.
+- Tests: 287 rules and seed tests (was 25), 72 dashboard tests (was 3), 74 Unity core tests
+  (was 30).
+
 ### Changed
 - Tags are now RFID (NFC) chips only, one per tool. Bluetooth beacons are removed from the
   app, the Android plugin, the schema (`beaconId`) and the docs. ADR 0002 is rewritten.

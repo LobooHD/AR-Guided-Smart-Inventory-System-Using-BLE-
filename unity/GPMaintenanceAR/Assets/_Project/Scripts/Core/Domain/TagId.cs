@@ -9,7 +9,9 @@ namespace GP.Core.Domain
     /// </summary>
     public static class TagId
     {
-        // ISO 14443 UIDs are 4, 7 or 10 bytes. Anything else is not a tag we issued.
+        // ISO 14443 chips (NTAG, MIFARE) have 4, 7 or 10 byte UIDs; ISO 15693 and FeliCa chips,
+        // which the reader also accepts, have 8. Anything outside 4 to 10 whole bytes is not a chip.
+        // firestore.rules checks the same shape for tags/{id}.
         private const int MinHexLength = 8;
         private const int MaxHexLength = 20;
 

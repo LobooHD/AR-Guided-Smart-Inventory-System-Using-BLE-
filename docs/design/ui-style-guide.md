@@ -18,6 +18,8 @@ The tokens below are defined twice with the same names: `Theme.uss` for Unity an
 | `--gp-color-success` | `#00E676` | Available, Good, Reached |
 | `--gp-color-warning` | `#FFD740` | In use |
 | `--gp-color-danger` | `#FF5252` | Damaged, errors, destructive actions |
+| `--gp-color-selected` | `#06222A` | Background of the selected row (plus a cyan bar on its left edge) |
+| `--gp-color-divider` | `#12323A` | Lines between notes and history entries |
 
 Contrast on black (WCAG 2.1): cyan 13.7:1, body text 19.6:1, muted text 9.3:1, danger 6.6:1,
 success 12.6:1, warning 15.0:1, dim cyan 4.6:1. All pass AA for normal text. *(Computed from the hex values
@@ -49,5 +51,10 @@ with the WCAG relative-luminance formula.)*
 - Never rely on colour alone. Every status has a word ("In use", "Damaged").
 - One primary (filled) button per screen at most.
 - Error messages say what happened and what to do next, in plain words, and never reveal
-  whether an email address exists.
+  whether an email address exists. Never show the database's own error text.
+- Anything that changes custody asks first (dashboard "Take back"), and every condition change
+  needs a short note, so the phone never shows "Damaged" without saying why.
+- Every list has a loading state, an empty state and an error state.
+- Keyboard: every action is a real button; Escape closes an open form; focus returns to where the
+  person was.
 - The AR overlay keeps the middle of the screen clear so the user can see where they walk.

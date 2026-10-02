@@ -24,6 +24,9 @@ namespace GP.Infrastructure.Android
             var callbacks = new PermissionCallbacks();
             callbacks.PermissionGranted += _ => Answer(true);
             callbacks.PermissionDenied += _ => Answer(false);
+            // The dialog can also close without an answer (rotating the phone, back button). Without
+            // this the Tracking screen waited forever on "Starting camera...".
+            callbacks.PermissionRequestDismissed += _ => Answer(false);
             Permission.RequestUserPermission(Permission.Camera, callbacks);
 
             void Answer(bool granted)

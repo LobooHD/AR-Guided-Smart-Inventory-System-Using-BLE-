@@ -10,18 +10,33 @@ namespace GP.UI
     /// </summary>
     public sealed class ScreenServices
     {
-        public ScreenServices(SessionStartup session, IEquipmentRepository equipment, IGuidanceSession guidance)
+        public ScreenServices(SessionStartup session, IEquipmentRepository equipment, IGuidanceSession guidance, ITagReader tagReader)
         {
             Session = session;
             Equipment = equipment;
             Guidance = guidance;
+            TagReader = tagReader;
         }
 
         public SessionStartup Session { get; }
         public IEquipmentRepository Equipment { get; }
         public IGuidanceSession Guidance { get; }
 
+        /// <summary>Screens only read whether scanning works here; the app owns starting and stopping it.</summary>
+        public ITagReader TagReader { get; }
+
         /// <summary>Set after sign-in, cleared on sign-out.</summary>
         public UserProfile CurrentUser { get; set; }
+    }
+
+    /// <summary>
+    /// Navigation argument for the equipment page when a scanned chip isn't linked to any tool,
+    /// so the person sees why nothing opened instead of nothing happening.
+    /// </summary>
+    public sealed class UnknownTag
+    {
+        public static readonly UnknownTag Instance = new UnknownTag();
+
+        private UnknownTag() { }
     }
 }

@@ -1,73 +1,58 @@
-import { renderLogin } from "./auth/login-view";
-import { signOutUser, watchSession } from "./auth/session";
-import { renderDetail } from "./equipment/detail-view";
-import { watchEquipment } from "./equipment/equipment-repo";
-import { createEquipmentTable } from "./equipment/equipment-view";
-import { el } from "./lib/dom";
-import type { Equipment, UserProfile } from "./lib/types";
-import { renderUsers } from "./users/users-view";
+// Starts the dashboard: checks the settings, starts Firebase, then shows the login form or the
+// dashboard as the session changes. Each view returns a cleanup that stops its listeners.
+import { mountApp } from "./app/app-shell";
+import { renderLoading, renderProblem } from "./app/status-screens";
+import { firebaseSessionDeps, keepsSignedIn, signIn } from "./auth/firebase-session";
+import { startIdleTimer } from "./auth/idle-timer";
+import { mountLogin } from "./auth/login-view";
+import { ACCESS_MESSAGES, sameProfile } from "./auth/profile";
+import { watchSession } from "./auth/session";
+import { resolveConfig, type DashboardConfig } from "./config";
+import { createEquipmentRepo } from "./equipment/equipment-repo";
+import { startFirebase } from "./firebase";
+import { Cleanup } from "./lib/dom";
+import type { UserProfile } from "./lib/types";
+import { createUsersRepo } from "./users/users-repo";
+
+function start(root: HTMLElement, config: DashboardConfig): void {
+  const { auth, db } = startFirebase(config);
+  const equipment = createEquipmentRepo(db);
+  const users = createUsersRepo(db);
+  let view = new Cleanup();
+  let shown: UserProfile | null = null;
+
+  renderLoading(root);
+  const session = watchSession(firebaseSessionDeps(auth, db), (state) => {
+    // A profile update that changes nothing visible (or the same data twice) keeps the page as it is.
+    if (state.kind === "signedIn" && shown && sameProfile(shown, state.profile)) return;
+    view.run();
+    view = new Cleanup();
+    shown = state.kind === "signedIn" ? state.profile : null;
+
+    switch (state.kind) {
+      case "starting":
+        renderLoading(root);
+        break;
+      case "signedOut":
+        view.add(mountLogin(root, { notice: state.notice, signIn: (email, password, keep) => signIn(auth, email, password, keep) }));
+        break;
+      case "profileError":
+        renderProblem(root, "Couldn't load your account", state.message, [
+          { label: "Try again", run: () => session.retry(), primary: true },
+          { label: "Sign out", run: () => void session.signOut() },
+        ]);
+        break;
+      case "signedIn":
+        view.add(mountApp(root, { me: state.profile, equipment, users, signOut: () => session.signOut() }));
+        if (!keepsSignedIn()) view.add(startIdleTimer(window, () => void session.signOut(ACCESS_MESSAGES.idle)));
+        break;
+    }
+  });
+}
 
 const root = document.getElementById("app");
 if (!root) throw new Error("index.html is missing #app");
 
-let teardown: Array<() => void> = [];
-
-function stopAll(): void {
-  teardown.forEach((stop) => stop());
-  teardown = [];
-}
-
-function renderDashboard(host: HTMLElement, me: UserProfile): void {
-  const signOutButton = el("button", { type: "button" }, "Sign out");
-  signOutButton.addEventListener("click", () => void signOutUser());
-
-  const detailHost = el("div", {}, el("p", { class: "muted card" }, "Pick a tool to see its history."));
-  const usersHost = el("div");
-  const error = el("p", { class: "error", role: "alert" });
-
-  let items: Equipment[] = [];
-  let selectedId: string | null = null;
-  let stopDetail: (() => void) | null = null;
-
-  const table = createEquipmentTable((item) => {
-    selectedId = item.id;
-    table.update(items, selectedId);
-    stopDetail?.();
-    stopDetail = renderDetail(detailHost, item, me);
-  });
-
-  host.replaceChildren(
-    el("div", { class: "topbar" },
-      el("h1", {}, "GP Inventory"),
-      el("span", { class: "muted" }, `${me.displayName} · ${me.role}`),
-      signOutButton,
-    ),
-    error,
-    el("div", { class: "stack" }, table.element, detailHost, usersHost),
-  );
-
-  teardown.push(
-    watchEquipment(
-      (next) => {
-        items = next;
-        table.update(items, selectedId);
-        // Re-draw the open panel so its buttons match the tool's latest state.
-        const selected = items.find((i) => i.id === selectedId);
-        if (selected) {
-          stopDetail?.();
-          stopDetail = renderDetail(detailHost, selected, me);
-        }
-      },
-      () => (error.textContent = "Lost connection to the database. Retrying..."),
-    ),
-    () => stopDetail?.(),
-  );
-
-  if (me.role === "admin") void renderUsers(usersHost);
-}
-
-watchSession((profile) => {
-  stopAll();
-  if (profile) renderDashboard(root, profile);
-  else renderLogin(root);
-});
+const result = resolveConfig(import.meta.env, location.hostname);
+if (result.ok) start(root, result.config);
+else renderProblem(root, "The dashboard can't start", result.problem);

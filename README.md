@@ -52,10 +52,13 @@ Unity creates `.meta` files on first open; commit them.
 
 | Suite | Count | Runs with |
 |---|---|---|
-| Unity core logic (guidance, tags, remember me, permissions) | 30 | `dotnet test unity/CoreTests` |
-| Firestore rules (issue, return, roles, notes, logs) | 25 | `cd firebase && npm test` |
-| Dashboard helpers | 3 | `cd dashboard && npm test` |
+| Unity core logic (guidance, tags, remember me, permissions, scans, search, notes) | 74 | `dotnet test unity/CoreTests` |
+| Firestore rules and seed (penetration tests, access matrix, transitions, budget, seed data) | 287 | `cd firebase && npm test` |
+| Dashboard logic (config, session races, permissions, search, mapping, XSS guard, idle sign-out) | 72 | `cd dashboard && npm test` |
 | Android plugin (tag id hex) | 2 | `./gradlew :nativebridge:testDebugUnitTest` |
+
+The October 2026 audit (bugs, security findings, how each was tested) is in
+[docs/security/audit-2026-10.md](docs/security/audit-2026-10.md).
 
 ## Team
 

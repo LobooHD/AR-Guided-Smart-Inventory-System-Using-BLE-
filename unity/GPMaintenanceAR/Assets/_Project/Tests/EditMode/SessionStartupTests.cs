@@ -11,10 +11,14 @@ namespace GP.Core.Tests
         {
             public UserProfile Stored;
             public bool SignedOut;
+            public int SignInCalls;
             public UserProfile CurrentUser { get; private set; }
             public bool HasStoredSession => Stored != null && !SignedOut;
-            public Task<UserProfile> SignInAsync(string email, string password) =>
-                Task.FromResult(CurrentUser = new UserProfile("u", "User", email, "E", UserRole.Employee, true));
+            public Task<UserProfile> SignInAsync(string email, string password)
+            {
+                SignInCalls++;
+                return Task.FromResult(CurrentUser = new UserProfile("u", "User", email, "E", UserRole.Employee, true));
+            }
             public Task<UserProfile> RestoreSessionAsync() => Task.FromResult(CurrentUser = Stored);
             public void SignOut() => SignedOut = true;
         }
@@ -72,6 +76,41 @@ namespace GP.Core.Tests
             await startup.SignInAsync(" new@gp.test ", "secret-password", rememberMe: true);
 
             Assert.AreEqual("new@gp.test", prefs.RememberedEmail);
+        }
+
+        [TestCase(null, "secret-password")]
+        [TestCase("   ", "secret-password")]
+        [TestCase("u@gp.test", "")]
+        [TestCase("u@gp.test", null)]
+        public void BlankFieldsFailLikeAWrongPasswordWithoutAskingTheServer(string email, string password)
+        {
+            var auth = new FakeAuth();
+            var startup = new SessionStartup(auth, new FakePrefs());
+
+            var error = Assert.ThrowsAsync<AuthException>(() => startup.SignInAsync(email, password, rememberMe: true));
+
+            Assert.AreEqual(AuthFailure.InvalidCredentials, error.Reason);
+            Assert.AreEqual(0, auth.SignInCalls);
+        }
+
+        [Test]
+        public async Task DisabledAccountIsSignedOutOnResume()
+        {
+            var prefs = new FakePrefs();
+            prefs.Remember("u@gp.test");
+            var auth = new FakeAuth { Stored = new UserProfile("u", "User", "u@gp.test", "E", UserRole.Employee, false) };
+            var startup = new SessionStartup(auth, prefs);
+
+            Assert.IsNull(await startup.TryResumeAsync());
+            Assert.IsTrue(auth.SignedOut);
+        }
+
+        [Test]
+        public async Task NoStoredSessionShowsLogin()
+        {
+            var prefs = new FakePrefs();
+            prefs.Remember("u@gp.test");
+            Assert.IsNull(await new SessionStartup(new FakeAuth(), prefs).TryResumeAsync());
         }
     }
 }

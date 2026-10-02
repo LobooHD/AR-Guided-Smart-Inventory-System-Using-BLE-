@@ -3,7 +3,8 @@
     { "key": "admin",     "displayName": "GP Admin",         "email": "admin@gp.test",     "employeeId": "A-0001", "role": "admin" },
     { "key": "tech",      "displayName": "Field Technician", "email": "tech@gp.test",      "employeeId": "T-0101", "role": "technician" },
     { "key": "employee1", "displayName": "Employee One",     "email": "employee1@gp.test", "employeeId": "E-0201", "role": "employee" },
-    { "key": "employee2", "displayName": "Employee Two",     "email": "employee2@gp.test", "employeeId": "E-0202", "role": "employee" }
+    { "key": "employee2", "displayName": "Employee Two",     "email": "employee2@gp.test", "employeeId": "E-0202", "role": "employee" },
+    { "key": "former",    "displayName": "Former Employee",  "email": "former@gp.test",    "employeeId": "E-0299", "role": "employee", "active": false }
   ],
   "locations": [
     { "id": "loc-shelf-a1", "name": "Shelf A, row 1", "zone": "Workshop", "position": { "x": 1.5, "y": 0.0, "z": 3.0 } },

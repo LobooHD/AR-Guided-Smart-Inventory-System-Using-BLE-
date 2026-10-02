@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using GP.Core.Domain;
+using GP.Core.Policies;
 using GP.Core.Services;
 
 namespace GP.Infrastructure.Demo
@@ -10,7 +11,8 @@ namespace GP.Infrastructure.Demo
     /// <summary>
     /// Five fake tools held in memory, matching firebase/seed/dummy-data.json.
     /// Lets you click through every screen in the Editor before Firebase is set up.
-    /// Same business rules as the server, so the demo does not teach the UI bad habits.
+    /// Same business rules as the server (through EquipmentPolicy), so the demo does not teach the
+    /// UI bad habits.
     /// </summary>
     public sealed class InMemoryEquipmentRepository : IEquipmentRepository
     {
@@ -31,11 +33,11 @@ namespace GP.Infrastructure.Demo
 
             _items = new[]
             {
-                Make("eq-pipe-wrench", "Pipe Wrench 24in", "Hand tool", "04A1B2C3D4E501", "loc-shelf-a1", EquipmentCondition.Good, "demo-employee", "Employee One"),
-                Make("eq-torque-wrench", "Torque Wrench 1/2in Drive", "Hand tool", "04A1B2C3D4E502", "loc-shelf-a1", EquipmentCondition.Good),
-                Make("eq-pressure-gauge", "Pressure Gauge 0-5000 psi", "Instrument", "04A1B2C3D4E503", "loc-shelf-a2", EquipmentCondition.Good),
-                Make("eq-gas-detector", "Portable H2S Gas Detector", "Safety", "04A1B2C3D4E504", "loc-cabinet-b", EquipmentCondition.Damaged),
-                Make("eq-field-toolbox", "Field Toolbox", "Kit", "04A1B2C3D4E505", "loc-floor-c", EquipmentCondition.Good),
+                Make("eq-pipe-wrench", "Pipe Wrench 24in", "Hand tool", "PW-24-001", "04A1B2C3D4E501", "loc-shelf-a1", EquipmentCondition.Good, "demo-employee", "Employee One"),
+                Make("eq-torque-wrench", "Torque Wrench 1/2in Drive", "Hand tool", "TW-12-002", "04A1B2C3D4E502", "loc-shelf-a1", EquipmentCondition.Good),
+                Make("eq-pressure-gauge", "Pressure Gauge 0-5000 psi", "Instrument", "PG-5K-003", "04A1B2C3D4E503", "loc-shelf-a2", EquipmentCondition.Good),
+                Make("eq-gas-detector", "Portable H2S Gas Detector", "Safety", "GD-H2S-004", "04A1B2C3D4E504", "loc-cabinet-b", EquipmentCondition.Damaged),
+                Make("eq-field-toolbox", "Field Toolbox", "Kit", "TB-FLD-005", "04A1B2C3D4E505", "loc-floor-c", EquipmentCondition.Good),
             }.ToDictionary(e => e.Id);
 
             _notes["eq-gas-detector"] = new List<ConditionNote>
@@ -53,7 +55,7 @@ namespace GP.Infrastructure.Demo
         }
 
         public Task<Equipment> GetAsync(string equipmentId) =>
-            Task.FromResult(_items.TryGetValue(equipmentId, out var item) ? item : null);
+            Task.FromResult(equipmentId != null && _items.TryGetValue(equipmentId, out var item) ? item : null);
 
         public Task<Equipment> FindByTagAsync(string normalizedTagId) =>
             Task.FromResult(_items.Values.FirstOrDefault(e => e.NfcTagId == normalizedTagId));
@@ -67,13 +69,14 @@ namespace GP.Infrastructure.Demo
         }
 
         public Task<StorageLocation> GetLocationAsync(string locationId) =>
-            Task.FromResult(_locations.TryGetValue(locationId, out var loc) ? loc : null);
+            Task.FromResult(locationId != null && _locations.TryGetValue(locationId, out var loc) ? loc : null);
 
         public Task IssueAsync(string equipmentId, UserProfile user)
         {
             var item = Require(equipmentId);
             if (item.IsIssued) throw new InvalidOperationException("Someone already has this tool.");
             if (item.Condition == EquipmentCondition.Damaged) throw new InvalidOperationException("Damaged tools cannot be issued.");
+            if (!EquipmentPolicy.CanIssue(item, user)) throw new InvalidOperationException("This account can't issue tools.");
 
             Replace(item, EquipmentStatus.Issued, item.Condition, user.Uid, user.DisplayName, user.Uid, user.DisplayName);
             return Task.CompletedTask;
@@ -83,8 +86,7 @@ namespace GP.Infrastructure.Demo
         {
             var item = Require(equipmentId);
             if (!item.IsIssued) throw new InvalidOperationException("This tool is not issued.");
-            if (item.HolderUid != user.Uid && user.Role != UserRole.Admin)
-                throw new InvalidOperationException("Only the person holding the tool can return it.");
+            if (!EquipmentPolicy.CanReturn(item, user)) throw new InvalidOperationException("Only the person holding the tool can return it.");
 
             Replace(item, EquipmentStatus.Available, item.Condition, null, null, item.LastUserUid, item.LastUserName);
             return Task.CompletedTask;
@@ -93,22 +95,25 @@ namespace GP.Infrastructure.Demo
         public Task AddConditionNoteAsync(string equipmentId, UserProfile author, EquipmentCondition condition, string message)
         {
             var item = Require(equipmentId);
+            if (!EquipmentPolicy.CanWriteConditionNote(author)) throw new InvalidOperationException("Only technicians can write condition notes.");
+            var text = ConditionNote.NormalizeMessage(message);
+
             if (!_notes.TryGetValue(equipmentId, out var list)) _notes[equipmentId] = list = new List<ConditionNote>();
-            list.Add(new ConditionNote(Guid.NewGuid().ToString("N"), author.DisplayName, condition, message, DateTime.UtcNow));
+            list.Add(new ConditionNote(Guid.NewGuid().ToString("N"), author.DisplayName, condition, text, DateTime.UtcNow));
 
             if (item.Condition != condition)
                 Replace(item, item.Status, condition, item.HolderUid, item.HolderName, item.LastUserUid, item.LastUserName);
             return Task.CompletedTask;
         }
 
-        private static Equipment Make(string id, string name, string category, string tag, string location,
+        private static Equipment Make(string id, string name, string category, string serial, string tag, string location,
             EquipmentCondition condition, string holderUid = null, string holderName = null) =>
-            new Equipment(id, name, category, id.ToUpperInvariant(), tag, location,
+            new Equipment(id, name, category, serial, tag, location,
                 holderUid == null ? EquipmentStatus.Available : EquipmentStatus.Issued, condition,
                 holderUid, holderName, holderUid, holderName, DateTime.UtcNow);
 
         private Equipment Require(string id) =>
-            _items.TryGetValue(id, out var item) ? item : throw new KeyNotFoundException($"No equipment '{id}'.");
+            id != null && _items.TryGetValue(id, out var item) ? item : throw new InvalidOperationException("This tool no longer exists.");
 
         private void Replace(Equipment old, EquipmentStatus status, EquipmentCondition condition,
             string holderUid, string holderName, string lastUid, string lastName)

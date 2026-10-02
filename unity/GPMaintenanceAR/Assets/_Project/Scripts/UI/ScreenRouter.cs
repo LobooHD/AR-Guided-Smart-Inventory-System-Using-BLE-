@@ -28,6 +28,10 @@ namespace GP.UI
 
         public ScreenId? Current => _current;
 
+        /// <summary>True when that screen is open with that argument (for example the same tool's page).</summary>
+        public bool IsShowing(ScreenId id, object argument) =>
+            _current == id && Equals(_currentArgument, argument);
+
         public void Register(ScreenId id, VisualTreeAsset layout, ScreenController controller)
         {
             if (layout == null) throw new ArgumentNullException(nameof(layout), $"Missing layout for {id}");

@@ -1,3 +1,4 @@
+using System;
 using System.Threading.Tasks;
 using GP.Core.Domain;
 using GP.Core.Services;
@@ -23,8 +24,10 @@ namespace GP.Infrastructure.Demo
             if (string.IsNullOrWhiteSpace(email) || string.IsNullOrEmpty(password) || password.Length < 6)
                 throw new AuthException(AuthFailure.InvalidCredentials);
 
-            var role = email.StartsWith("admin") ? UserRole.Admin
-                : email.StartsWith("tech") ? UserRole.Technician
+            // Ordinal, so the result doesn't depend on the phone's language (Turkish "i", for one).
+            email = email.Trim();
+            var role = email.StartsWith("admin", StringComparison.OrdinalIgnoreCase) ? UserRole.Admin
+                : email.StartsWith("tech", StringComparison.OrdinalIgnoreCase) ? UserRole.Technician
                 : UserRole.Employee;
 
             CurrentUser = new UserProfile("demo-employee", NameFor(role), email, "DEMO-1", role, true);

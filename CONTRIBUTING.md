@@ -29,6 +29,9 @@ Use [Conventional Commits](https://www.conventionalcommits.org/):
 | Part | Command |
 |---|---|
 | Unity core logic | `dotnet test unity/CoreTests` |
-| Firestore rules | `cd firebase && npm ci && npm test` (needs Java 21) |
-| Dashboard | `cd dashboard && npm ci && npm run lint && npm test && npm run build` |
+| Firestore rules and seed | `cd firebase && npm ci && npm run typecheck && npm test` (needs Java 21; runs on its own ports, so the dev emulators can stay open) |
+| Dashboard | `cd dashboard && npm ci && npm run lint && npm run typecheck && npm test && npm run build` |
 | Android plugin | `cd android/gp-native && ./gradlew :nativebridge:testDebugUnitTest` |
+
+Logic goes in pure modules with unit tests (`GP.Core` in Unity, `*-policy.ts`, `*-filter.ts`,
+`*-mapper.ts`, `config.ts`, `session.ts` in the dashboard). Views only draw and wire events.

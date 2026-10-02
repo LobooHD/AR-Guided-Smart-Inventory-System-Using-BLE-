@@ -3,12 +3,17 @@
 // By default this talks to the local emulator (start it with `npm run emulators` first).
 // Pointing it at a real Firebase project needs SEED_ALLOW_PRODUCTION=1, a service account in
 // GOOGLE_APPLICATION_CREDENTIALS, and a SEED_PASSWORD you pick yourself. We never ship a
-// default password to a real project.
+// default password to a real project, and never reset passwords or wipe data there.
+//
+// `npm run seed:reset` (or SEED_RESET=1) deletes the seeded collections first, for a clean demo.
+// Emulator only.
 import { readFileSync } from "node:fs";
 import { initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
-import { FieldValue, getFirestore } from "firebase-admin/firestore";
+import { getFirestore } from "firebase-admin/firestore";
+import { seedDatabase } from "./seed-database.ts";
 import type { SeedData } from "./types.ts";
+import { validateSeed } from "./validate.ts";
 
 const toProduction = process.env.SEED_ALLOW_PRODUCTION === "1";
 
@@ -16,106 +21,51 @@ if (!toProduction) {
   // Setting these before initializeApp() makes the Admin SDK talk to the emulator only.
   process.env.FIRESTORE_EMULATOR_HOST ??= "127.0.0.1:8080";
   process.env.FIREBASE_AUTH_EMULATOR_HOST ??= "127.0.0.1:9099";
+  // Not on Google Cloud, so don't probe its metadata server (it only prints a confusing warning).
+  process.env.METADATA_SERVER_DETECTION ??= "none";
 }
 
-const password = process.env.SEED_PASSWORD ?? (toProduction ? undefined : "Admin1234567");
-if (!password || password.length < 12) {
-  console.error("SEED_PASSWORD must be set and at least 12 characters long.");
+function fail(message: string): never {
+  console.error(message);
   process.exit(1);
 }
 
+const password = process.env.SEED_PASSWORD ?? (toProduction ? undefined : "Admin1234567");
+if (!password || password.length < 12) fail("SEED_PASSWORD must be set and at least 12 characters long.");
+
 const data: SeedData = JSON.parse(readFileSync(new URL("./dummy-data.json", import.meta.url), "utf8"));
+const problems = validateSeed(data);
+if (problems.length > 0) fail(`dummy-data.json has problems, nothing was written:\n  - ${problems.join("\n  - ")}`);
 
-initializeApp(toProduction ? undefined : { projectId: "demo-gp" });
-const auth = getAuth();
-const db = getFirestore();
-
-async function upsertAuthUser(email: string, displayName: string): Promise<string> {
+// Without this check a stopped emulator shows up as a long gRPC timeout instead of a clear message.
+async function emulatorsReachable(): Promise<boolean> {
+  const hosts = [process.env.FIRESTORE_EMULATOR_HOST, process.env.FIREBASE_AUTH_EMULATOR_HOST];
   try {
-    const existing = await auth.getUserByEmail(email);
-    return existing.uid;
+    await Promise.all(hosts.map((host) => fetch(`http://${host}/`, { signal: AbortSignal.timeout(3000) })));
+    return true;
   } catch {
-    const created = await auth.createUser({ email, displayName, password });
-    return created.uid;
+    return false;
   }
 }
 
-async function seed(): Promise<void> {
-  const uidByKey = new Map<string, { uid: string; name: string }>();
-
-  for (const user of data.users) {
-    const uid = await upsertAuthUser(user.email, user.displayName);
-    uidByKey.set(user.key, { uid, name: user.displayName });
-    await db.doc(`users/${uid}`).set({
-      displayName: user.displayName,
-      email: user.email,
-      employeeId: user.employeeId,
-      role: user.role,
-      active: true,
-      createdAt: FieldValue.serverTimestamp(),
-    });
+async function main(): Promise<void> {
+  if (!toProduction && !(await emulatorsReachable())) {
+    fail(
+      `Can't reach the Firebase emulators (${process.env.FIRESTORE_EMULATOR_HOST}, ${process.env.FIREBASE_AUTH_EMULATOR_HOST}).\n` +
+        "Start them first: `npm run emulators` in this folder (or start-firebase.cmd), then run the seed again.",
+    );
   }
 
-  const adminUid = uidByKey.get("admin")?.uid;
-  if (!adminUid) throw new Error("dummy-data.json needs a user with key 'admin'");
-
-  const batch = db.batch();
-
-  for (const loc of data.locations) {
-    batch.set(db.doc(`locations/${loc.id}`), { name: loc.name, zone: loc.zone, position: loc.position });
-  }
-
-  for (const item of data.equipment) {
-    const holder = item.issuedTo ? uidByKey.get(item.issuedTo) : undefined;
-    const logRef = db.collection("trackingLogs").doc();
-
-    batch.set(db.doc(`equipment/${item.id}`), {
-      name: item.name,
-      category: item.category,
-      serialNumber: item.serialNumber,
-      nfcTagId: item.nfcTagId,
-      locationId: item.locationId,
-      status: holder ? "issued" : "available",
-      condition: item.condition,
-      holderUid: holder?.uid ?? null,
-      holderName: holder?.name ?? null,
-      lastUserUid: holder?.uid ?? null,
-      lastUserName: holder?.name ?? null,
-      lastLogId: logRef.id,
-      updatedAt: FieldValue.serverTimestamp(),
-      updatedBy: adminUid,
-    });
-
-    // Every tool starts with one history entry so the dashboard has something to show.
-    batch.set(logRef, {
-      equipmentId: item.id,
-      userUid: holder?.uid ?? adminUid,
-      userName: holder?.name ?? "GP Admin",
-      action: holder ? "issue" : "condition",
-      locationId: item.locationId,
-      at: FieldValue.serverTimestamp(),
-    });
-
-    batch.set(db.doc(`tags/${item.nfcTagId}`), { kind: "nfc", equipmentId: item.id });
-  }
-
-  for (const note of data.conditionNotes) {
-    const author = uidByKey.get(note.author);
-    if (!author) throw new Error(`Unknown note author '${note.author}'`);
-    batch.set(db.collection(`equipment/${note.equipmentId}/conditionNotes`).doc(), {
-      authorUid: author.uid,
-      authorName: author.name,
-      condition: note.condition,
-      message: note.message,
-      createdAt: FieldValue.serverTimestamp(),
-    });
-  }
-
-  await batch.commit();
-  console.log(`Seeded ${data.users.length} users and ${data.equipment.length} tools.`);
+  initializeApp(toProduction ? undefined : { projectId: "demo-gp" });
+  await seedDatabase(getAuth(), getFirestore(), data, {
+    password: password!,
+    resetPasswords: !toProduction,
+    wipeFirst: !toProduction && (process.argv.includes("--reset") || process.env.SEED_RESET === "1"),
+  });
+  console.log(`Seeded ${data.users.length} users, ${data.locations.length} places and ${data.equipment.length} tools.`);
 }
 
-seed().catch((err: unknown) => {
+main().catch((err: unknown) => {
   console.error(err);
   process.exit(1);
 });

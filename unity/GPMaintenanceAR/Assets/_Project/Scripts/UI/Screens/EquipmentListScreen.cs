@@ -23,6 +23,7 @@ namespace GP.UI.Screens
         private readonly Dictionary<Filter, Button> _chips = new Dictionary<Filter, Button>();
         private Filter _filter = Filter.All;
         private IReadOnlyList<Equipment> _all = Array.Empty<Equipment>();
+        private bool _loaded;
         private IDisposable _watch;
 
         public EquipmentListScreen(ScreenServices services, VisualTreeAsset rowLayout)
@@ -53,11 +54,19 @@ namespace GP.UI.Screens
 
         public override void OnShow(object argument)
         {
+            _loaded = false;
+            ShowMessage("Loading...");
             _watch = _services.Equipment.WatchAll(items =>
             {
                 _all = items;
+                _loaded = true;
                 Refresh();
-            }, _ => _empty.text = "Couldn't load equipment.");
+            }, _ =>
+            {
+                // The label is hidden while the list has rows, so show it, or the error is invisible.
+                _binder.Show(Array.Empty<Equipment>());
+                ShowMessage("Couldn't load equipment. Check your connection.");
+            });
         }
 
         public override void OnHide()
@@ -75,13 +84,19 @@ namespace GP.UI.Screens
 
         private void Refresh()
         {
-            var term = _search.value?.Trim() ?? string.Empty;
-            var shown = _all.Where(MatchesFilter)
-                .Where(e => term.Length == 0 || e.Name.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0)
-                .ToList();
+            if (!_loaded) return;
+            var term = _search.value ?? string.Empty;
+            var shown = _all.Where(MatchesFilter).Where(e => EquipmentSearch.Matches(e, term)).ToList();
 
             _binder.Show(shown);
-            SetVisible(_empty, shown.Count == 0);
+            if (shown.Count > 0) ShowMessage(null);
+            else ShowMessage(_all.Count == 0 ? "No tools in the inventory yet." : "No equipment matches.");
+        }
+
+        private void ShowMessage(string message)
+        {
+            _empty.text = message ?? string.Empty;
+            SetVisible(_empty, !string.IsNullOrEmpty(message));
         }
 
         private bool MatchesFilter(Equipment item) => _filter switch

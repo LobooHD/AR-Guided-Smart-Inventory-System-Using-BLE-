@@ -1,6 +1,8 @@
 using System;
+using System.Linq;
 using GP.Core.Domain;
 using GP.Core.Navigation;
+using GP.Core.Policies;
 using GP.UI.Components;
 using UnityEngine.UIElements;
 
@@ -9,13 +11,15 @@ namespace GP.UI.Screens
     /// <summary>
     /// Pick a tool, then follow the AR arrows to it. The screen background is transparent
     /// so the AR camera shows through; the arrows themselves are 3D objects in the scene.
+    /// Only tools in storage can be picked: the arrows lead to the storage spot, and a tool that
+    /// someone has is with them, not there.
     /// </summary>
     public sealed class TrackingScreen : ScreenController
     {
         private readonly ScreenServices _services;
         private readonly VisualTreeAsset _rowLayout;
         private VisualElement _picker, _guidance;
-        private Label _toolName, _toolStatus, _toolCondition, _toolLocation, _markerHint, _cue, _signal;
+        private Label _toolName, _toolStatus, _toolCondition, _toolLocation, _markerHint, _cue, _signal, _pickerMessage;
         private EquipmentListBinder _binder;
         private IDisposable _watch;
 
@@ -49,6 +53,7 @@ namespace GP.UI.Screens
             _markerHint = Q<Label>("marker-hint");
             _cue = Q<Label>("cue");
             _signal = Q<Label>("signal");
+            _pickerMessage = Q<Label>("picker-message");
 
             _binder = new EquipmentListBinder(Q<ListView>("picker-list"), _rowLayout, item => StartGuidance(item.Id));
             Q<Button>("stop").clicked += () =>
@@ -75,11 +80,25 @@ namespace GP.UI.Screens
             EndGuidance();
         }
 
-        private void ShowPicker()
+        private void ShowPicker(string message = null)
         {
             SetVisible(_picker, true);
             SetVisible(_guidance, false);
-            _watch ??= _services.Equipment.WatchAll(items => _binder.Show(items), _ => { });
+            ShowPickerMessage(message);
+            _watch ??= _services.Equipment.WatchAll(
+                items =>
+                {
+                    var inStorage = items.Where(EquipmentPolicy.CanTrack).ToList();
+                    _binder.Show(inStorage);
+                    if (inStorage.Count == 0) ShowPickerMessage("No tools are in storage right now.");
+                },
+                _ => ShowPickerMessage("Couldn't load equipment. Check your connection."));
+        }
+
+        private void ShowPickerMessage(string message)
+        {
+            _pickerMessage.text = message ?? string.Empty;
+            SetVisible(_pickerMessage, !string.IsNullOrEmpty(message));
         }
 
         private async void StartGuidance(string equipmentId)
@@ -90,11 +109,25 @@ namespace GP.UI.Screens
             try
             {
                 var item = await _services.Equipment.GetAsync(equipmentId);
-                var location = item == null ? null : await _services.Equipment.GetLocationAsync(item.LocationId);
                 if (session != _session) return;
-                if (item == null || location == null)
+                if (item == null)
                 {
-                    ShowPicker();
+                    ShowPicker("That tool was removed from the inventory.");
+                    return;
+                }
+                if (!EquipmentPolicy.CanTrack(item))
+                {
+                    ShowPicker(item.IsIssued
+                        ? $"{item.Name} is with {item.HolderName ?? "someone"}, not in storage."
+                        : $"{item.Name} has no storage spot set yet. Ask your admin to add one.");
+                    return;
+                }
+
+                var location = await _services.Equipment.GetLocationAsync(item.LocationId);
+                if (session != _session) return;
+                if (location == null)
+                {
+                    ShowPicker($"{item.Name} has no storage spot set yet. Ask your admin to add one.");
                     return;
                 }
 
@@ -124,7 +157,7 @@ namespace GP.UI.Screens
             }
             catch (Exception)
             {
-                if (session == _session) ShowPicker();
+                if (session == _session) ShowPicker("Couldn't load that tool. Check your connection.");
             }
         }
 
@@ -137,12 +170,12 @@ namespace GP.UI.Screens
 
         private void OnCue(GuidanceCue cue, float? distance)
         {
-            _cue.text = TextFor(cue);
+            _cue.text = TextFor(cue, _services.Guidance.HasOrigin);
             _cue.EnableInClassList("gp-cue--reached", cue == GuidanceCue.Reached);
             _signal.text = distance.HasValue ? $"About {distance.Value:0.0} m away" : string.Empty;
         }
 
-        private static string TextFor(GuidanceCue cue) => cue switch
+        private static string TextFor(GuidanceCue cue, bool hasOrigin) => cue switch
         {
             GuidanceCue.Forward => "Go forward",
             GuidanceCue.Left => "Turn left",
@@ -150,7 +183,8 @@ namespace GP.UI.Screens
             GuidanceCue.Backward => "Turn around",
             GuidanceCue.Reached => "You've reached the equipment",
             GuidanceCue.ToolClose => "Tool close. Tap its chip to confirm",
-            _ => "Looking for the marker...",
+            // No arrow yet: either the marker hasn't been seen, or the phone points at the floor.
+            _ => hasOrigin ? "Hold the phone up and look ahead" : "Looking for the marker...",
         };
     }
 }

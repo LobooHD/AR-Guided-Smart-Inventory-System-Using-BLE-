@@ -15,6 +15,7 @@ namespace GP.App
         private readonly ITagReader _reader;
         private readonly ScreenServices _services;
         private readonly ScreenRouter _router;
+        private readonly ScanDebouncer _debouncer = new ScanDebouncer();
 
         public ScanCoordinator(ITagReader reader, ScreenServices services, ScreenRouter router)
         {
@@ -29,22 +30,27 @@ namespace GP.App
         private async void OnTag(string tagId)
         {
             if (_services.CurrentUser == null) return;
+            // A chip held against the phone, or a double tap, would otherwise open the page twice.
+            if (!_debouncer.ShouldHandle(tagId, DateTime.UtcNow)) return;
             if (_services.Guidance.TryConfirmTag(tagId)) return;
 
             try
             {
                 var item = await _services.Equipment.FindByTagAsync(tagId);
+                // The person may have signed out while the lookup was running.
+                if (_services.CurrentUser == null) return;
                 if (item == null)
                 {
                     // Not logging the tag id on purpose: logs end up in bug reports.
-                    Debug.Log("Scanned a tag that isn't linked to any tool.");
+                    _router.Navigate(ScreenId.EquipmentDetail, UnknownTag.Instance);
                     return;
                 }
+                if (_router.IsShowing(ScreenId.EquipmentDetail, item.Id)) return;
                 _router.Navigate(ScreenId.EquipmentDetail, item.Id);
             }
             catch (Exception e)
             {
-                Debug.LogWarning($"Tag lookup failed: {e.Message}");
+                Debug.LogWarning($"Tag lookup failed: {e.GetType().Name}");
             }
         }
     }

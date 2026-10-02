@@ -104,20 +104,36 @@ they post to `MainThreadDispatcher`, which runs the work in `Update`.
 
 ## 2. Admin dashboard (`dashboard/`)
 
-Vite + TypeScript with no UI framework. Small modules, one job each:
+Vite + TypeScript with no UI framework. Small modules, one job each. Logic that decides
+something (config, permissions, search, mapping, session ordering) lives in pure modules with
+unit tests; the views only draw and wire events.
 
 | File | Job |
 |---|---|
-| `src/main.ts` | Swaps login and dashboard on auth changes |
-| `src/firebase.ts` | Firebase init and emulator switch |
-| `src/auth/session.ts` | Sign in, role check (admin or technician only) |
-| `src/equipment/equipment-repo.ts` | Live equipment list, history, notes, admin actions |
-| `src/equipment/equipment-view.ts` | The table |
-| `src/equipment/detail-view.ts` | The side panel |
-| `src/users/users-view.ts` | User list (admins) |
-| `src/lib/dom.ts` | `el()` helper; text only through `textContent` |
+| `src/main.ts` | Checks the config, then swaps login, loading, problem and dashboard views as the session changes |
+| `src/config.ts` | Reads `.env.local`; refuses an emulator build anywhere but localhost; explains missing settings |
+| `src/firebase.ts` | Starts Firebase (email/password Auth only) and the emulator switch |
+| `src/auth/session.ts` | Who is signed in, kept live: watches the user's profile, so being switched off or demoted takes effect at once. Firebase is injected, so ordering races are unit tested |
+| `src/auth/firebase-session.ts` | Firebase side of sign-in; "Keep me signed in" picks the persistence |
+| `src/auth/profile.ts` | Who may use the dashboard (active admin or technician) and the message when not |
+| `src/auth/idle-timer.ts` | Signs shared-computer sessions out after 30 idle minutes |
+| `src/auth/login-view.ts` | The sign-in form |
+| `src/app/app-shell.ts` | The signed-in layout: top bar, banners, table and panel side by side (stacked on phones), selected tool kept in the address (`#tool=`) |
+| `src/app/banners.ts`, `status-screens.ts` | Offline and error banners; loading and problem pages |
+| `src/equipment/equipment-repo.ts` | Live equipment, history and notes; take back, condition change with its note, add note (all transactions) |
+| `src/equipment/equipment-policy.ts` | Which actions a person sees (mirrors the rules). Add an action here |
+| `src/equipment/equipment-filter.ts` | Search and filters |
+| `src/equipment/equipment-mapper.ts` | Firestore documents to types, defensively |
+| `src/equipment/equipment-table.ts`, `equipment-toolbar.ts` | The table and its search and filter chips |
+| `src/equipment/detail-panel.ts`, `action-form.ts` | The side panel, updated in place; confirm and note forms |
+| `src/users/*` | Live user list (admins) |
+| `src/lib/schema.ts` | Collection names, allowed values and limits (mirror of the rules) |
+| `src/lib/dom.ts` | `el()` helper: text only through text nodes, unsafe attributes refused |
+| `src/lib/errors.ts` | Firebase errors to plain sentences |
 
-ESLint bans `innerHTML` and friends so Firestore data can never become markup.
+ESLint bans `innerHTML`, `document.write`, `eval` and friends so Firestore data can never become
+markup or code. Adding a screen means a `mountX(host, ctx)` that returns its cleanup, the same
+pattern as `mountUsers`.
 
 ## Design tokens
 

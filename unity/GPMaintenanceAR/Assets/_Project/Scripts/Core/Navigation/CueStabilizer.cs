@@ -4,6 +4,8 @@ namespace GP.Core.Navigation
     /// Stops the arrow flickering between left and forward when the user is right on the edge.
     /// A new cue has to show up several updates in a row before we switch to it.
     /// "Reached" is the exception: it switches at once, because that is the moment users care about.
+    /// A frame with no answer (<see cref="GuidanceCue.None"/>, for example the phone pointing at the
+    /// floor) keeps the current arrow instead of blanking it.
     /// </summary>
     public sealed class CueStabilizer
     {
@@ -20,6 +22,8 @@ namespace GP.Core.Navigation
 
         public GuidanceCue Push(GuidanceCue next)
         {
+            if (next == GuidanceCue.None) return Current;
+
             if (next == Current)
             {
                 _candidateFrames = 0;

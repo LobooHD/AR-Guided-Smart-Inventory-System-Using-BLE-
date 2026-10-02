@@ -1,3 +1,4 @@
+using System;
 using GP.AR;
 using GP.Core.Services;
 using GP.Infrastructure.Android;
@@ -31,23 +32,51 @@ namespace GP.App
             new GameObject(nameof(MainThreadDispatcher)).AddComponent<MainThreadDispatcher>();
             arRoot.SetActive(false);
 
-            var (auth, equipment) = await BackendFactory.CreateAsync();
-            if (auth == null)
+            ScreenRouter router;
+            ScreenServices services;
+            try
             {
-                document.rootVisualElement.Add(new Label("GP couldn't start. Please reinstall or contact your admin."));
+                var (auth, equipment) = await BackendFactory.CreateAsync();
+                if (auth == null)
+                {
+                    ShowFatal("GP couldn't start. Please reinstall or contact your admin.");
+                    return;
+                }
+
+                _tagReader = HardwareFactory.CreateTagReader();
+                var session = new SessionStartup(auth, new PlayerPrefsSessionPreferences());
+                services = new ScreenServices(session, equipment, guidance, _tagReader);
+                router = BuildRouter(services);
+
+                _scans = new ScanCoordinator(_tagReader, services, router);
+                _tagReader.StartListening();
+            }
+            catch (Exception e)
+            {
+                // An exception in async void Start would otherwise leave a blank screen.
+                Debug.LogException(e);
+                ShowFatal("GP couldn't start. Please restart the app or contact your admin.");
                 return;
             }
 
-            var session = new SessionStartup(auth, new PlayerPrefsSessionPreferences());
-            var services = new ScreenServices(session, equipment, guidance);
-            var router = BuildRouter(services);
-
-            _tagReader = HardwareFactory.CreateTagReader();
-            _scans = new ScanCoordinator(_tagReader, services, router);
-            _tagReader.StartListening();
-
-            services.CurrentUser = await session.TryResumeAsync();
+            try
+            {
+                services.CurrentUser = await services.Session.TryResumeAsync();
+            }
+            catch (Exception e)
+            {
+                // A stored session that can't be checked is no reason to stay stuck: show the login screen.
+                Debug.LogException(e);
+                services.CurrentUser = null;
+            }
             router.Navigate(services.CurrentUser != null ? ScreenId.Home : ScreenId.Login, clearHistory: true);
+        }
+
+        private void ShowFatal(string message)
+        {
+            var label = new Label(message);
+            label.AddToClassList("gp-label--error");
+            document.rootVisualElement.Add(label);
         }
 
         private ScreenRouter BuildRouter(ScreenServices services)
@@ -72,7 +101,7 @@ namespace GP.App
 
         // Asks right before the camera is needed, so the reason is obvious.
         // The AR root only switches on once access is granted.
-        private void PrepareCamera(System.Action<bool> onReady)
+        private void PrepareCamera(Action<bool> onReady)
         {
             AndroidPermissionGate.RequestCamera(granted =>
             {
@@ -92,7 +121,7 @@ namespace GP.App
         private void OnDestroy()
         {
             _scans?.Dispose();
-            (_tagReader as System.IDisposable)?.Dispose();
+            (_tagReader as IDisposable)?.Dispose();
         }
     }
 }

@@ -1,9 +1,26 @@
 rules_version = '2';
 
 // Access rules for the GP inventory. Everything is denied unless a rule below allows it.
-// The schema these rules enforce is described in docs/architecture/database-schema.md.
+// The schema these rules enforce is described in docs/architecture/database-schema.md. Every rule
+// has allow and deny tests in firebase/tests; penetration.rules.test.ts lists the attacks.
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // ---------- vocabulary ----------
+    // Keep in step with dashboard/src/lib/schema.ts, firebase/seed/types.ts and GP.Core.Domain.
+
+    function roles() { return ['admin', 'technician', 'employee']; }
+    function statuses() { return ['available', 'issued']; }
+    function conditions() { return ['good', 'damaged']; }
+    function logActions() { return ['issue', 'return', 'condition']; }
+
+    // ---------- paths ----------
+
+    function userPath(uid) { return /databases/$(database)/documents/users/$(uid); }
+    function equipmentPath(id) { return /databases/$(database)/documents/equipment/$(id); }
+    function logPath(id) { return /databases/$(database)/documents/trackingLogs/$(id); }
+    function tagPath(id) { return /databases/$(database)/documents/tags/$(id); }
+    function locationPath(id) { return /databases/$(database)/documents/locations/$(id); }
 
     // ---------- who is asking ----------
 
@@ -11,17 +28,13 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function profilePath() {
-      return /databases/$(database)/documents/users/$(request.auth.uid);
-    }
-
     function profile() {
-      return get(profilePath()).data;
+      return get(userPath(request.auth.uid)).data;
     }
 
     // A signed-in user only counts if an admin created their profile and it is not disabled.
     function isActive() {
-      return signedIn() && exists(profilePath()) && profile().active == true;
+      return signedIn() && exists(userPath(request.auth.uid)) && profile().active == true;
     }
 
     function isAdmin() {
@@ -32,21 +45,107 @@ service cloud.firestore {
       return isActive() && profile().role in ['technician', 'admin'];
     }
 
-    // ---------- helpers ----------
+    // ---------- field checks ----------
+
+    function isText(value, max) {
+      return value is string && value.size() <= max;
+    }
+
+    // Text that is not empty or only spaces.
+    function isFilledText(value, max) {
+      return isText(value, max) && value.trim().size() > 0;
+    }
+
+    function isTextOrNull(value, max) {
+      return value == null || isText(value, max);
+    }
+
+    // RFID chip UIDs: uppercase hex, 4 to 10 bytes. The same shape TagId.TryNormalize makes in the app.
+    function isChipId(value) {
+      return value is string && value.matches('^([0-9A-F]{2}){4,10}$');
+    }
+
+    // Metres from the AR marker. A storage area is never a kilometre across.
+    function isCoordinate(value) {
+      return value is number && value >= -1000 && value <= 1000;
+    }
+
+    function hasExactly(d, fields) {
+      return d.keys().hasAll(fields) && d.keys().hasOnly(fields);
+    }
 
     function changedOnly(fields) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
     }
 
-    function stampedNow(data) {
-      return data.updatedAt == request.time && data.updatedBy == request.auth.uid;
+    function unchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
     }
 
-    function logPath(logId) {
-      return /databases/$(database)/documents/trackingLogs/$(logId);
+    // Who changed a document and when: always the caller, always the server's clock.
+    function stampedNow(d) {
+      return d.updatedAt == request.time && d.updatedBy == request.auth.uid;
     }
 
-    // The equipment write must point at a brand new log, written in the same batch,
+    // ---------- users ----------
+
+    function validUser(d) {
+      return hasExactly(d, ['displayName', 'email', 'employeeId', 'role', 'active', 'createdAt'])
+        && isFilledText(d.displayName, 80)
+        && isText(d.email, 254) && d.email.matches('^[^@ ]+@[^@ ]+$')
+        && isFilledText(d.employeeId, 32)
+        && d.role in roles()
+        && d.active is bool
+        && d.createdAt is timestamp;
+    }
+
+    match /users/{uid} {
+      allow read: if (signedIn() && request.auth.uid == uid) || isAdmin();
+      allow create: if isAdmin()
+        && validUser(request.resource.data)
+        && request.resource.data.createdAt == request.time;
+      // Nobody changes their own role or on/off switch: users can't promote themselves, and an
+      // admin can't lock themselves out by mistake (another admin has to do it).
+      allow update: if isAdmin()
+        && validUser(request.resource.data)
+        && unchanged(['createdAt'])
+        && (uid != request.auth.uid || unchanged(['role', 'active']));
+      allow delete: if isAdmin() && uid != request.auth.uid;
+    }
+
+    // ---------- equipment ----------
+
+    function validEquipment(d) {
+      return hasExactly(d, ['name', 'category', 'serialNumber', 'nfcTagId', 'locationId',
+                            'status', 'condition', 'holderUid', 'holderName', 'lastUserUid',
+                            'lastUserName', 'lastLogId', 'updatedAt', 'updatedBy'])
+        && isFilledText(d.name, 80)
+        && isText(d.category, 60)
+        && isText(d.serialNumber, 60)
+        && isText(d.nfcTagId, 32)
+        && isFilledText(d.locationId, 128)
+        && d.status in statuses()
+        && d.condition in conditions()
+        && isTextOrNull(d.holderUid, 128)
+        && isTextOrNull(d.holderName, 80)
+        && isTextOrNull(d.lastUserUid, 128)
+        && isTextOrNull(d.lastUserName, 80)
+        && isText(d.lastLogId, 128)
+        && d.updatedAt is timestamp
+        && isText(d.updatedBy, 128)
+        // An issued tool always has a holder, an available one never does.
+        && (d.status == 'issued') == (d.holderUid != null)
+        && (d.holderUid == null) == (d.holderName == null);
+    }
+
+    // The chip on a tool must point back at the tool (tags/{chip}), so a scan always opens the
+    // right page. An empty chip id means "no chip stuck on yet".
+    function chipLinked(equipmentId, chipId) {
+      return chipId == ''
+        || (isChipId(chipId) && getAfter(tagPath(chipId)).data.equipmentId == equipmentId);
+    }
+
+    // The equipment change must point at a brand new log, written in the same batch,
     // by the same user, for the same tool and action.
     function hasMatchingNewLog(equipmentId, action) {
       let logId = request.resource.data.lastLogId;
@@ -57,39 +156,14 @@ service cloud.firestore {
         && log.userUid == request.auth.uid;
     }
 
-    // ---------- users ----------
-
-    function validUser(d) {
-      return d.keys().hasAll(['displayName', 'email', 'employeeId', 'role', 'active', 'createdAt'])
-        && d.keys().hasOnly(['displayName', 'email', 'employeeId', 'role', 'active', 'createdAt'])
-        && d.displayName is string && d.displayName.size() > 0 && d.displayName.size() <= 80
-        && d.email is string
-        && d.employeeId is string
-        && d.role in ['admin', 'technician', 'employee']
-        && d.active is bool
-        && d.createdAt is timestamp;
-    }
-
-    match /users/{uid} {
-      allow read: if (signedIn() && request.auth.uid == uid) || isAdmin();
-      // Nobody edits their own profile, so nobody can promote themselves.
-      allow create, update: if isAdmin() && validUser(request.resource.data);
-      allow delete: if isAdmin() && uid != request.auth.uid;
-    }
-
-    // ---------- equipment ----------
-
-    function validEquipment(d) {
-      let fields = ['name', 'category', 'serialNumber', 'nfcTagId', 'locationId',
-                    'status', 'condition', 'holderUid', 'holderName', 'lastUserUid',
-                    'lastUserName', 'lastLogId', 'updatedAt', 'updatedBy'];
-      return d.keys().hasAll(fields) && d.keys().hasOnly(fields)
-        && d.name is string && d.name.size() > 0 && d.name.size() <= 80
-        && d.status in ['available', 'issued']
-        && d.condition in ['good', 'damaged']
-        // An issued tool always has a holder, an available one never does.
-        && (d.status == 'issued') == (d.holderUid != null)
-        && (d.holderUid == null) == (d.holderName == null);
+    // A new tool starts in storage, at a real place, with nobody's name on it.
+    function isNewTool(equipmentId) {
+      let d = request.resource.data;
+      return d.status == 'available'
+        && d.lastUserUid == null && d.lastUserName == null
+        && stampedNow(d)
+        && chipLinked(equipmentId, d.nfcTagId)
+        && existsAfter(locationPath(d.locationId));
     }
 
     function isIssueToSelf(equipmentId) {
@@ -106,13 +180,13 @@ service cloud.firestore {
         && hasMatchingNewLog(equipmentId, 'issue');
     }
 
-    function isReturnByHolder(equipmentId) {
+    // The holder hands a tool back, or an admin takes it back for them (lost badge, left site).
+    function isReturn(equipmentId) {
       let next = request.resource.data;
       return isActive()
         && resource.data.status == 'issued'
-        && resource.data.holderUid == request.auth.uid
-        && next.status == 'available'
-        && next.holderUid == null && next.holderName == null
+        && (resource.data.holderUid == request.auth.uid || isAdmin())
+        && next.status == 'available' && next.holderUid == null && next.holderName == null
         && stampedNow(next)
         && changedOnly(['status', 'holderUid', 'holderName', 'lastLogId', 'updatedAt', 'updatedBy'])
         && hasMatchingNewLog(equipmentId, 'return');
@@ -121,34 +195,50 @@ service cloud.firestore {
     function isConditionChange(equipmentId) {
       let next = request.resource.data;
       return isTechnician()
-        && next.condition in ['good', 'damaged']
+        && next.condition in conditions()
+        && next.condition != resource.data.condition
         && stampedNow(next)
         && changedOnly(['condition', 'lastLogId', 'updatedAt', 'updatedBy'])
         && hasMatchingNewLog(equipmentId, 'condition');
     }
 
+    // Admins fix a tool's description, chip and place. Custody and condition only change through
+    // the logged transitions above, so the history is always complete.
+    function isDetailsEdit(equipmentId) {
+      let next = request.resource.data;
+      return isAdmin()
+        && stampedNow(next)
+        && changedOnly(['name', 'category', 'serialNumber', 'nfcTagId', 'locationId', 'updatedAt', 'updatedBy'])
+        && (next.nfcTagId == resource.data.nfcTagId || chipLinked(equipmentId, next.nfcTagId))
+        && (next.locationId == resource.data.locationId || existsAfter(locationPath(next.locationId)));
+    }
+
     match /equipment/{equipmentId} {
       allow read: if isActive();
-      allow create: if isAdmin() && validEquipment(request.resource.data);
-      allow delete: if isAdmin();
-      allow update: if validEquipment(request.resource.data) && (
-        isAdmin()
-        || isIssueToSelf(equipmentId)
-        || isReturnByHolder(equipmentId)
-        || isConditionChange(equipmentId)
-      );
+      allow create: if isAdmin() && validEquipment(request.resource.data) && isNewTool(equipmentId);
+      // Pick the one transition that matches what changed, then check only that one. Trying every
+      // transition in turn costs more than the rules engine's 1000-expression budget, and each
+      // transition already checks every field it changes.
+      allow update: if request.resource.data.status != resource.data.status
+        ? (request.resource.data.status == 'issued' ? isIssueToSelf(equipmentId) : isReturn(equipmentId))
+        : (request.resource.data.condition != resource.data.condition
+            ? isConditionChange(equipmentId)
+            : isDetailsEdit(equipmentId) && validEquipment(request.resource.data));
+      // Only tools in storage can be retired, so nobody loses track of one that is out.
+      allow delete: if isAdmin() && resource.data.status == 'available';
 
       match /conditionNotes/{noteId} {
         allow read: if isActive();
         allow create: if isTechnician()
-          && request.resource.data.keys().hasOnly(['authorUid', 'authorName', 'condition', 'message', 'createdAt'])
+          && hasExactly(request.resource.data, ['authorUid', 'authorName', 'condition', 'message', 'createdAt'])
           && request.resource.data.authorUid == request.auth.uid
           && request.resource.data.authorName == profile().displayName
-          && request.resource.data.condition in ['good', 'damaged']
-          && request.resource.data.message is string
-          && request.resource.data.message.size() > 0
-          && request.resource.data.message.size() <= 500
-          && request.resource.data.createdAt == request.time;
+          && request.resource.data.condition in conditions()
+          && isFilledText(request.resource.data.message, 500)
+          && request.resource.data.createdAt == request.time
+          // A note describes the tool as it is once this write lands. To say "damaged", mark the
+          // tool damaged in the same batch, so the notes and the badge never disagree.
+          && getAfter(equipmentPath(equipmentId)).data.condition == request.resource.data.condition;
         // Notes are evidence. They are never edited or removed.
         allow update, delete: if false;
       }
@@ -159,32 +249,61 @@ service cloud.firestore {
     match /trackingLogs/{logId} {
       allow read: if isTechnician() || (isActive() && resource.data.userUid == request.auth.uid);
 
-      // A log can only be written together with the equipment change it describes.
+      // A log can only be written together with the equipment change it describes, and it copies
+      // the tool's place, so it can't carry made-up data.
       allow create: if isActive()
-        && request.resource.data.keys().hasOnly(['equipmentId', 'userUid', 'userName', 'action', 'locationId', 'at'])
+        && hasExactly(request.resource.data, ['equipmentId', 'userUid', 'userName', 'action', 'locationId', 'at'])
         && request.resource.data.userUid == request.auth.uid
         && request.resource.data.userName == profile().displayName
-        && request.resource.data.action in ['issue', 'return', 'condition']
+        && request.resource.data.action in logActions()
         && request.resource.data.at == request.time
-        && getAfter(/databases/$(database)/documents/equipment/$(request.resource.data.equipmentId)).data.lastLogId == logId;
+        && request.resource.data.equipmentId is string
+        && getAfter(equipmentPath(request.resource.data.equipmentId)).data.lastLogId == logId
+        && getAfter(equipmentPath(request.resource.data.equipmentId)).data.locationId == request.resource.data.locationId;
 
       allow update, delete: if false;
     }
 
     // ---------- reference data ----------
 
+    // A chip link and its tool always agree: after the write the tool exists and carries this chip.
+    function validChipLink(tagId) {
+      let d = request.resource.data;
+      return isAdmin()
+        && isChipId(tagId)
+        && hasExactly(d, ['kind', 'equipmentId'])
+        && d.kind == 'nfc'
+        && d.equipmentId is string
+        && getAfter(equipmentPath(d.equipmentId)).data.nfcTagId == tagId;
+    }
+
+    // True once the tool a chip used to belong to no longer carries it (or is gone).
+    function releasedBy(equipmentId, tagId) {
+      return !existsAfter(equipmentPath(equipmentId))
+        || getAfter(equipmentPath(equipmentId)).data.nfcTagId != tagId;
+    }
+
     match /tags/{tagId} {
       allow read: if isActive();
-      allow create, update: if isAdmin()
-        && request.resource.data.keys().hasOnly(['kind', 'equipmentId'])
-        && request.resource.data.kind == 'nfc'
-        && request.resource.data.equipmentId is string;
-      allow delete: if isAdmin();
+      allow create: if validChipLink(tagId);
+      allow update: if validChipLink(tagId)
+        && (request.resource.data.equipmentId == resource.data.equipmentId || releasedBy(resource.data.equipmentId, tagId));
+      allow delete: if isAdmin() && releasedBy(resource.data.equipmentId, tagId);
+    }
+
+    function validLocation(d) {
+      return hasExactly(d, ['name', 'zone', 'position'])
+        && isFilledText(d.name, 80)
+        && isText(d.zone, 80)
+        && d.position is map
+        && hasExactly(d.position, ['x', 'y', 'z'])
+        && isCoordinate(d.position.x) && isCoordinate(d.position.y) && isCoordinate(d.position.z);
     }
 
     match /locations/{locationId} {
       allow read: if isActive();
-      allow write: if isAdmin();
+      allow create, update: if isAdmin() && validLocation(request.resource.data);
+      allow delete: if isAdmin();
     }
   }
 }

@@ -1,5 +1,5 @@
 // Shared setup for the rules tests: one emulator environment, a known starting dataset,
-// and a helper that writes an equipment change the same way the app does.
+// and helpers that write equipment changes the same way the app and dashboard do.
 import { readFileSync } from "node:fs";
 import {
   initializeTestEnvironment,
@@ -22,19 +22,36 @@ export const modular = (db: TestDb): Firestore => db as unknown as Firestore;
 
 export const UID = {
   admin: "u-admin",
+  admin2: "u-admin-2",
   tech: "u-tech",
   employee: "u-employee",
   otherEmployee: "u-employee-2",
   disabled: "u-disabled",
+  // Signed in to Firebase Auth, but no users/{uid} profile was ever created.
+  noProfile: "u-no-profile",
 } as const;
 
 export const NAME: Record<string, string> = {
   [UID.admin]: "GP Admin",
+  [UID.admin2]: "Second Admin",
   [UID.tech]: "Field Technician",
   [UID.employee]: "Employee One",
   [UID.otherEmployee]: "Employee Two",
   [UID.disabled]: "Old Account",
 };
+
+/** Display name for a uid; accounts without a profile get a placeholder so writes reach the rules. */
+export const nameOf = (uid: string): string => NAME[uid] ?? "Unknown Person";
+
+// Each fixture tool has its own chip, and tags/{chip} points back at it, like the seed data.
+export const TAG = {
+  "available-good": "04AABBCCDDEE01",
+  "available-damaged": "04AABBCCDDEE02",
+  "issued-to-employee": "04AABBCCDDEE03",
+} as const;
+
+export const LOCATION = "loc-1";
+export const EXISTING_LOG = "log-existing";
 
 export async function createEnv(): Promise<RulesTestEnvironment> {
   return initializeTestEnvironment({
@@ -43,7 +60,7 @@ export async function createEnv(): Promise<RulesTestEnvironment> {
   });
 }
 
-function user(uid: string, role: string, active = true) {
+export function user(uid: string, role: string, active = true) {
   return {
     displayName: NAME[uid],
     email: `${uid}@gp.test`,
@@ -59,8 +76,8 @@ export function equipment(overrides: Record<string, unknown> = {}) {
     name: "Torque Wrench",
     category: "Hand tool",
     serialNumber: "TW-1",
-    nfcTagId: "04AABBCCDDEE01",
-    locationId: "loc-1",
+    nfcTagId: TAG["available-good"],
+    locationId: LOCATION,
     status: "available",
     condition: "good",
     holderUid: null,
@@ -74,22 +91,36 @@ export function equipment(overrides: Record<string, unknown> = {}) {
   };
 }
 
+export const location = (overrides: Record<string, unknown> = {}) => ({
+  name: "Shelf A, row 1",
+  zone: "Workshop",
+  position: { x: 1.5, y: 0, z: 3 },
+  ...overrides,
+});
+
 // Puts the world into a known state, bypassing the rules (like the seed script does).
 export async function resetData(env: RulesTestEnvironment): Promise<void> {
   await env.clearFirestore();
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = modular(ctx.firestore());
     await setDoc(doc(db, "users", UID.admin), user(UID.admin, "admin"));
+    await setDoc(doc(db, "users", UID.admin2), user(UID.admin2, "admin"));
     await setDoc(doc(db, "users", UID.tech), user(UID.tech, "technician"));
     await setDoc(doc(db, "users", UID.employee), user(UID.employee, "employee"));
     await setDoc(doc(db, "users", UID.otherEmployee), user(UID.otherEmployee, "employee"));
     await setDoc(doc(db, "users", UID.disabled), user(UID.disabled, "employee", false));
 
+    await setDoc(doc(db, "locations", LOCATION), location());
+
     await setDoc(doc(db, "equipment", "available-good"), equipment());
-    await setDoc(doc(db, "equipment", "available-damaged"), equipment({ condition: "damaged" }));
+    await setDoc(
+      doc(db, "equipment", "available-damaged"),
+      equipment({ condition: "damaged", nfcTagId: TAG["available-damaged"] }),
+    );
     await setDoc(
       doc(db, "equipment", "issued-to-employee"),
       equipment({
+        nfcTagId: TAG["issued-to-employee"],
         status: "issued",
         holderUid: UID.employee,
         holderName: NAME[UID.employee],
@@ -97,10 +128,38 @@ export async function resetData(env: RulesTestEnvironment): Promise<void> {
         lastUserName: NAME[UID.employee],
       }),
     );
+    for (const [equipmentId, tagId] of Object.entries(TAG)) {
+      await setDoc(doc(db, "tags", tagId), { kind: "nfc", equipmentId });
+    }
+
+    // An old log of the employee's, used for "read my own history" and replay attempts.
+    await setDoc(doc(db, "trackingLogs", EXISTING_LOG), {
+      equipmentId: "issued-to-employee",
+      userUid: UID.employee,
+      userName: NAME[UID.employee],
+      action: "issue",
+      locationId: LOCATION,
+      at: Timestamp.now(),
+    });
   });
 }
 
-type Action = "issue" | "return" | "condition";
+export type Action = "issue" | "return" | "condition";
+
+export interface ChangeOptions {
+  /** Leave the tracking log out of the batch. */
+  skipLog?: boolean;
+  /** Sign the log as someone else. */
+  logUid?: string;
+  /** Overwrite or add log fields (for tampering tests). */
+  logFields?: Record<string, unknown>;
+  /** Point lastLogId somewhere other than the new log. */
+  lastLogId?: string;
+  /** Stamp the change as someone else. */
+  updatedBy?: string;
+  /** Add a condition note to the same batch (the dashboard and app do this for condition changes). */
+  note?: Record<string, unknown>;
+}
 
 // Mirrors the client: one batch with a new tracking log and the equipment update pointing at it.
 export function writeChange(
@@ -109,7 +168,7 @@ export function writeChange(
   equipmentId: string,
   action: Action,
   changes: Record<string, unknown>,
-  options: { skipLog?: boolean; logUid?: string } = {},
+  options: ChangeOptions = {},
 ) {
   const logRef = doc(collection(db, "trackingLogs"));
   const batch = writeBatch(db);
@@ -117,17 +176,21 @@ export function writeChange(
     batch.set(logRef, {
       equipmentId,
       userUid: options.logUid ?? uid,
-      userName: NAME[options.logUid ?? uid],
+      userName: nameOf(options.logUid ?? uid),
       action,
-      locationId: "loc-1",
+      locationId: LOCATION,
       at: serverTimestamp(),
+      ...options.logFields,
     });
+  }
+  if (options.note) {
+    batch.set(doc(collection(db, "equipment", equipmentId, "conditionNotes")), options.note);
   }
   batch.update(doc(db, "equipment", equipmentId), {
     ...changes,
-    lastLogId: logRef.id,
+    lastLogId: options.lastLogId ?? logRef.id,
     updatedAt: serverTimestamp(),
-    updatedBy: uid,
+    updatedBy: options.updatedBy ?? uid,
   });
   return batch.commit();
 }
@@ -136,10 +199,30 @@ export function issueFields(uid: string) {
   return {
     status: "issued",
     holderUid: uid,
-    holderName: NAME[uid],
+    holderName: nameOf(uid),
     lastUserUid: uid,
-    lastUserName: NAME[uid],
+    lastUserName: nameOf(uid),
   };
 }
 
 export const returnFields = { status: "available", holderUid: null, holderName: null };
+
+export const note = (uid: string, overrides: Record<string, unknown> = {}) => ({
+  authorUid: uid,
+  authorName: nameOf(uid),
+  condition: "damaged",
+  message: "Handle is cracked.",
+  createdAt: serverTimestamp(),
+  ...overrides,
+});
+
+/** A complete, valid profile an admin could write for a new account. */
+export const newProfile = (overrides: Record<string, unknown> = {}) => ({
+  displayName: "New Hire",
+  email: "new.hire@gp.test",
+  employeeId: "E-0999",
+  role: "employee",
+  active: true,
+  createdAt: serverTimestamp(),
+  ...overrides,
+});

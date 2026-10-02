@@ -24,8 +24,16 @@ cd firebase && npm run seed
 ```
 
 Emulator logins: `admin@gp.test`, `tech@gp.test`, `employee1@gp.test`, `employee2@gp.test`,
-password `emulator-only-Passw0rd!`. This password only exists in the emulator; the seed
-script refuses to use it against a real project.
+password `Admin1234567`. `former@gp.test` is a switched-off account for trying the lockout
+messages. This password only exists in the emulator; the seed script refuses to use it against
+a real project.
+
+Running the seed again resets the demo data (no duplicates). `npm run seed:reset` also wipes
+everything people did in the emulator since, for a clean start. If the emulators aren't
+running, the seed says so and stops.
+
+`npm test` (the rules tests) starts its own emulator on other ports (`firebase.test.json`), so
+it works while `npm run emulators` is open.
 
 ## 3. Dashboard
 
@@ -35,6 +43,13 @@ cp .env.example .env.local   # keep VITE_USE_EMULATORS=true for local work
 npm ci
 npm run dev                  # http://127.0.0.1:5173
 ```
+
+Sign in with an admin or technician account. "Keep me signed in" is for your own computer;
+without it the session ends when the tab closes or after 30 idle minutes.
+
+To try a production build against the emulators, use `npm run build` then `npm run preview`
+(http://127.0.0.1:4173). A build made with `VITE_USE_EMULATORS=true` only runs on localhost; for a
+real deployment set the four `VITE_FIREBASE_*` values and `VITE_USE_EMULATORS=false`.
 
 ## 4. Unity app
 
