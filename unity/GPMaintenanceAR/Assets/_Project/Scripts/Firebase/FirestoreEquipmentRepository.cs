@@ -72,23 +72,24 @@ namespace GP.Firebase
         public Task IssueAsync(string equipmentId, UserProfile user) =>
             ChangeWithLog(equipmentId, user, "issue",
                 current => EquipmentPolicy.CanIssue(current, user),
-                new Dictionary<string, object>
+                _ => new Dictionary<string, object>
                 {
                     ["status"] = "issued",
                     ["holderUid"] = user.Uid,
                     ["holderName"] = user.DisplayName,
-                    ["lastUserUid"] = user.Uid,
-                    ["lastUserName"] = user.DisplayName,
                 });
 
         public Task ReturnAsync(string equipmentId, UserProfile user) =>
             ChangeWithLog(equipmentId, user, "return",
                 current => EquipmentPolicy.CanReturn(current, user),
-                new Dictionary<string, object>
+                // Whoever had it becomes the last user, so the next holder sees who had it before them.
+                current => new Dictionary<string, object>
                 {
                     ["status"] = "available",
                     ["holderUid"] = null,
                     ["holderName"] = null,
+                    ["lastUserUid"] = current.HolderUid,
+                    ["lastUserName"] = current.HolderName,
                 });
 
         public Task AddConditionNoteAsync(string equipmentId, UserProfile author, EquipmentCondition condition, string message)
@@ -130,7 +131,7 @@ namespace GP.Firebase
 
         private Task ChangeWithLog(
             string equipmentId, UserProfile user, string action,
-            Func<Equipment, bool> isAllowed, Dictionary<string, object> changes)
+            Func<Equipment, bool> isAllowed, Func<Equipment, Dictionary<string, object>> changes)
         {
             var itemRef = EquipmentCollection.Document(equipmentId);
             var logRef = Logs.Document();
@@ -145,7 +146,7 @@ namespace GP.Firebase
                 var current = FirestoreMapping.ToEquipment(snapshot);
                 if (!isAllowed(current)) throw new InvalidOperationException("This action is no longer possible. Refresh and try again.");
 
-                LogAndUpdate(transaction, itemRef, logRef, user, action, current.LocationId, changes);
+                LogAndUpdate(transaction, itemRef, logRef, user, action, current.LocationId, changes(current));
             });
         }
 

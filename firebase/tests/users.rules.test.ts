@@ -47,7 +47,7 @@ describe("user profiles", () => {
   });
 
   it("lets an admin fix their own name and badge number", async () => {
-    await assertSucceeds(updateDoc(doc(as(UID.admin), `users/${UID.admin}`), { displayName: "GP Admin (Ops)", employeeId: "A-0002" }));
+    await assertSucceeds(updateDoc(doc(as(UID.admin), `users/${UID.admin}`), { displayName: "Administrator (Ops)", employeeId: "A-0002" }));
   });
 
   it("lets an admin delete someone else's profile but not their own", async () => {

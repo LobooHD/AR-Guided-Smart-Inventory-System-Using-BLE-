@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
 import { assertFails, assertSucceeds, type RulesTestEnvironment } from "@firebase/rules-unit-testing";
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
-import { TAG, UID, createEnv, equipment, issueFields, location, modular, note, resetData, returnFields, writeChange } from "./helpers";
+import { NAME, TAG, UID, createEnv, equipment, issueFields, location, modular, note, resetData, returnFields, writeChange } from "./helpers";
 
 let env: RulesTestEnvironment;
 const as = (uid: string) => modular(env.authenticatedContext(uid).firestore());
@@ -43,6 +43,14 @@ describe("issuing", () => {
     await assertFails(writeChange(as(UID.employee), UID.employee, "available-good", "issue", issueFields(UID.otherEmployee)));
   });
 
+  it("leaves the last user alone: it names whoever had the tool before", async () => {
+    await assertFails(
+      writeChange(as(UID.employee), UID.employee, "available-good", "issue", {
+        ...issueFields(UID.employee), lastUserUid: UID.employee, lastUserName: NAME[UID.employee],
+      }),
+    );
+  });
+
   it("refuses a status change with no tracking log", async () => {
     await assertFails(writeChange(as(UID.employee), UID.employee, "available-good", "issue", issueFields(UID.employee), { skipLog: true }));
   });
@@ -56,20 +64,28 @@ describe("issuing", () => {
 
 describe("returning", () => {
   it("lets the holder return the tool", async () => {
-    await assertSucceeds(writeChange(as(UID.employee), UID.employee, "issued-to-employee", "return", returnFields));
+    await assertSucceeds(writeChange(as(UID.employee), UID.employee, "issued-to-employee", "return", returnFields()));
   });
 
   it("stops anyone else returning it", async () => {
-    await assertFails(writeChange(as(UID.otherEmployee), UID.otherEmployee, "issued-to-employee", "return", returnFields));
-    await assertFails(writeChange(as(UID.tech), UID.tech, "issued-to-employee", "return", returnFields));
+    await assertFails(writeChange(as(UID.otherEmployee), UID.otherEmployee, "issued-to-employee", "return", returnFields()));
+    await assertFails(writeChange(as(UID.tech), UID.tech, "issued-to-employee", "return", returnFields()));
   });
 
   it("lets an admin return it on someone's behalf, with a log", async () => {
-    await assertSucceeds(writeChange(as(UID.admin), UID.admin, "issued-to-employee", "return", returnFields));
+    await assertSucceeds(writeChange(as(UID.admin), UID.admin, "issued-to-employee", "return", returnFields()));
+  });
+
+  it("makes the holder the last user, even when an admin takes it back", async () => {
+    await assertFails(writeChange(as(UID.employee), UID.employee, "issued-to-employee", "return", returnFields(UID.otherEmployee)));
+    await assertFails(writeChange(as(UID.admin), UID.admin, "issued-to-employee", "return", returnFields(UID.admin)));
+    await assertFails(
+      writeChange(as(UID.employee), UID.employee, "issued-to-employee", "return", { status: "available", holderUid: null, holderName: null }),
+    );
   });
 
   it("refuses to 'return' a tool that is already in storage", async () => {
-    await assertFails(writeChange(as(UID.admin), UID.admin, "available-good", "return", returnFields));
+    await assertFails(writeChange(as(UID.admin), UID.admin, "available-good", "return", returnFields()));
   });
 });
 

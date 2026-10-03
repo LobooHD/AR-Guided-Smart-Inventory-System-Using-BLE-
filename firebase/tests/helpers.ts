@@ -32,7 +32,7 @@ export const UID = {
 } as const;
 
 export const NAME: Record<string, string> = {
-  [UID.admin]: "GP Admin",
+  [UID.admin]: "Administrator",
   [UID.admin2]: "Second Admin",
   [UID.tech]: "Field Technician",
   [UID.employee]: "Employee One",
@@ -124,8 +124,8 @@ export async function resetData(env: RulesTestEnvironment): Promise<void> {
         status: "issued",
         holderUid: UID.employee,
         holderName: NAME[UID.employee],
-        lastUserUid: UID.employee,
-        lastUserName: NAME[UID.employee],
+        lastUserUid: UID.otherEmployee,
+        lastUserName: NAME[UID.otherEmployee],
       }),
     );
     for (const [equipmentId, tagId] of Object.entries(TAG)) {
@@ -200,12 +200,13 @@ export function issueFields(uid: string) {
     status: "issued",
     holderUid: uid,
     holderName: nameOf(uid),
-    lastUserUid: uid,
-    lastUserName: nameOf(uid),
   };
 }
 
-export const returnFields = { status: "available", holderUid: null, holderName: null };
+/** Handing back a tool: whoever had it (the employee, in the seeded "issued-to-employee") becomes the last user. */
+export function returnFields(holderUid: string = UID.employee) {
+  return { status: "available", holderUid: null, holderName: null, lastUserUid: holderUid, lastUserName: nameOf(holderUid) };
+}
 
 export const note = (uid: string, overrides: Record<string, unknown> = {}) => ({
   authorUid: uid,

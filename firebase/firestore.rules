@@ -173,22 +173,24 @@ service cloud.firestore {
         && resource.data.condition == 'good'
         && next.status == 'issued'
         && next.holderUid == request.auth.uid && next.holderName == profile().displayName
-        && next.lastUserUid == request.auth.uid && next.lastUserName == profile().displayName
         && stampedNow(next)
-        && changedOnly(['status', 'holderUid', 'holderName', 'lastUserUid', 'lastUserName',
-                        'lastLogId', 'updatedAt', 'updatedBy'])
+        && changedOnly(['status', 'holderUid', 'holderName', 'lastLogId', 'updatedAt', 'updatedBy'])
         && hasMatchingNewLog(equipmentId, 'issue');
     }
 
     // The holder hands a tool back, or an admin takes it back for them (lost badge, left site).
+    // Whoever had it becomes the last user, so while the next person has it, the last user is
+    // the one before them.
     function isReturn(equipmentId) {
       let next = request.resource.data;
       return isActive()
         && resource.data.status == 'issued'
         && (resource.data.holderUid == request.auth.uid || isAdmin())
         && next.status == 'available' && next.holderUid == null && next.holderName == null
+        && next.lastUserUid == resource.data.holderUid && next.lastUserName == resource.data.holderName
         && stampedNow(next)
-        && changedOnly(['status', 'holderUid', 'holderName', 'lastLogId', 'updatedAt', 'updatedBy'])
+        && changedOnly(['status', 'holderUid', 'holderName', 'lastUserUid', 'lastUserName',
+                        'lastLogId', 'updatedAt', 'updatedBy'])
         && hasMatchingNewLog(equipmentId, 'return');
     }
 

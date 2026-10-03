@@ -45,7 +45,7 @@ namespace GP.Infrastructure.Demo
 
         private static string NameFor(UserRole role) => role switch
         {
-            UserRole.Admin => "GP Admin",
+            UserRole.Admin => "Administrator",
             UserRole.Technician => "Field Technician",
             _ => "Employee One",
         };

@@ -49,7 +49,7 @@ what lets the "All equipment" tab show both in one list.
 | `condition` | `"good"` \| `"damaged"` | Damaged tools cannot be issued |
 | `holderUid` | string \| null | Who has it now. `null` when available |
 | `holderName` | string \| null | Copied from the user so the list needs no extra read |
-| `lastUserUid` | string \| null | Who issued it most recently |
+| `lastUserUid` | string \| null | Who had it before: set to the holder when the tool is returned, left alone when it is issued |
 | `lastUserName` | string \| null | |
 | `lastLogId` | string | Id of the tracking log written in the same transaction (see below); `""` for a tool with no history yet |
 | `updatedAt` | timestamp | Must equal the server time of the write |

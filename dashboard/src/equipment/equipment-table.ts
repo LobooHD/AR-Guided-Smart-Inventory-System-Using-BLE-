@@ -26,7 +26,7 @@ export function createEquipmentTable(onSelect: (id: string) => void): EquipmentT
         el("th", { scope: "col" }, "Tool"),
         el("th", { scope: "col" }, "Status"),
         el("th", { scope: "col" }, "Condition"),
-        el("th", { scope: "col" }, "With"),
+        el("th", { scope: "col" }, "Current user"),
         el("th", { scope: "col", class: "wide-only" }, "Last user"),
       ),
     ),

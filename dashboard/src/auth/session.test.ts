@@ -50,7 +50,7 @@ function fakeFirebase(options: { signOutFails?: boolean } = {}) {
 }
 
 const profile = (overrides: Record<string, unknown> = {}) => ({
-  displayName: "GP Admin", email: "a@gp.test", employeeId: "A-1", role: "admin", active: true, ...overrides,
+  displayName: "Administrator", email: "a@gp.test", employeeId: "A-1", role: "admin", active: true, ...overrides,
 });
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 

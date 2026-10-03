@@ -102,9 +102,25 @@ export async function seedDatabase(auth: Auth, db: Firestore, data: SeedData, op
 
   for (const item of data.equipment) {
     const issued = holder(item.issuedTo);
-    // Only a tool someone has gets a history entry: the issue that put it in their hands. A tool in
-    // storage starts with no history rather than a made-up "condition changed" entry.
-    const logId = issued ? `seed-${item.id}` : "";
+    const previous = holder(item.lastUser ?? null);
+    // History is only what really moved the tool: the earlier user's issue and return (if any), then
+    // the issue that put it in the current holder's hands. No made-up "condition changed" entries.
+    // Fixed ids and times keep a second run from adding duplicates.
+    const log = (id: string, who: { uid: string; name: string }, action: "issue" | "return", hoursAgo: number) =>
+      writer.set(db.doc(`trackingLogs/${id}`), {
+        equipmentId: item.id,
+        userUid: who.uid,
+        userName: who.name,
+        action,
+        locationId: item.locationId,
+        at: Timestamp.fromMillis(now.getTime() - hoursAgo * 3_600_000),
+      });
+    if (previous) {
+      log(`seed-${item.id}-earlier-issue`, previous, "issue", 26);
+      log(`seed-${item.id}-earlier-return`, previous, "return", 3);
+    }
+    if (issued) log(`seed-${item.id}`, issued, "issue", 1);
+    const logId = issued ? `seed-${item.id}` : previous ? `seed-${item.id}-earlier-return` : "";
 
     writer.set(db.doc(`equipment/${item.id}`), {
       name: item.name,
@@ -116,23 +132,12 @@ export async function seedDatabase(auth: Auth, db: Firestore, data: SeedData, op
       condition: item.condition,
       holderUid: issued?.uid ?? null,
       holderName: issued?.name ?? null,
-      lastUserUid: issued?.uid ?? null,
-      lastUserName: issued?.name ?? null,
+      lastUserUid: previous?.uid ?? null,
+      lastUserName: previous?.name ?? null,
       lastLogId: logId,
       updatedAt: FieldValue.serverTimestamp(),
       updatedBy: adminUid,
     });
-
-    if (issued) {
-      writer.set(db.doc(`trackingLogs/${logId}`), {
-        equipmentId: item.id,
-        userUid: issued.uid,
-        userName: issued.name,
-        action: "issue",
-        locationId: item.locationId,
-        at: FieldValue.serverTimestamp(),
-      });
-    }
 
     writer.set(db.doc(`tags/${item.nfcTagId}`), { kind: "nfc", equipmentId: item.id });
   }

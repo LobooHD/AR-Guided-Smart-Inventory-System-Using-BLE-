@@ -3,7 +3,7 @@ import { person } from "../test/fixtures";
 import { ACCESS_MESSAGES, checkProfile, sameProfile } from "./profile";
 
 const doc = (overrides: Record<string, unknown> = {}) => ({
-  displayName: "GP Admin", email: "admin@gp.test", employeeId: "A-1", role: "admin", active: true, ...overrides,
+  displayName: "Administrator", email: "admin@gp.test", employeeId: "A-1", role: "admin", active: true, ...overrides,
 });
 
 describe("checkProfile", () => {

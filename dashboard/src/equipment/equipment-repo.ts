@@ -101,7 +101,12 @@ export function createEquipmentRepo(db: Firestore): EquipmentRepo {
       return runTransaction(db, async (tx) => {
         const { item, raw } = await readCurrent(tx, ref);
         if (item.status !== "issued") throw new UserFacingError("This tool is already back in storage.");
-        logAndStamp(tx, actor, ref, raw, "return", { status: "available", holderUid: null, holderName: null });
+        // The person who had it becomes the last user (not the admin taking it back). The stored
+        // values are copied as they are, because the rules compare them.
+        logAndStamp(tx, actor, ref, raw, "return", {
+          status: "available", holderUid: null, holderName: null,
+          lastUserUid: raw.holderUid ?? null, lastUserName: raw.holderName ?? null,
+        });
       });
     },
 

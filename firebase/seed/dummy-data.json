@@ -1,6 +1,6 @@
 {
   "users": [
-    { "key": "admin",     "displayName": "GP Admin",         "email": "admin@gp.test",     "employeeId": "A-0001", "role": "admin" },
+    { "key": "admin",     "displayName": "Administrator",    "email": "admin@gp.test",     "employeeId": "A-0001", "role": "admin" },
     { "key": "tech",      "displayName": "Field Technician", "email": "tech@gp.test",      "employeeId": "T-0101", "role": "technician" },
     { "key": "employee1", "displayName": "Employee One",     "email": "employee1@gp.test", "employeeId": "E-0201", "role": "employee" },
     { "key": "employee2", "displayName": "Employee Two",     "email": "employee2@gp.test", "employeeId": "E-0202", "role": "employee" },
@@ -13,7 +13,7 @@
     { "id": "loc-floor-c",  "name": "Floor bay C",    "zone": "Yard",     "position": { "x": 0.0, "y": 0.0, "z": 8.0 } }
   ],
   "equipment": [
-    { "id": "eq-pipe-wrench",   "name": "Pipe Wrench 24in",          "category": "Hand tool",  "serialNumber": "PW-24-001",  "nfcTagId": "TODO-NFC-1", "locationId": "loc-shelf-a1", "condition": "good",    "issuedTo": "employee1" },
+    { "id": "eq-pipe-wrench",   "name": "Pipe Wrench 24in",          "category": "Hand tool",  "serialNumber": "PW-24-001",  "nfcTagId": "TODO-NFC-1", "locationId": "loc-shelf-a1", "condition": "good",    "issuedTo": "employee2", "lastUser": "employee1" },
     { "id": "eq-torque-wrench", "name": "Torque Wrench 1/2in Drive", "category": "Hand tool",  "serialNumber": "TW-12-002",  "nfcTagId": "TODO-NFC-2", "locationId": "loc-shelf-a1", "condition": "good",    "issuedTo": null },
     { "id": "eq-pressure-gauge","name": "Pressure Gauge 0-5000 psi", "category": "Instrument", "serialNumber": "PG-5K-003",  "nfcTagId": "TODO-NFC-3", "locationId": "loc-shelf-a2", "condition": "good",    "issuedTo": null },
     { "id": "eq-gas-detector",  "name": "Portable H2S Gas Detector", "category": "Safety",     "serialNumber": "GD-H2S-004", "nfcTagId": "TODO-NFC-4", "locationId": "loc-cabinet-b", "condition": "damaged", "issuedTo": null },
@@ -22,6 +22,6 @@
   "conditionNotes": [
     { "equipmentId": "eq-gas-detector", "author": "tech", "condition": "damaged", "message": "Sensor fails bump test. Do not use until recalibrated." },
     { "equipmentId": "eq-gas-detector", "author": "tech", "condition": "damaged", "message": "Calibration kit ordered. Housing also cracked near the clip." },
-    { "equipmentId": "eq-pipe-wrench",  "author": "tech", "condition": "good",    "message": "Jaw teeth inspected, fine for service." }
+    { "equipmentId": "eq-pipe-wrench",  "author": "tech", "condition": "good",    "message": "Adjusting nut cleaned and oiled, jaws grip pipe without slipping." }
   ]
 }

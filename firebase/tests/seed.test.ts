@@ -26,6 +26,12 @@ describe("validating dummy-data.json", () => {
     expect(validateSeed(data).join()).toContain("issuedTo 'employe1' is not a user key");
   });
 
+  it("catches a typo in who had a tool before", () => {
+    const data = copy();
+    data.equipment[0]!.lastUser = "employe1";
+    expect(validateSeed(data).join()).toContain("lastUser 'employe1' is not a user key");
+  });
+
   it("refuses a damaged tool that is issued", () => {
     const data = copy();
     const pipeWrench = data.equipment.find((e) => e.id === "eq-pipe-wrench")!;
@@ -117,9 +123,22 @@ describe.runIf(process.env.FIREBASE_AUTH_EMULATOR_HOST)("seeding the emulator", 
     const notes = await db().collectionGroup("conditionNotes").get();
     const logs = await db().collection("trackingLogs").get();
     expect(notes.size).toBe(dummy.conditionNotes.length);
-    // One "issue" entry per tool that someone has; tools in storage start with no history.
-    expect(logs.size).toBe(dummy.equipment.filter((e) => e.issuedTo !== null).length);
-    expect(logs.docs.every((l) => l.get("action") === "issue")).toBe(true);
+    // One "issue" per tool someone has, plus an issue and a return per earlier user.
+    const issued = dummy.equipment.filter((e) => e.issuedTo !== null).length;
+    const earlier = dummy.equipment.filter((e) => e.lastUser != null).length;
+    expect(logs.size).toBe(issued + 2 * earlier);
+  });
+
+  it("shows the earlier user as the last user, with their issue and return in the history", async () => {
+    const wrench = await db().doc("equipment/eq-pipe-wrench").get();
+    expect(wrench.get("holderName")).toBe("Employee Two");
+    expect(wrench.get("lastUserName")).toBe("Employee One");
+    const logs = await db().collection("trackingLogs").where("equipmentId", "==", "eq-pipe-wrench").orderBy("at", "desc").get();
+    expect(logs.docs.map((l) => `${l.get("action")} ${l.get("userName")}`)).toEqual([
+      "issue Employee Two",
+      "return Employee One",
+      "issue Employee One",
+    ]);
   });
 
   it("gives notes distinct times in file order, so the newest shows first", async () => {
@@ -138,11 +157,15 @@ describe.runIf(process.env.FIREBASE_AUTH_EMULATOR_HOST)("seeding the emulator", 
   });
 
   it("lets the holder return a seeded tool and someone else issue a free one", async () => {
-    await assertSucceeds(writeChangeAs("employee1", "eq-pipe-wrench", "return", { status: "available", holderUid: null, holderName: null }));
     await assertSucceeds(
-      writeChangeAs("employee2", "eq-torque-wrench", "issue", {
-        status: "issued", holderUid: uid.get("employee2"), holderName: "Employee Two",
+      writeChangeAs("employee2", "eq-pipe-wrench", "return", {
+        status: "available", holderUid: null, holderName: null,
         lastUserUid: uid.get("employee2"), lastUserName: "Employee Two",
+      }),
+    );
+    await assertSucceeds(
+      writeChangeAs("employee1", "eq-torque-wrench", "issue", {
+        status: "issued", holderUid: uid.get("employee1"), holderName: "Employee One",
       }),
     );
   });

@@ -46,7 +46,7 @@ afterAll(async () => { await env.cleanup(); });
 
 describe("custody without history (repudiation)", () => {
   it("admin cannot take a tool back without writing a tracking log (was allowed)", async () => {
-    await assertFails(updateDoc(doc(as(UID.admin), "equipment/issued-to-employee"), { ...returnFields, ...stamp(UID.admin) }));
+    await assertFails(updateDoc(doc(as(UID.admin), "equipment/issued-to-employee"), { ...returnFields(), ...stamp(UID.admin) }));
   });
 
   it("admin cannot hand a tool to someone without writing a tracking log (was allowed)", async () => {
@@ -61,7 +61,7 @@ describe("custody without history (repudiation)", () => {
 
   it("admin cannot sign a change with another user's id (was allowed)", async () => {
     await assertFails(
-      writeChange(as(UID.admin), UID.admin, "issued-to-employee", "return", returnFields, { updatedBy: UID.tech }),
+      writeChange(as(UID.admin), UID.admin, "issued-to-employee", "return", returnFields(), { updatedBy: UID.tech }),
     );
   });
 
@@ -153,7 +153,7 @@ describe("tampering with tools", () => {
 
   it("holder cannot change the condition while returning", async () => {
     await assertFails(
-      writeChange(as(UID.employee), UID.employee, "issued-to-employee", "return", { ...returnFields, condition: "damaged" }),
+      writeChange(as(UID.employee), UID.employee, "issued-to-employee", "return", { ...returnFields(), condition: "damaged" }),
     );
   });
 
@@ -164,7 +164,7 @@ describe("tampering with tools", () => {
         lastUserUid: UID.disabled, lastUserName: NAME[UID.disabled],
       }));
     });
-    await assertFails(writeChange(as(UID.disabled), UID.disabled, "issued-to-disabled", "return", returnFields));
+    await assertFails(writeChange(as(UID.disabled), UID.disabled, "issued-to-disabled", "return", returnFields(UID.disabled)));
   });
 
   it("a signed-in account with no profile cannot issue tools", async () => {

@@ -78,7 +78,7 @@ namespace GP.Infrastructure.Demo
             if (item.Condition == EquipmentCondition.Damaged) throw new InvalidOperationException("Damaged tools cannot be issued.");
             if (!EquipmentPolicy.CanIssue(item, user)) throw new InvalidOperationException("This account can't issue tools.");
 
-            Replace(item, EquipmentStatus.Issued, item.Condition, user.Uid, user.DisplayName, user.Uid, user.DisplayName);
+            Replace(item, EquipmentStatus.Issued, item.Condition, user.Uid, user.DisplayName, item.LastUserUid, item.LastUserName);
             return Task.CompletedTask;
         }
 
@@ -88,7 +88,8 @@ namespace GP.Infrastructure.Demo
             if (!item.IsIssued) throw new InvalidOperationException("This tool is not issued.");
             if (!EquipmentPolicy.CanReturn(item, user)) throw new InvalidOperationException("Only the person holding the tool can return it.");
 
-            Replace(item, EquipmentStatus.Available, item.Condition, null, null, item.LastUserUid, item.LastUserName);
+            // Whoever had it becomes the last user, so the next holder sees who had it before them.
+            Replace(item, EquipmentStatus.Available, item.Condition, null, null, item.HolderUid, item.HolderName);
             return Task.CompletedTask;
         }
 
@@ -110,7 +111,7 @@ namespace GP.Infrastructure.Demo
             EquipmentCondition condition, string holderUid = null, string holderName = null) =>
             new Equipment(id, name, category, serial, tag, location,
                 holderUid == null ? EquipmentStatus.Available : EquipmentStatus.Issued, condition,
-                holderUid, holderName, holderUid, holderName, DateTime.UtcNow);
+                holderUid, holderName, null, null, DateTime.UtcNow);
 
         private Equipment Require(string id) =>
             id != null && _items.TryGetValue(id, out var item) ? item : throw new InvalidOperationException("This tool no longer exists.");

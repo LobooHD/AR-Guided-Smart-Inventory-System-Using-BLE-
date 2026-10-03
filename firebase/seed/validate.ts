@@ -63,6 +63,7 @@ export function validateSeed(data: SeedData): string[] {
       else if (holder.active === false) problem(where, `issuedTo '${e.issuedTo}' is a disabled account`);
       if (e.condition === "damaged") problem(where, "a damaged tool cannot be issued");
     }
+    if (e.lastUser != null && !users.has(e.lastUser)) problem(where, `lastUser '${e.lastUser}' is not a user key`);
   }
 
   const lastNote = new Map<string, string>();

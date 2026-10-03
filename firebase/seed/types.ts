@@ -33,6 +33,8 @@ export interface SeedEquipment {
   condition: Condition;
   /** Key of the user who has it now, or null when it is in storage. */
   issuedTo: string | null;
+  /** Key of the user who had it before (borrowed it and handed it back). Defaults to nobody. */
+  lastUser?: string | null;
 }
 
 /** Listed oldest first; the last note for a tool must match the tool's condition. */

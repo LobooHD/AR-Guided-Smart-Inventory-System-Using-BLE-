@@ -135,7 +135,7 @@ export function createDetailPanel(ctx: { me: UserProfile; repo: EquipmentRepo; o
     );
     const fact = (label: string, value: string) => [el("dt", {}, label), el("dd", {}, value)];
     facts.replaceChildren(
-      ...fact("With", current.holderName ?? "In storage"),
+      ...fact("Current user", current.holderName ?? "In storage"),
       ...fact("Last user", current.lastUserName ?? "Nobody yet"),
       ...fact("Category", current.category || "Not set"),
       ...fact("Serial number", current.serialNumber || "Not set"),

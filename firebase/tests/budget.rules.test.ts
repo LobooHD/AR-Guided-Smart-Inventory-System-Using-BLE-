@@ -31,10 +31,10 @@ const REFUSED_WRITES: Record<string, () => Promise<unknown>> = {
   "employee issues a damaged tool": () =>
     writeChange(as(UID.employee), UID.employee, "available-damaged", "issue", issueFields(UID.employee)),
   "stranger returns someone's tool": () =>
-    writeChange(as(UID.otherEmployee), UID.otherEmployee, "issued-to-employee", "return", returnFields),
+    writeChange(as(UID.otherEmployee), UID.otherEmployee, "issued-to-employee", "return", returnFields()),
   "employee changes condition": () => writeChange(as(UID.employee), UID.employee, "available-good", "condition", { condition: "damaged" }),
   "admin changes custody without a log": () =>
-    updateDoc(doc(as(UID.admin), "equipment/issued-to-employee"), { ...returnFields, ...stamp(UID.admin) }),
+    updateDoc(doc(as(UID.admin), "equipment/issued-to-employee"), { ...returnFields(), ...stamp(UID.admin) }),
   "technician adds a tool": () =>
     setDoc(doc(as(UID.tech), "equipment/new-tool"), equipment({ nfcTagId: "", lastLogId: "", ...stamp(UID.tech) })),
   "technician writes a note that contradicts the tool": () =>

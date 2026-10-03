@@ -3,8 +3,8 @@ import { sortUsers, toUserRow } from "./user-mapper";
 
 describe("toUserRow", () => {
   it("maps a profile", () => {
-    expect(toUserRow("u1", { displayName: "GP Admin", email: "a@gp.test", employeeId: "A-1", role: "admin", active: true })).toEqual({
-      uid: "u1", displayName: "GP Admin", email: "a@gp.test", employeeId: "A-1", role: "admin", active: true,
+    expect(toUserRow("u1", { displayName: "Administrator", email: "a@gp.test", employeeId: "A-1", role: "admin", active: true })).toEqual({
+      uid: "u1", displayName: "Administrator", email: "a@gp.test", employeeId: "A-1", role: "admin", active: true,
     });
   });
 

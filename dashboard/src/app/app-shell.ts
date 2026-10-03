@@ -1,6 +1,5 @@
 // The signed-in dashboard: top bar, banners, the equipment table with its detail panel, and the
 // user list for admins. Owns the live equipment listener and the selected tool, which is kept in
-// the address (#tool=...) so a reload or a shared link opens the same tool.
 import { createDetailPanel } from "../equipment/detail-panel";
 import { NO_FILTER, applyFilter, isFiltering, type EquipmentFilter } from "../equipment/equipment-filter";
 import type { EquipmentRepo } from "../equipment/equipment-repo";
@@ -82,7 +81,7 @@ export function mountApp(root: HTMLElement, ctx: AppContext): Unsubscribe {
     el(
       "header",
       { class: "topbar" },
-      el("h1", {}, "GP Inventory"),
+      el("h1", {}, "Dashboard"),
       el("p", { class: "muted who" }, `${ctx.me.displayName} · ${roleLabel(ctx.me.role)}`),
       signOutButton,
     ),
