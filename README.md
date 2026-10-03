@@ -4,7 +4,8 @@ An Android app that helps oilfield technicians find tools and keep inventory hon
 Tap a tool's NFC tag to open its page, issue or return it, read the technician's condition
 notes, and follow AR arrows to any tool. An admin dashboard shows the same data live.
 
-> Status: **0.1.0 scaffold.** Research is done and every part has its structure and tests.
+> Status: **0.2.0 prototype.** The scaffold has been through a bug and security audit; see
+> [docs/security/audit-2026-10.md](docs/security/audit-2026-10.md).
 > Features are filled in step by step from here. See [CHANGELOG.md](CHANGELOG.md).
 
 ## How it fits together

@@ -54,3 +54,9 @@ local.properties
 Thumbs.db
 .vscode/*
 !.vscode/extensions.json
+
+# ---------- local backups and IDE state ----------
+# Snapshot archives such as gp-backup-before-audit-*.tar.gz stay out of the repo.
+*.tar.gz
+*.zip
+.vs/

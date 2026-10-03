@@ -8,8 +8,26 @@ Add your change under **Unreleased** in the same pull request as the code.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-10-03
+
 Bug and security audit, October 2026. Every item is listed with its test in
 [docs/security/audit-2026-10.md](docs/security/audit-2026-10.md).
+
+In short: the database now refuses every change that would leave a gap in a tool's history,
+even from an admin; the dashboard got a cleaner structure, real tests and a dozen bug fixes;
+and the app no longer freezes or goes quiet in the cases the audit found. Tags are NFC chips
+only from this version on.
+
+### What behaves differently now
+- Admins can't edit status, holder or condition directly any more. They issue, return and
+  change condition through the same logged steps as everyone else.
+- A condition change always needs a note, saved together with the change.
+- Only tools in storage can be deleted, and new tools always start in storage.
+- Nobody can change their own role or switch their own account off.
+- The dashboard signs out when the tab closes and after 30 idle minutes, unless
+  "Keep me signed in" is ticked.
+- AR tracking is only offered for tools that are in storage and have a place.
+- Running the seed twice no longer duplicates data; `npm run seed:reset` starts clean.
 
 ### Security
 - Rules: admins can no longer change custody or condition without a tracking log, sign changes
