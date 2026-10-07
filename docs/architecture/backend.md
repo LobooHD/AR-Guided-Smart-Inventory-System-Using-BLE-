@@ -9,9 +9,10 @@ Hosting for the dashboard. Why: [ADR 0001](../adr/0001-firebase-firestore-over-l
 ```mermaid
 flowchart LR
     subgraph Phone["Samsung phone"]
-      U["Unity app"] --- N["gp-native.aar<br/>RFID (NFC) reader"]
+      U["Unity app"] --- N["gp-native.aar<br/>RFID (NFC) reader<br/>+ BLE beacon scanner"]
     end
     T1["RFID chip<br/>(on each tool)"] -. tap .-> N
+    B1["BLE beacon<br/>(on each tool)"] -. "broadcast<br/>(listen only)" .-> N
     U -- "HTTPS (TLS)" --> FA["Firebase Auth"]
     U -- "HTTPS (TLS)<br/>offline cache on device" --> FS["Cloud Firestore<br/>+ Security Rules"]
     D["Admin dashboard<br/>(browser)"] -- HTTPS --> FA
@@ -19,7 +20,7 @@ flowchart LR
     Seed["seed script<br/>(admin laptop)"] -- "Admin SDK<br/>service account" --> FS
 ```
 
-This matches the PD3 network diagram: phone reads each tool's RFID chip over NFC, talks to the
+This matches the PD3 network diagram: phone reads each tool's RFID chip over NFC, listens to each tool's Bluetooth beacon for how near it is ([ADR 0004](../adr/0004-ble-beacons-for-proximity.md)), talks to the
 cloud over Wi-Fi or mobile data, and the admin laptop reviews data through the dashboard.
 
 ## Responsibilities

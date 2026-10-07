@@ -39,7 +39,9 @@ collection against every kind of caller.
 | 18 | Spoofing | A build meant for the emulators goes online and sends passwords to the visitor's own machine | An emulator build refuses to start on anything but localhost | `dashboard/src/config.ts` + tests |
 | 19 | Supply chain | Vulnerable or tampered dependency | Lockfiles, `npm ci`, Dependabot, `npm audit` in CI, Gradle wrapper validation | `.github/` |
 | 20 | Secret leak | `google-services.json` or service key pushed | `.gitignore` + gitleaks in CI | `.gitignore`, `ci.yml` |
-| 21 | Privacy | Over-broad permissions | The app asks only for NFC (install-time) and the camera (when tracking starts). No location or Bluetooth. The hosting `Permissions-Policy` turns off camera, microphone and location for the dashboard | `AndroidPermissionGate`, `AndroidManifest.xml`, `firebase.json` |
+| 21 | Privacy | Over-broad permissions | The app asks for NFC (install-time), and for the camera, Bluetooth scan and precise location only when tracking starts. Bluetooth is listen-only (never connects), only the tools' own beacon addresses are reported, and nothing from the scan is stored or uploaded ([ADR 0004](../adr/0004-ble-beacons-for-proximity.md)). The hosting `Permissions-Policy` turns off camera, microphone and location for the dashboard | `AndroidPermissionGate`, `AndroidManifest.xml`, `firebase.json` |
+| 22 | Spoofing | Someone broadcasts a copy of a tool's beacon address | Accepted for the prototype: the beacon only drives the "getting closer" hint, never a status change; "reached" still needs the chip or the AR distance | ADR 0004, `BeaconTracker.kt` |
+| 23 | Injection | Malformed beacon address from the database | `BeaconAddress.normalize` accepts six hex pairs only and drops anything else from the watch list | `BeaconAddress.kt` + tests |
 
 ## Known gaps (accepted for now)
 

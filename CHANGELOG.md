@@ -8,6 +8,22 @@ Add your change under **Unreleased** in the same pull request as the code.
 
 ## [Unreleased]
 
+Each tool now gets a Bluetooth beacon as well as its NFC chip, for a live "getting closer"
+hint while tracking ([ADR 0004](docs/adr/0004-ble-beacons-for-proximity.md)). This reverses
+the "no Bluetooth" part of ADR 0002 on purpose; the chips stay.
+
+### Added
+- Android plugin: read-only BLE beacon scanner (`BleBeaconScanner`) that watches only the
+  tools' own beacon addresses, smooths signal strength and reports far, near or close, plus
+  "lost" after 5 silent seconds. 19 new unit tests; lint clean.
+- Docs: ADR 0004, beacon setup guide (`docs/setup/ble-beacons.md`), planned `beaconAddress`
+  field in the database schema, two new threat-model rows.
+
+### Changed
+- Android plugin manifest asks for Bluetooth scan and precise location (asked at runtime
+  only when tracking starts, once the Unity side is wired).
+
+
 ## [0.2.0] - 2026-10-03
 
 Bug and security audit, October 2026. Every item is listed with its test in

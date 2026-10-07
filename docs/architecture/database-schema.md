@@ -44,6 +44,7 @@ what lets the "All equipment" tab show both in one list.
 | `category` | string (≤ 60) | "Hand tool", "Instrument", ... |
 | `serialNumber` | string (≤ 60) | |
 | `nfcTagId` | string | RFID (NFC) chip UID, uppercase hex, no separators (`04A1B2C3D4E580`); `""` until a chip is stuck on. `tags/{nfcTagId}` points back here |
+| `beaconAddress` | string | **Planned, not in the rules or seed yet** ([ADR 0004](../adr/0004-ble-beacons-for-proximity.md)). The Bluetooth address of the tool's beacon, uppercase with colons (`C8:47:8C:00:12:AB`); `""` until a beacon is stuck on. Only read by the phone while tracking |
 | `locationId` | string | Points at an existing `locations/{id}` |
 | `status` | `"available"` \| `"issued"` | Availability / issued status |
 | `condition` | `"good"` \| `"damaged"` | Damaged tools cannot be issued |
@@ -138,6 +139,8 @@ Trying every transition in turn costs more than Firestore's 1000-expression budg
   time; `updatedBy`, `userUid` and `authorUid` are always the caller.
 - **Nobody locks themselves out.** Users never change their own role or `active` flag, admins
   included; another admin has to do it.
+- **Beacon addresses (planned).** Exactly six hex pairs with colons, or empty. Unlike chips, no reverse
+  lookup is needed: the phone only ever asks "how near is *this* tool's beacon", never "which tool is this beacon".
 - **Sizes.** Names up to 80 characters, notes 1 to 500, categories and serials up to 60, emails
   up to 254, badge numbers up to 32, and places within 1000 m of the marker.
 

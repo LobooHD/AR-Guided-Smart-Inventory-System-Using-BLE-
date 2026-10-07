@@ -86,7 +86,11 @@ Scans are ignored until someone is signed in.
 4. Each frame `ArGuidanceController` turns the tool's stored position into world space,
    feeds camera direction and AR distance to `DirectionResolver`, smooths the
    result with `CueStabilizer`, and tells `GuidanceArrowView` and the UI.
-5. While tracking, `ScanCoordinator` hands any chip tap to `TryConfirmTag` first. If it is the
+5. Planned (ADR 0004): while tracking, the plugin's `BleBeaconScanner` watches the tool's
+   `beaconAddress` and reports `FAR`, `NEAR` or `CLOSE` from smoothed signal strength. It is a
+   hint next to the AR distance; it never marks a tool as reached on its own. The Kotlin side
+   is built and tested; the C# wrapper and the cue wiring are not yet.
+6. While tracking, `ScanCoordinator` hands any chip tap to `TryConfirmTag` first. If it is the
    tracked tool, guidance switches to "reached" instead of opening the tool's page.
 
 | Cue | When |
@@ -94,12 +98,12 @@ Scans are ignored until someone is signed in.
 | Forward | Tool within ±30° of where you face |
 | Left / Right | Between 30° and 150° to that side |
 | Backward | Behind you (beyond 150°) |
-| Tool close | Within 3 m |
+| Tool close | Within 3 m by AR. Planned: also when the tool's beacon reads `CLOSE` ([ADR 0004](../adr/0004-ble-beacons-for-proximity.md)) |
 | You've reached the equipment | Within 1 m by AR, or the user taps the tool's RFID chip |
 
 ### Threading
 
-Android calls NFC and permission callbacks on background threads. They never touch Unity objects;
+Android calls NFC, beacon and permission callbacks off Unity's main thread. They never touch Unity objects;
 they post to `MainThreadDispatcher`, which runs the work in `Update`.
 
 ## 2. Admin dashboard (`dashboard/`)
