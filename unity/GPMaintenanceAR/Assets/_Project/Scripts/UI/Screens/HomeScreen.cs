@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using GP.Core.Domain;
-using GP.Core.Navigation;
 using GP.UI.Components;
 using UnityEngine.UIElements;
 
@@ -18,6 +17,7 @@ namespace GP.UI.Screens
         private VisualElement _nearby;
         private IDisposable _watch;
         private IReadOnlyList<Equipment> _items = Array.Empty<Equipment>();
+        private string _shownNearby;
 
         // Enough to cover one shelf; the full list is in the Equipment tab.
         private const int NearbyShown = 5;
@@ -42,6 +42,7 @@ namespace GP.UI.Screens
             _role.text = user == null ? string.Empty : $"{user.Role} · {user.EmployeeId}";
             // Checked every time Home opens, because people switch Bluetooth off and on in Settings.
             _scanHint.text = ScanHint();
+            _shownNearby = null;
             _services.Nearby.Changed += ShowNearby;
 
             _summary.text = "Loading...";
@@ -84,13 +85,21 @@ namespace GP.UI.Screens
                 if (!string.IsNullOrEmpty(item.BeaconId)) byBeacon[item.BeaconId] = item;
             }
 
-            _nearby.Clear();
-            foreach (var pair in _services.Nearby.Nearest(int.MaxValue))
+            var rows = new List<(Equipment Item, string Distance)>();
+            foreach (var reading in _services.Nearby.Nearest(int.MaxValue))
             {
-                if (!byBeacon.TryGetValue(pair.Key, out var item)) continue;
-                _nearby.Add(Row(item, pair.Value));
-                if (_nearby.childCount == NearbyShown) break;
+                if (!byBeacon.TryGetValue(reading.BeaconId, out var item)) continue;
+                rows.Add((item, BeaconText.Short(reading)));
+                if (rows.Count == NearbyShown) break;
             }
+
+            // Readings arrive several times a second; only redraw when what the user sees changes.
+            var shown = string.Join("|", rows.Select(r => $"{r.Item.Id}:{r.Item.Name}:{r.Distance}"));
+            if (shown == _shownNearby) return;
+            _shownNearby = shown;
+
+            _nearby.Clear();
+            foreach (var row in rows) _nearby.Add(Row(row.Item, row.Distance));
             if (_nearby.childCount == 0)
             {
                 _nearby.Add(new Label("No tools picked up nearby yet.") { name = "nearby-empty" });
@@ -98,14 +107,14 @@ namespace GP.UI.Screens
             }
         }
 
-        private VisualElement Row(Equipment item, BeaconProximity proximity)
+        private VisualElement Row(Equipment item, string distanceText)
         {
             var row = new VisualElement();
             row.AddToClassList("gp-list-row");
             var name = new Label(item.Name);
             name.AddToClassList("gp-label");
             name.AddToClassList("gp-grow");
-            var distance = new Label(DistanceText(proximity));
+            var distance = new Label(distanceText);
             distance.AddToClassList("gp-label--muted");
             row.Add(name);
             row.Add(distance);
@@ -113,14 +122,6 @@ namespace GP.UI.Screens
             row.RegisterCallback<ClickEvent>(_ => Router.Navigate(ScreenId.EquipmentDetail, id));
             return row;
         }
-
-        private static string DistanceText(BeaconProximity proximity) => proximity switch
-        {
-            BeaconProximity.Immediate => "Right here",
-            BeaconProximity.Close => "Close",
-            BeaconProximity.Near => "Nearby",
-            _ => "Far",
-        };
 
         private void SignOut()
         {

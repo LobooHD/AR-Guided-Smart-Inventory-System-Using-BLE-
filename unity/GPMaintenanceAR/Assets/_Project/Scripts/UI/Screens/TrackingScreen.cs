@@ -9,10 +9,10 @@ using UnityEngine.UIElements;
 namespace GP.UI.Screens
 {
     /// <summary>
-    /// Pick a tool, then follow the AR arrows to it. The screen background is transparent
-    /// so the AR camera shows through; the arrows themselves are 3D objects in the scene.
-    /// Only tools in storage can be picked: the arrows lead to the storage spot, and a tool that
-    /// someone has is with them, not there.
+    /// Pick a tool, then follow it. A tool in storage gets the AR arrows to its storage spot (the
+    /// screen background is transparent so the camera shows through). A tool someone has, or one
+    /// without a spot, is found by its beacon alone: how near it is and a rough distance. The
+    /// beacon also gives the distance in AR mode while the marker hasn't been seen.
     /// </summary>
     public sealed class TrackingScreen : ScreenController
     {
@@ -22,6 +22,11 @@ namespace GP.UI.Screens
         private Label _toolName, _toolStatus, _toolCondition, _toolLocation, _markerHint, _cue, _signal, _pickerMessage;
         private EquipmentListBinder _binder;
         private IDisposable _watch;
+
+        // The tool being tracked: its beacon, whether we use the beacon alone, and the last AR distance.
+        private string _trackedBeaconId;
+        private bool _beaconOnly;
+        private float? _arDistance;
 
         // Bumped whenever the screen hides or guidance stops. Async work started under an older
         // number knows the user has moved on and must not switch the camera on.
@@ -64,6 +69,7 @@ namespace GP.UI.Screens
             TabBar.Bind(Root, Router, ScreenId.Tracking);
 
             _services.Guidance.CueChanged += OnCue;
+            _services.Nearby.Changed += OnBeaconReading;
             _services.Guidance.OriginChanged += hasOrigin => SetVisible(_markerHint, !hasOrigin);
         }
 
@@ -88,9 +94,9 @@ namespace GP.UI.Screens
             _watch ??= _services.Equipment.WatchAll(
                 items =>
                 {
-                    var inStorage = items.Where(EquipmentPolicy.CanTrack).ToList();
-                    _binder.Show(inStorage);
-                    if (inStorage.Count == 0) ShowPickerMessage("No tools are in storage right now.");
+                    var trackable = items.Where(EquipmentPolicy.CanTrack).ToList();
+                    _binder.Show(trackable);
+                    if (trackable.Count == 0) ShowPickerMessage("No tools can be tracked yet. Tools need a beacon or a storage spot.");
                 },
                 _ => ShowPickerMessage("Couldn't load equipment. Check your connection."));
         }
@@ -117,23 +123,32 @@ namespace GP.UI.Screens
                 }
                 if (!EquipmentPolicy.CanTrack(item))
                 {
-                    ShowPicker(item.IsIssued
-                        ? $"{item.Name} is with {item.HolderName ?? "someone"}, not in storage."
-                        : $"{item.Name} has no storage spot set yet. Ask your admin to add one.");
+                    ShowPicker($"{item.Name} has no beacon and no storage spot yet. Ask your admin to add one.");
                     return;
                 }
 
-                var location = await _services.Equipment.GetLocationAsync(item.LocationId);
+                var location = EquipmentPolicy.CanGuideWithArrows(item)
+                    ? await _services.Equipment.GetLocationAsync(item.LocationId)
+                    : null;
                 if (session != _session) return;
-                if (location == null)
-                {
-                    ShowPicker($"{item.Name} has no storage spot set yet. Ask your admin to add one.");
-                    return;
-                }
 
                 _toolName.text = item.Name;
                 Badges.SetStatus(_toolStatus, item.Status);
                 Badges.SetCondition(_toolCondition, item.Condition);
+                _trackedBeaconId = item.BeaconId;
+                _arDistance = null;
+
+                if (location == null)
+                {
+                    if (string.IsNullOrEmpty(item.BeaconId))
+                    {
+                        ShowPicker($"{item.Name} has no storage spot set yet. Ask your admin to add one.");
+                        return;
+                    }
+                    StartBeaconOnly(item);
+                    return;
+                }
+
                 _toolLocation.text = $"{location.Name} · {location.Zone}";
                 _cue.text = "Starting camera...";
                 _signal.text = string.Empty;
@@ -161,19 +176,70 @@ namespace GP.UI.Screens
             }
         }
 
+        // No camera and no arrows: the tool isn't on its shelf, so only its beacon can lead to it.
+        private void StartBeaconOnly(Equipment item)
+        {
+            _beaconOnly = true;
+            // No camera behind the screen in this mode, so give it its own black background.
+            Root.Q<VisualElement>("tracking")?.EnableInClassList("gp-screen--transparent", false);
+            _toolLocation.text = item.IsIssued
+                ? $"With {item.HolderName ?? "someone"} · found by its beacon"
+                : "No storage spot set · found by its beacon";
+            SetVisible(_markerHint, false);
+            SetVisible(_picker, false);
+            SetVisible(_guidance, true);
+            OnBeaconReading();
+        }
+
         private void EndGuidance()
         {
             _session++;
+            _beaconOnly = false;
+            Root.Q<VisualElement>("tracking")?.EnableInClassList("gp-screen--transparent", true);
+            _trackedBeaconId = null;
+            _arDistance = null;
+            _cue.EnableInClassList("gp-cue--reached", false);
             _services.Guidance.End();
             ReleaseCamera?.Invoke();
         }
 
         private void OnCue(GuidanceCue cue, float? distance)
         {
+            if (_beaconOnly) return;
             _cue.text = TextFor(cue, _services.Guidance.HasOrigin);
             _cue.EnableInClassList("gp-cue--reached", cue == GuidanceCue.Reached);
-            _signal.text = distance.HasValue ? $"About {distance.Value:0.0} m away" : string.Empty;
+            _arDistance = distance;
+            ShowDistance();
         }
+
+        private void OnBeaconReading()
+        {
+            if (string.IsNullOrEmpty(_trackedBeaconId)) return;
+            if (_beaconOnly)
+            {
+                var proximity = _services.Nearby.ProximityOf(_trackedBeaconId);
+                _cue.text = BeaconOnlyText(proximity);
+                _cue.EnableInClassList("gp-cue--reached", proximity == BeaconProximity.Immediate);
+            }
+            ShowDistance();
+        }
+
+        // The AR distance when there is one (it is the more exact), otherwise the beacon's estimate.
+        private void ShowDistance()
+        {
+            if (_arDistance.HasValue) _signal.text = $"About {_arDistance.Value:0.0} m away";
+            else if (!string.IsNullOrEmpty(_trackedBeaconId)) _signal.text = BeaconText.Distance(_services.Nearby.ReadingOf(_trackedBeaconId));
+            else _signal.text = string.Empty;
+        }
+
+        private static string BeaconOnlyText(BeaconProximity proximity) => proximity switch
+        {
+            BeaconProximity.Immediate => "You've reached the equipment",
+            BeaconProximity.Close => "Tool close. Hold your phone next to it to confirm",
+            BeaconProximity.Near => "Getting closer",
+            BeaconProximity.Far => "Far away. Walk around and watch the distance",
+            _ => "Looking for the tool's beacon. Walk around slowly",
+        };
 
         private static string TextFor(GuidanceCue cue, bool hasOrigin) => cue switch
         {

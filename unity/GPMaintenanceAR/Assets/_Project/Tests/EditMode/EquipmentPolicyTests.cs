@@ -13,8 +13,9 @@ namespace GP.Core.Tests
         private static readonly UserProfile Disabled = new UserProfile("d1", "Off", "d@gp.test", "D1", UserRole.Employee, false);
         private static readonly UserProfile DisabledAdmin = new UserProfile("d2", "Off", "d2@gp.test", "D2", UserRole.Admin, false);
 
-        private static Equipment Tool(EquipmentStatus status, EquipmentCondition condition, string holder = null, string location = "l") =>
-            new Equipment("x", "Tool", "Kit", "S", "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:1:1", location, status, condition, holder, holder, holder, holder, null);
+        private static Equipment Tool(EquipmentStatus status, EquipmentCondition condition, string holder = null, string location = "l",
+            string beacon = "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:1:1") =>
+            new Equipment("x", "Tool", "Kit", "S", beacon, location, status, condition, holder, holder, holder, holder, null);
 
         [Test]
         public void AnyActiveUserCanIssueAGoodAvailableTool()
@@ -53,12 +54,23 @@ namespace GP.Core.Tests
         }
 
         [Test]
-        public void OnlyToolsInStorageWithAPlaceCanBeTracked()
+        public void AnyToolWithABeaconCanBeTrackedEvenWhenSomeoneHasIt()
         {
-            Assert.IsTrue(EquipmentPolicy.CanTrack(Tool(EquipmentStatus.Available, EquipmentCondition.Damaged)));
-            Assert.IsFalse(EquipmentPolicy.CanTrack(Tool(EquipmentStatus.Issued, EquipmentCondition.Good, "e1")));
-            Assert.IsFalse(EquipmentPolicy.CanTrack(Tool(EquipmentStatus.Available, EquipmentCondition.Good, location: "")));
+            Assert.IsTrue(EquipmentPolicy.CanTrack(Tool(EquipmentStatus.Issued, EquipmentCondition.Good, "e1")));
+            Assert.IsTrue(EquipmentPolicy.CanTrack(Tool(EquipmentStatus.Available, EquipmentCondition.Good, location: "")));
+            Assert.IsTrue(EquipmentPolicy.CanTrack(Tool(EquipmentStatus.Available, EquipmentCondition.Damaged, beacon: "")));
+            Assert.IsFalse(EquipmentPolicy.CanTrack(Tool(EquipmentStatus.Issued, EquipmentCondition.Good, "e1", beacon: "")));
+            Assert.IsFalse(EquipmentPolicy.CanTrack(Tool(EquipmentStatus.Available, EquipmentCondition.Good, location: "", beacon: "")));
             Assert.IsFalse(EquipmentPolicy.CanTrack(null));
+        }
+
+        [Test]
+        public void ArrowsOnlyLeadToToolsInStorageWithAPlace()
+        {
+            Assert.IsTrue(EquipmentPolicy.CanGuideWithArrows(Tool(EquipmentStatus.Available, EquipmentCondition.Damaged)));
+            Assert.IsFalse(EquipmentPolicy.CanGuideWithArrows(Tool(EquipmentStatus.Issued, EquipmentCondition.Good, "e1")));
+            Assert.IsFalse(EquipmentPolicy.CanGuideWithArrows(Tool(EquipmentStatus.Available, EquipmentCondition.Good, location: "")));
+            Assert.IsFalse(EquipmentPolicy.CanGuideWithArrows(null));
         }
 
         [Test]

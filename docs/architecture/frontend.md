@@ -45,7 +45,7 @@ One `UIDocument`, one `ScreenRouter`. Each screen is a UXML layout plus a small 
 | Home | `Home.uxml` | `HomeScreen` | Greeting, role, inventory summary, Tools near you |
 | Equipment tab | `EquipmentList.uxml` | `EquipmentListScreen` | Every tool in one list, filter chips, search |
 | Equipment page | `EquipmentDetail.uxml` | `EquipmentDetailScreen` | Status, condition, holder, last user, last 2 notes, issue/return, note editor for technicians |
-| Tracking | `Tracking.uxml` | `TrackingScreen` | Pick a tool, AR overlay with the cue and distance |
+| Tracking | `Tracking.uxml` | `TrackingScreen` | Pick any tool with a beacon or a storage spot; AR arrows to the shelf for tools in storage, beacon-only guidance (proximity and a rough distance) for tools someone has |
 
 A bottom tab bar (`TabBar.uxml`) links Home, Equipment and Tracking.
 

@@ -1,3 +1,4 @@
+using System.Linq;
 using GP.Core.Navigation;
 using GP.Core.Services;
 using NUnit.Framework;
@@ -14,40 +15,58 @@ namespace GP.Core.Tests
         public void ListsNearestFirst()
         {
             var nearby = new NearbyBeacons();
-            nearby.Update(Wrench, BeaconProximity.Far);
-            nearby.Update(Gauge, BeaconProximity.Immediate);
-            nearby.Update(Drill, BeaconProximity.Near);
+            nearby.Update(Wrench, BeaconProximity.Far, -85);
+            nearby.Update(Gauge, BeaconProximity.Immediate, -40);
+            nearby.Update(Drill, BeaconProximity.Near, -72);
 
             var list = nearby.Nearest(10);
-            Assert.AreEqual(new[] { Gauge, Drill, Wrench }, new[] { list[0].Key, list[1].Key, list[2].Key });
-            Assert.AreEqual(BeaconProximity.Immediate, list[0].Value);
+            Assert.AreEqual(new[] { Gauge, Drill, Wrench }, list.Select(r => r.BeaconId).ToArray());
+            Assert.AreEqual(BeaconProximity.Immediate, list[0].Proximity);
         }
 
         [Test]
-        public void KeepsAFixedOrderAtTheSameStep()
+        public void AtTheSameStepTheStrongerSignalComesFirst()
         {
             var nearby = new NearbyBeacons();
-            nearby.Update(Gauge, BeaconProximity.Near);
-            nearby.Update(Wrench, BeaconProximity.Near);
-            Assert.AreEqual(Wrench, nearby.Nearest(10)[0].Key);
+            nearby.Update(Wrench, BeaconProximity.Near, -78);
+            nearby.Update(Gauge, BeaconProximity.Near, -70);
+            Assert.AreEqual(Gauge, nearby.Nearest(10)[0].BeaconId);
+        }
+
+        [Test]
+        public void KeepsAFixedOrderWhenTheSignalIsTheSame()
+        {
+            var nearby = new NearbyBeacons();
+            nearby.Update(Gauge, BeaconProximity.Near, -70);
+            nearby.Update(Wrench, BeaconProximity.Near, -70);
+            Assert.AreEqual(Wrench, nearby.Nearest(10)[0].BeaconId);
         }
 
         [Test]
         public void DropsABeaconThatWentQuiet()
         {
             var nearby = new NearbyBeacons();
-            nearby.Update(Wrench, BeaconProximity.Close);
-            nearby.Update(Wrench, BeaconProximity.Unknown);
+            nearby.Update(Wrench, BeaconProximity.Close, -60);
+            nearby.Update(Wrench, BeaconProximity.Unknown, 0);
             Assert.IsEmpty(nearby.Nearest(10));
             Assert.AreEqual(BeaconProximity.Unknown, nearby.ProximityOf(Wrench));
+            Assert.IsNull(nearby.ReadingOf(Wrench));
+        }
+
+        [Test]
+        public void GivesARoughDistanceFromTheSignal()
+        {
+            var nearby = new NearbyBeacons();
+            nearby.Update(Wrench, BeaconProximity.Close, -59);
+            Assert.AreEqual(1f, nearby.ReadingOf(Wrench).Value.Metres.Value, 0.01f);
         }
 
         [Test]
         public void ShowsAtMostTheAskedNumber()
         {
             var nearby = new NearbyBeacons();
-            nearby.Update(Wrench, BeaconProximity.Close);
-            nearby.Update(Drill, BeaconProximity.Close);
+            nearby.Update(Wrench, BeaconProximity.Close, -60);
+            nearby.Update(Drill, BeaconProximity.Close, -61);
             Assert.AreEqual(1, nearby.Nearest(1).Count);
             Assert.IsEmpty(nearby.Nearest(-1));
         }
@@ -59,16 +78,17 @@ namespace GP.Core.Tests
             var changes = 0;
             nearby.Changed += () => changes++;
 
-            nearby.Update(Wrench, BeaconProximity.Near);
-            nearby.Update(Wrench, BeaconProximity.Near);
-            nearby.Update(Drill, BeaconProximity.Unknown);
-            nearby.Update(null, BeaconProximity.Close);
+            nearby.Update(Wrench, BeaconProximity.Near, -75);
+            nearby.Update(Wrench, BeaconProximity.Near, -75);
+            nearby.Update(Drill, BeaconProximity.Unknown, 0);
+            nearby.Update(null, BeaconProximity.Close, -60);
             Assert.AreEqual(1, changes);
 
-            nearby.Update(Wrench, BeaconProximity.Close);
+            nearby.Update(Wrench, BeaconProximity.Near, -73);
+            nearby.Update(Wrench, BeaconProximity.Close, -63);
             nearby.Clear();
             nearby.Clear();
-            Assert.AreEqual(3, changes);
+            Assert.AreEqual(4, changes);
         }
     }
 }

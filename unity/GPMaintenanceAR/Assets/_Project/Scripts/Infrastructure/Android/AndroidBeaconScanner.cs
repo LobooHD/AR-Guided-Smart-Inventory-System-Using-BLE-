@@ -12,17 +12,18 @@ namespace GP.Infrastructure.Android
     /// <summary>
     /// Talks to BleBeaconScanner in the gp-native Android library (android/gp-native). The plugin
     /// smooths the signal and decides far, near, close or immediate; this class only passes that
-    /// on, on Unity's main thread, and only when it changes.
+    /// and the smoothed signal on, on Unity's main thread, and only when something changed.
     /// </summary>
     public sealed class AndroidBeaconScanner : IBeaconScanner, IDisposable
     {
         private const string BridgeClass = "com.gp.nativebridge.ble.BleBeaconScanner";
         private const string ListenerInterface = "com.gp.nativebridge.ble.BeaconListener";
 
-        private readonly Dictionary<string, BeaconProximity> _last = new Dictionary<string, BeaconProximity>();
+        private readonly Dictionary<string, (BeaconProximity Proximity, int Rssi)> _last =
+            new Dictionary<string, (BeaconProximity, int)>();
         private AndroidJavaObject _bridge;
 
-        public event Action<string, BeaconProximity> ProximityChanged;
+        public event Action<string, BeaconProximity, int> BeaconUpdated;
 
         public bool IsSupported => Bridge?.Call<bool>("isSupported") ?? false;
         public bool IsEnabled => Bridge?.Call<bool>("isEnabled") ?? false;
@@ -71,7 +72,7 @@ namespace GP.Infrastructure.Android
         {
             _bridge?.Call("stop");
             // Everything heard so far is stale once we stop listening.
-            foreach (var beaconId in new List<string>(_last.Keys)) Raise(beaconId, BeaconProximity.Unknown);
+            foreach (var beaconId in new List<string>(_last.Keys)) Raise(beaconId, BeaconProximity.Unknown, 0);
         }
 
         public void Dispose()
@@ -85,11 +86,11 @@ namespace GP.Infrastructure.Android
         private string[] RequiredPermissions() => Bridge?.Call<string[]>("requiredPermissions");
 
         // The three callbacks below arrive on Android's main thread, not Unity's.
-        private void OnUpdate(string beaconId, string proximity) =>
-            MainThreadDispatcher.Post(() => Raise(beaconId, BeaconCue.Parse(proximity)));
+        private void OnUpdate(string beaconId, int smoothedRssi, string proximity) =>
+            MainThreadDispatcher.Post(() => Raise(beaconId, BeaconCue.Parse(proximity), smoothedRssi));
 
         private void OnLost(string beaconId) =>
-            MainThreadDispatcher.Post(() => Raise(beaconId, BeaconProximity.Unknown));
+            MainThreadDispatcher.Post(() => Raise(beaconId, BeaconProximity.Unknown, 0));
 
         private void OnFailed(int errorCode)
         {
@@ -97,7 +98,7 @@ namespace GP.Infrastructure.Android
             MainThreadDispatcher.Post(Stop);
         }
 
-        private void Raise(string rawId, BeaconProximity proximity)
+        private void Raise(string rawId, BeaconProximity proximity, int rssi)
         {
             if (!BeaconId.TryNormalize(rawId, out var beaconId)) return;
             var known = _last.TryGetValue(beaconId, out var previous);
@@ -108,19 +109,19 @@ namespace GP.Infrastructure.Android
             }
             else
             {
-                if (known && previous == proximity) return;
-                _last[beaconId] = proximity;
+                if (known && previous.Proximity == proximity && previous.Rssi == rssi) return;
+                _last[beaconId] = (proximity, rssi);
             }
-            ProximityChanged?.Invoke(beaconId, proximity);
+            BeaconUpdated?.Invoke(beaconId, proximity, rssi);
         }
 
         private sealed class Listener : AndroidJavaProxy
         {
-            private readonly Action<string, string> _onUpdate;
+            private readonly Action<string, int, string> _onUpdate;
             private readonly Action<string> _onLost;
             private readonly Action<int> _onFailed;
 
-            public Listener(Action<string, string> onUpdate, Action<string> onLost, Action<int> onFailed)
+            public Listener(Action<string, int, string> onUpdate, Action<string> onLost, Action<int> onFailed)
                 : base(ListenerInterface)
             {
                 _onUpdate = onUpdate;
@@ -129,7 +130,7 @@ namespace GP.Infrastructure.Android
             }
 
             // Names and signatures must match BeaconListener in Kotlin.
-            public void onBeaconUpdate(string beaconId, int smoothedRssi, string proximity) => _onUpdate(beaconId, proximity);
+            public void onBeaconUpdate(string beaconId, int smoothedRssi, string proximity) => _onUpdate(beaconId, smoothedRssi, proximity);
             public void onBeaconLost(string beaconId) => _onLost(beaconId);
             public void onScanFailed(int errorCode) => _onFailed(errorCode);
         }

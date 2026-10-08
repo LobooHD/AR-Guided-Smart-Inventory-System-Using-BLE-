@@ -39,6 +39,10 @@ while tracking the beacon says "tool close" and "reached" next to the AR arrows.
 - Unity: **GP > Build Test APK** applies the Android settings, fetches the Android libraries and
   builds `Builds/Shelfinder-test.apk` in one step. First build installed and started on a
   Galaxy S23 Ultra (Android 14).
+- Phone app: a rough distance from the beacon signal ("about 2.5 m") on Home and while tracking,
+  whenever AR has no distance. Any tool with a beacon can be tracked, including tools someone
+  has: those are found by their beacon alone (getting closer, distance, reached), while tools in
+  storage keep the AR arrows to their shelf.
 - Docs: ADR 0004 and 0005, beacon setup guide (`docs/setup/ble-beacons.md`).
 
 ### Removed

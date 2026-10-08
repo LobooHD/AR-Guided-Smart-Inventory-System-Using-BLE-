@@ -17,10 +17,11 @@ namespace GP.Core.Services
         bool HasPermission { get; }
 
         /// <summary>
-        /// Raised on the main thread with the normalized beacon id (see <see cref="Domain.BeaconId"/>)
-        /// and how near it is, only when that changes. <see cref="BeaconProximity.Unknown"/> means it went quiet.
+        /// Raised on the main thread with the normalized beacon id (see <see cref="Domain.BeaconId"/>),
+        /// how near it is and its smoothed signal strength (dBm), whenever either changes.
+        /// <see cref="BeaconProximity.Unknown"/> means it went quiet.
         /// </summary>
-        event Action<string, BeaconProximity> ProximityChanged;
+        event Action<string, BeaconProximity, int> BeaconUpdated;
 
         /// <summary>Asks for the Bluetooth and location permissions scanning needs. Answers on the main thread.</summary>
         void RequestPermissions(Action<bool> onDone);

@@ -4,7 +4,7 @@
     <ui:VisualElement name="tracking" class="gp-screen gp-screen--transparent">
         <ui:VisualElement name="picker" class="gp-grow">
             <ui:Label text="Track equipment" class="gp-title" />
-            <ui:Label text="Pick a tool in storage to find." class="gp-label--muted" />
+            <ui:Label text="Pick a tool to find. Tools in storage get AR arrows; the others are found by their beacon." class="gp-label--muted" />
             <ui:Label name="picker-message" class="gp-label--error gp-hidden" />
             <ui:ListView name="picker-list" fixed-item-height="120" class="gp-list" style="background-color: #000000;" />
         </ui:VisualElement>

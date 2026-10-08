@@ -25,10 +25,18 @@ namespace GP.Core.Policies
             IsUsable(user) && user.Role >= UserRole.Technician;
 
         /// <summary>
-        /// AR guidance leads to the tool's storage spot, so it only makes sense while the tool is in
-        /// storage and has a spot. A tool someone has is with them, not on the shelf.
+        /// A tool can be tracked if its beacon can lead to it (wherever it is, even with someone),
+        /// or if the AR arrows can lead to its storage spot.
         /// </summary>
         public static bool CanTrack(Equipment item) =>
+            item != null && (!string.IsNullOrEmpty(item.BeaconId) || CanGuideWithArrows(item));
+
+        /// <summary>
+        /// The AR arrows lead to the tool's storage spot, so they only make sense while the tool is in
+        /// storage and has a spot. A tool someone has is with them, not on the shelf; it is found
+        /// by its beacon alone.
+        /// </summary>
+        public static bool CanGuideWithArrows(Equipment item) =>
             item != null
             && item.Status == EquipmentStatus.Available
             && !string.IsNullOrEmpty(item.LocationId);

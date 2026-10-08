@@ -25,15 +25,17 @@ namespace GP.App
             _scanner = scanner;
             _services = services;
             _router = router;
-            _scanner.ProximityChanged += OnProximity;
+            _scanner.BeaconUpdated += OnBeacon;
         }
 
-        public void Dispose() => _scanner.ProximityChanged -= OnProximity;
+        public void Dispose() => _scanner.BeaconUpdated -= OnBeacon;
 
-        private void OnProximity(string beaconId, BeaconProximity proximity)
+        private void OnBeacon(string beaconId, BeaconProximity proximity, int smoothedRssi)
         {
-            _services.Nearby.Update(beaconId, proximity);
-            if (proximity == BeaconProximity.Immediate) OpenTool(beaconId);
+            var before = _services.Nearby.ProximityOf(beaconId);
+            _services.Nearby.Update(beaconId, proximity, smoothedRssi);
+            // Only the moment the phone comes up against the tool, not every reading while it stays there.
+            if (proximity == BeaconProximity.Immediate && before != BeaconProximity.Immediate) OpenTool(beaconId);
         }
 
         private async void OpenTool(string beaconId)
