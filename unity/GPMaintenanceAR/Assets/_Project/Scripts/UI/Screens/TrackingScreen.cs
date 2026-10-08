@@ -27,6 +27,9 @@ namespace GP.UI.Screens
         // The tool being tracked: its beacon, whether we use the beacon alone, and the last AR distance.
         private string _trackedBeaconId;
         private bool _beaconOnly;
+        private bool _beaconArrow;
+        private GuidanceCue _lastCue = GuidanceCue.None;
+        private BeaconSearch _search = BeaconSearch.NeedMoreWalking;
         private float? _arDistance;
 
         // Bumped whenever the screen hides or guidance stops. Async work started under an older
@@ -74,6 +77,7 @@ namespace GP.UI.Screens
 
             _services.Guidance.CueChanged += OnCue;
             _services.Nearby.Changed += OnBeaconReading;
+            _services.Guidance.BeaconSearchChanged += OnBeaconSearch;
             _services.Guidance.OriginChanged += hasOrigin => SetVisible(_markerHint, !hasOrigin);
         }
 
@@ -196,8 +200,19 @@ namespace GP.UI.Screens
 
             PrepareCamera?.Invoke(ready =>
             {
-                // Without the camera there is nothing behind the screen, so give it a black background.
-                if (session == _session && !ready) SetCameraBackground(false);
+                if (session != _session) return;
+                if (!ready)
+                {
+                    // Without the camera there is nothing behind the screen and no arrow: black
+                    // background, and the signal meter alone leads the way.
+                    SetCameraBackground(false);
+                    return;
+                }
+
+                // With the camera, an AR arrow points where the beacon readings put the tool.
+                _beaconArrow = true;
+                SetVisible(_meter, false);
+                _services.Guidance.BeginBeaconOnly(item.BeaconId);
             });
         }
 
@@ -208,6 +223,8 @@ namespace GP.UI.Screens
         {
             _session++;
             _beaconOnly = false;
+            _beaconArrow = false;
+            _lastCue = GuidanceCue.None;
             SetCameraBackground(true);
             SetVisible(_meter, false);
             _trackedBeaconId = null;
@@ -219,17 +236,32 @@ namespace GP.UI.Screens
 
         private void OnCue(GuidanceCue cue, float? distance)
         {
-            if (_beaconOnly) return;
-            _cue.text = TextFor(cue, _services.Guidance.HasOrigin);
+            if (_beaconOnly && !_beaconArrow) return;
+            _lastCue = cue;
+            _cue.text = _beaconArrow && cue == GuidanceCue.None ? SearchText(_search) : TextFor(cue, _services.Guidance.HasOrigin);
             _cue.EnableInClassList("gp-cue--reached", cue == GuidanceCue.Reached);
             _arDistance = distance;
             ShowDistance();
         }
 
+        private void OnBeaconSearch(BeaconSearch search)
+        {
+            _search = search;
+            if (_beaconArrow && _lastCue == GuidanceCue.None) _cue.text = SearchText(search);
+        }
+
+        // Shown until the readings from a few spots are enough to point the arrow.
+        private static string SearchText(BeaconSearch search) => search switch
+        {
+            BeaconSearch.NeedSideways => "Now take a few steps to the side",
+            BeaconSearch.Found => "Hold the phone up and look ahead",
+            _ => "Walk a few steps so I can find the direction",
+        };
+
         private void OnBeaconReading()
         {
             if (string.IsNullOrEmpty(_trackedBeaconId)) return;
-            if (_beaconOnly)
+            if (_beaconOnly && !_beaconArrow)
             {
                 var reading = _services.Nearby.ReadingOf(_trackedBeaconId);
                 var proximity = reading?.Proximity ?? BeaconProximity.Unknown;

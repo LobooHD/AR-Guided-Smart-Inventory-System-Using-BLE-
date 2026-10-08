@@ -71,5 +71,17 @@ namespace GP.Core.Tests
             Assert.Throws<ArgumentException>(() => new DirectionResolver(new GuidanceSettings { ForwardHalfAngle = 160f, BackwardHalfAngle = 150f }));
             Assert.Throws<ArgumentNullException>(() => new DirectionResolver(null));
         }
+
+        [Test]
+        public void DirectionOnlyIgnoresHowFarTheTargetIs()
+        {
+            var resolver = new DirectionResolver(new GuidanceSettings());
+            // Half a metre straight ahead would be "reached" by distance; here it is just "forward".
+            Assert.AreEqual(GuidanceCue.Forward, resolver.ResolveDirection(0, 1, 0, 0.5f));
+            Assert.AreEqual(GuidanceCue.Right, resolver.ResolveDirection(0, 1, 0.5f, 0));
+            Assert.AreEqual(GuidanceCue.Backward, resolver.ResolveDirection(0, 1, 0, -0.5f));
+            Assert.AreEqual(GuidanceCue.None, resolver.ResolveDirection(0, 0, 0, 5));
+            Assert.AreEqual(GuidanceCue.None, resolver.ResolveDirection(float.NaN, 1, 0, 5));
+        }
     }
 }

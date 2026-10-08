@@ -17,9 +17,18 @@ namespace GP.Core.Navigation
 
         event Action<bool> OriginChanged;
 
+        /// <summary>While finding a tool by its beacon alone: whether the user needs to walk more first.</summary>
+        event Action<BeaconSearch> BeaconSearchChanged;
+
         /// <param name="target">Where the tool is stored.</param>
         /// <param name="beaconId">The tool's Bluetooth beacon, for "tool close" and "reached", or empty if it has none.</param>
         void Begin(StorageLocation target, string beaconId);
+
+        /// <summary>
+        /// Guides to a tool that isn't on its shelf (someone has it), by its beacon alone: the arrow
+        /// points where the beacon readings say it is, worked out while the user walks. No marker needed.
+        /// </summary>
+        void BeginBeaconOnly(string beaconId);
 
         /// <summary>
         /// True while guiding the user to the tool with this beacon. Holding the phone against it

@@ -40,6 +40,17 @@ namespace GP.Core.Navigation
             if (distance <= _settings.ReachedDistance) return GuidanceCue.Reached;
             if (distance <= _settings.CloseDistance) return GuidanceCue.ToolClose;
 
+            return ResolveDirection(forwardX, forwardZ, toTargetX, toTargetZ);
+        }
+
+        /// <summary>
+        /// Only which way to turn (forward, left, right, back), whatever the distance. Used when the
+        /// target is an estimate from beacon readings: its distance is too rough to say "reached".
+        /// </summary>
+        public GuidanceCue ResolveDirection(float forwardX, float forwardZ, float toTargetX, float toTargetZ)
+        {
+            if (!IsFinite(forwardX) || !IsFinite(forwardZ) || !IsFinite(toTargetX) || !IsFinite(toTargetZ))
+                return GuidanceCue.None;
             if (MathF.Sqrt(forwardX * forwardX + forwardZ * forwardZ) < MinForwardOnGround) return GuidanceCue.None;
 
             var angle = SignedAngleDegrees(forwardX, forwardZ, toTargetX, toTargetZ);

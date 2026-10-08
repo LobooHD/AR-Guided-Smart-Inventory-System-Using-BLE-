@@ -33,18 +33,34 @@ namespace GP.AR
 
         public event Action<GuidanceCue, float?> CueChanged;
         public event Action<bool> OriginChanged;
+        public event Action<BeaconSearch> BeaconSearchChanged;
+
+        private readonly BeaconSearchGuide _search = new BeaconSearchGuide();
+        private bool _beaconOnly;
 
         /// <summary>Called once by the app at start-up. Without it guidance runs on AR alone.</summary>
         public void UseNearbyBeacons(NearbyBeacons nearby) => _nearby = nearby;
 
-        public void Begin(StorageLocation target, string beaconId)
+        public void BeginBeaconOnly(string beaconId)
         {
-            _targetMarkerSpace = new Vector3(target.X, target.Y, target.Z);
+            BeginGuidance(Vector3.zero, beaconId, beaconOnly: true);
+            _search.Reset();
+            BeaconSearchChanged?.Invoke(_search.State);
+        }
+
+        public void Begin(StorageLocation target, string beaconId) =>
+            BeginGuidance(new Vector3(target.X, target.Y, target.Z), beaconId, beaconOnly: false);
+
+        private void BeginGuidance(Vector3 targetMarkerSpace, string beaconId, bool beaconOnly)
+        {
+            _beaconOnly = beaconOnly;
+            _targetMarkerSpace = targetMarkerSpace;
             _stabilizer.Reset();
             _lastCue = GuidanceCue.None;
             _lastReportedDistance = null;
             _targetBeaconId = BeaconId.TryNormalize(beaconId, out var normalizedBeacon) ? normalizedBeacon : null;
             _active = true;
+            if (_beaconOnly) return;
 
 #if UNITY_EDITOR
             // No phone in the Editor: walk to the tool with the keyboard instead.
@@ -58,6 +74,7 @@ namespace GP.AR
         public void End()
         {
             _active = false;
+            _beaconOnly = false;
             _targetBeaconId = null;
             arrowView.Hide();
         }
@@ -75,6 +92,12 @@ namespace GP.AR
 
             // The app listens to beacons all the time, so this is already up to date when tracking starts.
             var beacon = _nearby?.ProximityOf(_targetBeaconId) ?? BeaconProximity.Unknown;
+
+            if (_beaconOnly)
+            {
+                UpdateBeaconOnly(beacon);
+                return;
+            }
 
             if (!markerOrigin.HasOrigin)
             {
@@ -94,6 +117,28 @@ namespace GP.AR
 
             var distance = new Vector2(toTarget.x, toTarget.z).magnitude;
             if (cue != _lastCue || DistanceMovedEnough(distance)) Report(cue, distance);
+        }
+
+        // The arrow points at where the readings so far put the beacon. Its distance is too rough to
+        // say "reached"; the beacon's own close and held-against-it steps do that.
+        private void UpdateBeaconOnly(BeaconProximity beacon)
+        {
+            var cam = arCamera.transform;
+            if (_search.Update(cam.position, _nearby?.ReadingOf(_targetBeaconId), Time.timeAsDouble))
+                BeaconSearchChanged?.Invoke(_search.State);
+
+            var direction = GuidanceCue.None;
+            var target = cam.position + cam.forward;
+            if (_search.Target.HasValue)
+            {
+                target = _search.Target.Value;
+                var toTarget = target - cam.position;
+                direction = _resolver.ResolveDirection(cam.forward.x, cam.forward.z, toTarget.x, toTarget.z);
+            }
+
+            var cue = _stabilizer.Push(BeaconCue.Blend(direction, beacon));
+            arrowView.Show(cue, target);
+            if (cue != _lastCue) Report(cue, null);
         }
 
         private void Report(GuidanceCue cue, float? distance)
