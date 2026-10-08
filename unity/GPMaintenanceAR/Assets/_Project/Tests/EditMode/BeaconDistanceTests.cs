@@ -28,6 +28,23 @@ namespace GP.Core.Tests
         }
 
         [Test]
+        public void TheMeterFillsAsTheSignalGetsStronger()
+        {
+            Assert.AreEqual(0f, BeaconDistance.Strength(-100));
+            Assert.AreEqual(0f, BeaconDistance.Strength(-95));
+            Assert.AreEqual(0.5f, BeaconDistance.Strength(-67), 0.02f);
+            Assert.AreEqual(1f, BeaconDistance.Strength(-40));
+            Assert.AreEqual(1f, BeaconDistance.Strength(-30));
+            Assert.Less(BeaconDistance.Strength(-80), BeaconDistance.Strength(-70));
+        }
+
+        [Test]
+        public void AnEmptyReadingLeavesTheMeterEmpty()
+        {
+            Assert.AreEqual(0f, BeaconDistance.Strength(0));
+        }
+
+        [Test]
         public void HasNoAnswerWithoutAReading()
         {
             Assert.IsNull(BeaconDistance.Estimate(0));

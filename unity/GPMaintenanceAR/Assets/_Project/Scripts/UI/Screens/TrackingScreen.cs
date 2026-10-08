@@ -19,7 +19,8 @@ namespace GP.UI.Screens
         private readonly ScreenServices _services;
         private readonly VisualTreeAsset _rowLayout;
         private VisualElement _picker, _guidance;
-        private Label _toolName, _toolStatus, _toolCondition, _toolLocation, _markerHint, _cue, _signal, _pickerMessage;
+        private Label _toolName, _toolStatus, _toolCondition, _toolLocation, _markerHint, _cue, _signal, _pickerMessage, _meterDistance;
+        private VisualElement _meter, _meterFill;
         private EquipmentListBinder _binder;
         private IDisposable _watch;
 
@@ -59,6 +60,9 @@ namespace GP.UI.Screens
             _cue = Q<Label>("cue");
             _signal = Q<Label>("signal");
             _pickerMessage = Q<Label>("picker-message");
+            _meter = Q<VisualElement>("beacon-meter");
+            _meterDistance = Q<Label>("meter-distance");
+            _meterFill = Q<VisualElement>("meter-fill");
 
             _binder = new EquipmentListBinder(Q<ListView>("picker-list"), _rowLayout, item => StartGuidance(item.Id));
             Q<Button>("stop").clicked += () =>
@@ -145,7 +149,7 @@ namespace GP.UI.Screens
                         ShowPicker($"{item.Name} has no storage spot set yet. Ask your admin to add one.");
                         return;
                     }
-                    StartBeaconOnly(item);
+                    StartBeaconOnly(item, session);
                     return;
                 }
 
@@ -176,26 +180,36 @@ namespace GP.UI.Screens
             }
         }
 
-        // No camera and no arrows: the tool isn't on its shelf, so only its beacon can lead to it.
-        private void StartBeaconOnly(Equipment item)
+        // No arrows: the tool isn't on its shelf, so only its beacon can lead to it. The camera still
+        // shows behind the signal meter, so the user sees where they are walking.
+        private void StartBeaconOnly(Equipment item, int session)
         {
             _beaconOnly = true;
-            // No camera behind the screen in this mode, so give it its own black background.
-            Root.Q<VisualElement>("tracking")?.EnableInClassList("gp-screen--transparent", false);
             _toolLocation.text = item.IsIssued
                 ? $"With {item.HolderName ?? "someone"} · found by its beacon"
                 : "No storage spot set · found by its beacon";
             SetVisible(_markerHint, false);
             SetVisible(_picker, false);
             SetVisible(_guidance, true);
+            SetVisible(_meter, true);
             OnBeaconReading();
+
+            PrepareCamera?.Invoke(ready =>
+            {
+                // Without the camera there is nothing behind the screen, so give it a black background.
+                if (session == _session && !ready) SetCameraBackground(false);
+            });
         }
+
+        private void SetCameraBackground(bool showCamera) =>
+            Root.Q<VisualElement>("tracking")?.EnableInClassList("gp-screen--transparent", showCamera);
 
         private void EndGuidance()
         {
             _session++;
             _beaconOnly = false;
-            Root.Q<VisualElement>("tracking")?.EnableInClassList("gp-screen--transparent", true);
+            SetCameraBackground(true);
+            SetVisible(_meter, false);
             _trackedBeaconId = null;
             _arDistance = null;
             _cue.EnableInClassList("gp-cue--reached", false);
@@ -217,9 +231,13 @@ namespace GP.UI.Screens
             if (string.IsNullOrEmpty(_trackedBeaconId)) return;
             if (_beaconOnly)
             {
-                var proximity = _services.Nearby.ProximityOf(_trackedBeaconId);
+                var reading = _services.Nearby.ReadingOf(_trackedBeaconId);
+                var proximity = reading?.Proximity ?? BeaconProximity.Unknown;
                 _cue.text = BeaconOnlyText(proximity);
                 _cue.EnableInClassList("gp-cue--reached", proximity == BeaconProximity.Immediate);
+                _meterDistance.text = BeaconText.Meter(reading);
+                var strength = reading.HasValue ? BeaconDistance.Strength(reading.Value.SmoothedRssi) : 0f;
+                _meterFill.style.width = Length.Percent(strength * 100f);
             }
             ShowDistance();
         }

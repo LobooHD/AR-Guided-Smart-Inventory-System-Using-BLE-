@@ -17,7 +17,15 @@
                 </ui:VisualElement>
                 <ui:Label name="tool-location" class="gp-label--muted" />
             </ui:VisualElement>
-            <ui:VisualElement class="gp-grow" />
+            <ui:VisualElement class="gp-grow" style="justify-content: center; align-items: center;">
+                <ui:VisualElement name="beacon-meter" class="gp-card gp-hidden" style="width: 80%; align-items: center; background-color: rgba(0, 0, 0, 0.6);">
+                    <ui:Label text="Signal from the tool" class="gp-label--muted" />
+                    <ui:Label name="meter-distance" text="–" class="gp-title" style="font-size: 96px; -unity-text-align: middle-center;" />
+                    <ui:VisualElement name="meter-track" style="width: 100%; height: 28px; margin-top: 16px; border-width: 2px; border-color: #00E5FF; border-radius: 14px; overflow: hidden;">
+                        <ui:VisualElement name="meter-fill" style="width: 0%; height: 100%; background-color: #00E5FF;" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
             <ui:Label name="marker-hint" text="Point the camera at the marker by the storage door." class="gp-label--muted" />
             <ui:Label name="cue" class="gp-cue" />
             <ui:Label name="signal" class="gp-label--muted" style="-unity-text-align: middle-center;" />

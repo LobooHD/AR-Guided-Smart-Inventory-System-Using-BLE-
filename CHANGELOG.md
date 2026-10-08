@@ -42,7 +42,8 @@ while tracking the beacon says "tool close" and "reached" next to the AR arrows.
 - Phone app: a rough distance from the beacon signal ("about 2.5 m") on Home and while tracking,
   whenever AR has no distance. Any tool with a beacon can be tracked, including tools someone
   has: those are found by their beacon alone (getting closer, distance, reached), while tools in
-  storage keep the AR arrows to their shelf.
+  storage keep the AR arrows to their shelf. Beacon-only tracking shows the camera with a big
+  signal meter (distance and a bar that fills as you get closer) instead of a black screen.
 - Docs: ADR 0004 and 0005, beacon setup guide (`docs/setup/ble-beacons.md`).
 
 ### Removed

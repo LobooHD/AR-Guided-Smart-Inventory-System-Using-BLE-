@@ -34,6 +34,19 @@ namespace GP.UI.Components
             return $"About {Round(metres.Value)} m away (from the tool's beacon)";
         }
 
+        /// <summary>Big number for the signal meter: "3 m", "Under 1 m", "Here", or a dash without a signal.</summary>
+        public static string Meter(BeaconReading? reading)
+        {
+            if (!reading.HasValue) return "–";
+            var r = reading.Value;
+            if (r.Proximity == BeaconProximity.Immediate) return "Here";
+            var metres = r.Metres;
+            if (!metres.HasValue) return "–";
+            if (metres.Value < 1f) return "Under 1 m";
+            if (metres.Value > 10f) return "10+ m";
+            return $"{Round(metres.Value)} m";
+        }
+
         private static string ProximityWord(BeaconProximity proximity) => proximity switch
         {
             BeaconProximity.Close => "Close",

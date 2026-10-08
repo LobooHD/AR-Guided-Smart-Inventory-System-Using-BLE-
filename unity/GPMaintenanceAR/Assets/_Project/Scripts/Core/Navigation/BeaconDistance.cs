@@ -21,6 +21,21 @@ namespace GP.Core.Navigation
         private const float Nearest = 0.1f;
         private const float Farthest = 30f;
 
+        // The signal range the meter shows: about 15 m away at the weak end, against the tool at the strong end.
+        private const int WeakestShown = -95;
+        private const int StrongestShown = -40;
+
+        /// <summary>
+        /// How full the signal meter is, from 0 (barely heard) to 1 (phone against the tool).
+        /// Straight from the signal rather than from metres, so it moves evenly as you walk.
+        /// </summary>
+        public static float Strength(int smoothedRssi)
+        {
+            if (smoothedRssi >= 0) return 0f;
+            var fraction = (smoothedRssi - WeakestShown) / (float)(StrongestShown - WeakestShown);
+            return Math.Min(1f, Math.Max(0f, fraction));
+        }
+
         /// <summary>Metres, between 0.1 and 30. Returns null for a reading that can't be a real one.</summary>
         public static float? Estimate(int smoothedRssi, int measuredPowerAt1M = MeasuredPowerAt1M, double pathLossExponent = PathLossExponent)
         {
