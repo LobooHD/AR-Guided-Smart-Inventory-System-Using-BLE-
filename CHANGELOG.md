@@ -55,6 +55,9 @@ while tracking the beacon says "tool close" and "reached" next to the AR arrows.
   `tags/{chipId}`, the `nfcTagId` field and the dashboard's chip line.
 
 ### Fixed
+- Phone app: the AR arrow showed pink, because the arrow material the scene points at was
+  missing from the project; it is restored. "Tool close" no longer stays on screen after walking
+  away from a tool tracked by its beacon.
 - Phone app: the AR camera view stayed black. Switching the AR part off at launch cut AR
   Foundation's "is AR supported?" check short, which left it stuck so every later AR session shut
   itself down. The AR part now starts switched off in the scene, and the app runs the check itself.

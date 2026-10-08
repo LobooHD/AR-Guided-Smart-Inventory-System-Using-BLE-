@@ -30,8 +30,10 @@ namespace GP.Editor
                 scenes = scenes,
                 locationPathName = OutputPath,
                 target = BuildTarget.Android,
-                // A development build keeps the logs readable while we test on the phone.
-                options = BuildOptions.Development,
+                // A development build keeps the logs readable while we test on the phone. Pass
+                // -cleanBuild on the command line to rebuild everything instead of reusing the cache.
+                options = BuildOptions.Development
+                          | (Environment.GetCommandLineArgs().Contains("-cleanBuild") ? BuildOptions.CleanBuildCache : BuildOptions.None),
             });
 
             var summary = report.summary;

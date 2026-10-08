@@ -138,7 +138,11 @@ namespace GP.AR
                 direction = _resolver.ResolveDirection(cam.forward.x, cam.forward.z, toTarget.x, toTarget.z);
             }
 
-            var cue = _stabilizer.Push(BeaconCue.Blend(direction, beacon));
+            // No direction yet and the beacon not close: say so, instead of keeping an old cue on screen
+            // (the stabilizer holds the last cue through empty frames, which suits AR but not this).
+            var raw = BeaconCue.Blend(direction, beacon);
+            if (raw == GuidanceCue.None) _stabilizer.Reset();
+            var cue = raw == GuidanceCue.None ? GuidanceCue.None : _stabilizer.Push(raw);
             arrowView.Show(cue, target);
             if (cue != _lastCue) Report(cue, null);
         }
