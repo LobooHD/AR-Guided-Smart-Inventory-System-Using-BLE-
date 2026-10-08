@@ -7,6 +7,7 @@ export const tool = (overrides: Partial<Equipment> = {}): Equipment => ({
   category: "Kit",
   serialNumber: "S",
   nfcTagId: "04A1B2C3",
+  beaconId: "",
   locationId: "l",
   status: "available",
   condition: "good",

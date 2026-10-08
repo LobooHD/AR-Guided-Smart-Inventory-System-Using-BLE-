@@ -56,6 +56,18 @@ describe("validating dummy-data.json", () => {
     expect(problems).toContain("nfcTagId must be uppercase hex");
   });
 
+  it("refuses one beacon on two tools and badly written beacon ids, but allows no beacon", () => {
+    const data = copy();
+    data.equipment[1]!.beaconId = data.equipment[0]!.beaconId;
+    data.equipment[2]!.beaconId = "06:05:04:03:02:01";
+    data.equipment[3]!.beaconId = "";
+    data.equipment[4]!.beaconId = "";
+    const problems = validateSeed(data).join("\n");
+    expect(problems).toContain(`beacon ${data.equipment[0]!.beaconId} is on two tools`);
+    expect(problems).toContain("beaconId must be UUID:major:minor");
+    expect(problems).not.toContain("beacon  is on two tools");
+  });
+
   it("refuses notes by employees, blank notes and notes about unknown tools", () => {
     const data = copy();
     data.conditionNotes.push(
@@ -154,6 +166,11 @@ describe.runIf(process.env.FIREBASE_AUTH_EMULATOR_HOST)("seeding the emulator", 
       const tag = await db().doc(`tags/${item.nfcTagId}`).get();
       expect(tag.get("equipmentId")).toBe(item.id);
     }
+  });
+
+  it("gives each tool its own beacon, minors 1 to 5 under the project UUID", async () => {
+    const beacons = await Promise.all(dummy.equipment.map(async (item) => (await db().doc(`equipment/${item.id}`).get()).get("beaconId")));
+    expect(beacons).toEqual([1, 2, 3, 4, 5].map((minor) => `9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:1:${minor}`));
   });
 
   it("lets the holder return a seeded tool and someone else issue a free one", async () => {

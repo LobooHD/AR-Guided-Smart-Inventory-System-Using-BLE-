@@ -7,6 +7,8 @@ import { CONDITIONS, ROLES, type SeedData } from "./types.ts";
 // stickers are scanned.
 const CHIP_ID = /^(?:(?:[0-9A-F]{2}){4,10}|TODO-NFC-\d+)$/;
 const EMAIL = /^[^@ ]+@[^@ ]+$/;
+// iBeacon "UUID:major:minor", the same shape firestore.rules (isBeaconId) accepts.
+const BEACON_ID = /^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}(?::(?:0|[1-9]\d{0,3}|[1-5]\d{4}|6[0-4]\d{3}|65[0-4]\d{2}|655[0-2]\d|6553[0-5])){2}$/;
 
 const filled = (value: unknown, max: number): boolean =>
   typeof value === "string" && value.trim().length > 0 && value.length <= max;
@@ -49,12 +51,16 @@ export function validateSeed(data: SeedData): string[] {
   const equipment = new Map(data.equipment.map((e) => [e.id, e]));
   for (const id of duplicates(data.equipment.map((e) => e.id))) problem(`equipment.${id}`, "id is used twice");
   for (const tag of duplicates(data.equipment.map((e) => e.nfcTagId))) problem("equipment", `chip ${tag} is on two tools`);
+  for (const beacon of duplicates(data.equipment.map((e) => e.beaconId).filter((b) => b !== ""))) {
+    problem("equipment", `beacon ${beacon} is on two tools`);
+  }
   for (const e of data.equipment) {
     const where = `equipment.${e.id}`;
     if (!filled(e.name, 80)) problem(where, "name must be 1 to 80 characters");
     if (!short(e.category, 60)) problem(where, "category must be at most 60 characters");
     if (!short(e.serialNumber, 60)) problem(where, "serialNumber must be at most 60 characters");
     if (!CHIP_ID.test(e.nfcTagId)) problem(where, "nfcTagId must be uppercase hex (4 to 10 bytes) or TODO-NFC-<n>");
+    if (e.beaconId !== "" && !BEACON_ID.test(e.beaconId)) problem(where, "beaconId must be UUID:major:minor (UUID uppercase with dashes) or empty");
     if (!locations.has(e.locationId)) problem(where, `locationId '${e.locationId}' is not in locations`);
     if (!CONDITIONS.includes(e.condition)) problem(where, `condition must be one of ${CONDITIONS.join(", ")}`);
     if (e.issuedTo !== null) {

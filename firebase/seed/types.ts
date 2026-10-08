@@ -29,6 +29,8 @@ export interface SeedEquipment {
   category: string;
   serialNumber: string;
   nfcTagId: string;
+  /** The tool's iBeacon as "UUID:major:minor", or "" when it has no beacon. */
+  beaconId: string;
   locationId: string;
   condition: Condition;
   /** Key of the user who has it now, or null when it is in storage. */

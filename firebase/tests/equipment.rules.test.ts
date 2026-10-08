@@ -159,6 +159,35 @@ describe("tool details (admin)", () => {
     await assertSucceeds(updateDoc(doc(as(UID.admin), "equipment/available-good"), { nfcTagId: "", ...stamp(UID.admin) }));
   });
 
+  it("lets an admin set, change and clear a tool's beacon", async () => {
+    const db = as(UID.admin);
+    await assertSucceeds(updateDoc(doc(db, "equipment/available-good"), { beaconId: "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:1:5", ...stamp(UID.admin) }));
+    await assertSucceeds(updateDoc(doc(db, "equipment/available-good"), { beaconId: "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:0:65535", ...stamp(UID.admin) }));
+    await assertSucceeds(updateDoc(doc(db, "equipment/available-good"), { beaconId: "", ...stamp(UID.admin) }));
+  });
+
+  it("refuses beacon ids the app can't read", async () => {
+    const db = as(UID.admin);
+    for (const beaconId of [
+      "9dd3c467-8a71-4f61-9cce-b5f011aca86c:1:1", // lowercase
+      "9DD3C4678A714F619CCEB5F011ACA86C:1:1", // no dashes
+      "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:1", // no minor
+      "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:1:65536", // too big
+      "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:01:1", // leading zero
+      "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:1:-1",
+      "06:05:04:03:02:01", // a Bluetooth address, not an iBeacon id
+      42,
+    ]) {
+      await assertFails(updateDoc(doc(db, "equipment/available-good"), { beaconId, ...stamp(UID.admin) }));
+    }
+  });
+
+  it("does not let a technician or employee change a tool's beacon", async () => {
+    const beaconId = "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:1:5";
+    await assertFails(updateDoc(doc(as(UID.tech), "equipment/available-good"), { beaconId, ...stamp(UID.tech) }));
+    await assertFails(updateDoc(doc(as(UID.employee), "equipment/available-good"), { beaconId, ...stamp(UID.employee) }));
+  });
+
   it("does not let an employee or technician edit tool details", async () => {
     await assertFails(updateDoc(doc(as(UID.employee), "equipment/available-good"), { name: "Mine now" }));
     await assertFails(updateDoc(doc(as(UID.tech), "equipment/available-good"), { name: "Mine now", ...stamp(UID.tech) }));
@@ -183,6 +212,12 @@ describe("adding and retiring tools (admin)", () => {
 
   it("refuses a new tool whose chip link is missing", async () => {
     await assertFails(setDoc(doc(as(UID.admin), "equipment", "eq-multimeter"), newTool()));
+  });
+
+  it("adds a tool with no beacon yet, and refuses one with the beacon field missing", async () => {
+    await assertSucceeds(setDoc(doc(as(UID.admin), "equipment", "eq-multimeter"), newTool({ nfcTagId: "", beaconId: "" })));
+    const { beaconId: _dropped, ...withoutBeacon } = newTool({ nfcTagId: "" });
+    await assertFails(setDoc(doc(as(UID.admin), "equipment", "eq-other"), withoutBeacon));
   });
 
   it("refuses a new tool with fields the schema doesn't have", async () => {

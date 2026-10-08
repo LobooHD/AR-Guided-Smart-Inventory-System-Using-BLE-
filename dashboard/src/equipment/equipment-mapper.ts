@@ -26,6 +26,7 @@ export function toEquipment(id: string, d: Data): Equipment {
     category: text(d.category),
     serialNumber: text(d.serialNumber),
     nfcTagId: text(d.nfcTagId),
+    beaconId: text(d.beaconId),
     locationId: text(d.locationId),
     // An "issued" tool without a holder is treated as available, matching the rules' invariant.
     status: d.status === "issued" && holderUid ? "issued" : "available",

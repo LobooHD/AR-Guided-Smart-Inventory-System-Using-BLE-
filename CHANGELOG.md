@@ -20,7 +20,13 @@ the "no Bluetooth" part of ADR 0002 on purpose; the chips stay.
   NanoBeacon Config, never Burn, then hand over to the coin cell), planned `beaconId` field in
   the database schema, two new threat-model rows.
 
+- Database: each tool has a `beaconId` (`UUID:major:minor`, or empty). The rules check its
+  shape and let only admins change it; the seed gives the 5 dummy tools minors 1 to 5 and
+  refuses one beacon on two tools. The dashboard shows it on the tool panel.
+
 ### Changed
+- Existing tool documents need a `beaconId` (`""` is fine) before an admin can edit their
+  details; re-run the seed (`npm run seed:reset`) to get it.
 - Android plugin manifest asks for Bluetooth scan and precise location (asked at runtime
   only when tracking starts, once the Unity side is wired).
 

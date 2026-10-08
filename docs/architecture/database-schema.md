@@ -44,7 +44,7 @@ what lets the "All equipment" tab show both in one list.
 | `category` | string (≤ 60) | "Hand tool", "Instrument", ... |
 | `serialNumber` | string (≤ 60) | |
 | `nfcTagId` | string | RFID (NFC) chip UID, uppercase hex, no separators (`04A1B2C3D4E580`); `""` until a chip is stuck on. `tags/{nfcTagId}` points back here |
-| `beaconId` | string | **Planned, not in the rules or seed yet** ([ADR 0004](../adr/0004-ble-beacons-for-proximity.md)). The tool's iBeacon as `UUID:major:minor` (`9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:1:3`); `""` until a beacon is stuck on. Only read by the phone while tracking |
+| `beaconId` | string | ([ADR 0004](../adr/0004-ble-beacons-for-proximity.md)) The tool's iBeacon as `UUID:major:minor` (`9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:1:3`); `""` until a beacon is stuck on. Only read by the phone while tracking |
 | `locationId` | string | Points at an existing `locations/{id}` |
 | `status` | `"available"` \| `"issued"` | Availability / issued status |
 | `condition` | `"good"` \| `"damaged"` | Damaged tools cannot be issued |
@@ -123,7 +123,7 @@ Trying every transition in turn costs more than Firestore's 1000-expression budg
 | available → issued | any active user, to themselves | condition is `good`; log `issue` |
 | issued → available | the current holder, or an admin ("take back") | log `return` |
 | condition change | technician or admin | the condition really changes; log `condition` |
-| details (name, category, serial, chip, place) | admin | stamped by the caller with server time; a new chip is linked in `tags` in the same write; a new place exists |
+| details (name, category, serial, chip, beacon, place) | admin | stamped by the caller with server time; a new chip is linked in `tags` in the same write; a new place exists |
 | new tool | admin | starts `available` with nobody's name on it, at a place that exists, chip linked (or empty) |
 | retire (delete) a tool | admin | the tool is in storage |
 
@@ -139,8 +139,9 @@ Trying every transition in turn costs more than Firestore's 1000-expression budg
   time; `updatedBy`, `userUid` and `authorUid` are always the caller.
 - **Nobody locks themselves out.** Users never change their own role or `active` flag, admins
   included; another admin has to do it.
-- **Beacon ids (planned).** A UUID with dashes and two numbers from 0 to 65535, or empty. Unlike chips, no reverse
-  lookup is needed: the phone only ever asks "how near is *this* tool's beacon", never "which tool is this beacon".
+- **Beacon ids.** A UUID (uppercase, with dashes) and two numbers from 0 to 65535 without leading zeros, or empty. Unlike chips, no reverse
+  lookup is needed: the phone only ever asks "how near is *this* tool's beacon", never "which tool is this beacon". So the rules don't stop one beacon id going on two tools; the seed
+  check does, and the admin is trusted with the rest.
 - **Sizes.** Names up to 80 characters, notes 1 to 500, categories and serials up to 60, emails
   up to 254, badge numbers up to 32, and places within 1000 m of the marker.
 
@@ -158,7 +159,9 @@ Trying every transition in turn costs more than Firestore's 1000-expression budg
 
 [`firebase/seed/dummy-data.json`](../../firebase/seed/dummy-data.json) holds 5 users (one per
 role, a second employee, and a switched-off account for testing lockouts), 4 places and the 5
-dummy tools. Placeholder tag ids start with `TODO` until you scan the real stickers.
+dummy tools. Placeholder tag ids start with `TODO` until you scan the real stickers. Beacons
+are minors 1 to 5 under the project UUID, in the order the tools are listed; swap them in
+`dummy-data.json` if the beacons end up on different tools.
 
 The seed checks the file against the same limits as the rules before writing anything
 (`seed/validate.ts`). Every document id it writes is fixed (`seed-*`), so running it again resets

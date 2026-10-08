@@ -50,6 +50,9 @@ export const TAG = {
   "issued-to-employee": "04AABBCCDDEE03",
 } as const;
 
+// The fixture tools share one beacon id; nothing in the rules makes beacons unique.
+export const BEACON = "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:1:1";
+
 export const LOCATION = "loc-1";
 export const EXISTING_LOG = "log-existing";
 
@@ -77,6 +80,7 @@ export function equipment(overrides: Record<string, unknown> = {}) {
     category: "Hand tool",
     serialNumber: "TW-1",
     nfcTagId: TAG["available-good"],
+    beaconId: BEACON,
     locationId: LOCATION,
     status: "available",
     condition: "good",

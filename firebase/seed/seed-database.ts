@@ -127,6 +127,7 @@ export async function seedDatabase(auth: Auth, db: Firestore, data: SeedData, op
       category: item.category,
       serialNumber: item.serialNumber,
       nfcTagId: item.nfcTagId,
+      beaconId: item.beaconId,
       locationId: item.locationId,
       status: issued ? "issued" : "available",
       condition: item.condition,

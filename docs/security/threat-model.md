@@ -41,7 +41,7 @@ collection against every kind of caller.
 | 20 | Secret leak | `google-services.json` or service key pushed | `.gitignore` + gitleaks in CI | `.gitignore`, `ci.yml` |
 | 21 | Privacy | Over-broad permissions | The app asks for NFC (install-time), and for the camera, Bluetooth scan and precise location only when tracking starts. Bluetooth is listen-only (never connects), only the tools' own beacons are reported, and nothing from the scan is stored or uploaded ([ADR 0004](../adr/0004-ble-beacons-for-proximity.md)). The hosting `Permissions-Policy` turns off camera, microphone and location for the dashboard | `AndroidPermissionGate`, `AndroidManifest.xml`, `firebase.json` |
 | 22 | Spoofing | Someone broadcasts a copy of a tool's iBeacon id | Accepted for the prototype: the beacon only drives the "getting closer" hint, never a status change; "reached" still needs the chip or the AR distance | ADR 0004, `BeaconTracker.kt` |
-| 23 | Injection | Malformed beacon id from the database | `IBeaconId.parse` accepts a hex UUID and two 16-bit numbers only and drops anything else from the watch list | `IBeaconId.kt` + tests |
+| 23 | Injection | Malformed beacon id from the database | The rules accept only `UUID:major:minor` (`isBeaconId`), the seed checks the same, and `IBeaconId.parse` drops anything else from the watch list | `firestore.rules`, `seed/validate.ts`, `IBeaconId.kt` + tests |
 
 ## Known gaps (accepted for now)
 

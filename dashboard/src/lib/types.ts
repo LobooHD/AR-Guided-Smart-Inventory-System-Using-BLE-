@@ -23,6 +23,8 @@ export interface Equipment {
   category: string;
   serialNumber: string;
   nfcTagId: string;
+  /** The tool's iBeacon as "UUID:major:minor", or "" when it has none. */
+  beaconId: string;
   locationId: string;
   status: Status;
   condition: Condition;
