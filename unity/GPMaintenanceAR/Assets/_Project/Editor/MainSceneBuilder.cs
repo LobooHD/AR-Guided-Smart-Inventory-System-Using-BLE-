@@ -64,6 +64,11 @@ namespace GP.Editor
             SetField(bootstrap, "guidance", guidance);
             SetField(bootstrap, "arRoot", arRoot);
 
+            // Saved switched off, so the AR session can't start at launch. Switching it off a moment
+            // later (in AppBootstrap.Start) used to cut AR Foundation's availability check short and
+            // leave it stuck, after which every AR session shut itself down: a black camera view.
+            arRoot.SetActive(false);
+
             EditorSceneManager.SaveScene(scene, ScenePath);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
             Debug.Log($"Built {ScenePath}. Next: add your marker image to the tracked image library (see docs/setup).");

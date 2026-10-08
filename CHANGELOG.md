@@ -55,6 +55,11 @@ while tracking the beacon says "tool close" and "reached" next to the AR arrows.
   `tags/{chipId}`, the `nfcTagId` field and the dashboard's chip line.
 
 ### Fixed
+- Phone app: the AR camera view stayed black. Switching the AR part off at launch cut AR
+  Foundation's "is AR supported?" check short, which left it stuck so every later AR session shut
+  itself down. The AR part now starts switched off in the scene, and the app runs the check itself.
+- Phone app: the beacon scan could stop after a permission prompt ("No signal from the tool's
+  beacon"), and long guidance sentences ran off the screen.
 - Phone app: `FirebaseAuthService` did not compile against the real Firebase SDK (its own
   `UserProfile` clashed with Firebase's).
 - Android plugin: R8 could strip the beacon classes from a minified Unity build; the keep rule

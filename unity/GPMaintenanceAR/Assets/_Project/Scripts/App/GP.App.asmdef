@@ -1,7 +1,7 @@
 {
   "name": "GP.App",
   "rootNamespace": "GP.App",
-  "references": ["GP.Core", "GP.Infrastructure", "GP.UI", "GP.AR", "GP.Firebase"],
+  "references": ["GP.Core", "GP.Infrastructure", "GP.UI", "GP.AR", "GP.Firebase", "Unity.XR.ARFoundation"],
   "autoReferenced": false,
   "versionDefines": [
     { "name": "com.google.firebase.firestore", "expression": "13.0.0", "define": "GP_FIREBASE" }

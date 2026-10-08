@@ -34,6 +34,10 @@ namespace GP.App
         {
             new GameObject(nameof(MainThreadDispatcher)).AddComponent<MainThreadDispatcher>();
             arRoot.SetActive(false);
+            // Ask "does this phone support AR?" now, from this object that stays switched on. The
+            // AR session asks the same when it is first enabled; if that check is interrupted by
+            // the AR root switching off, AR Foundation stays stuck and shuts every session down.
+            StartCoroutine(UnityEngine.XR.ARFoundation.ARSession.CheckAvailability());
 
             ScreenRouter router;
             ScreenServices services;
