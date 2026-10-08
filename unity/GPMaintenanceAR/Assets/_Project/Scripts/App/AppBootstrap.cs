@@ -25,6 +25,7 @@ namespace GP.App
         [SerializeField] private GameObject arRoot;
 
         private ITagReader _tagReader;
+        private IBeaconScanner _beacons;
         private ScanCoordinator _scans;
 
         private async void Start()
@@ -44,6 +45,8 @@ namespace GP.App
                 }
 
                 _tagReader = HardwareFactory.CreateTagReader();
+                _beacons = HardwareFactory.CreateBeaconScanner();
+                guidance.UseBeaconScanner(_beacons);
                 var session = new SessionStartup(auth, new PlayerPrefsSessionPreferences());
                 services = new ScreenServices(session, equipment, guidance, _tagReader);
                 router = BuildRouter(services);
@@ -100,13 +103,19 @@ namespace GP.App
         }
 
         // Asks right before the camera is needed, so the reason is obvious.
-        // The AR root only switches on once access is granted.
+        // The AR root only switches on once access is granted. Bluetooth and location are asked
+        // next, for the tool's beacon; saying no to them still leaves the AR arrows working.
         private void PrepareCamera(Action<bool> onReady)
         {
             AndroidPermissionGate.RequestCamera(granted =>
             {
                 arRoot.SetActive(granted);
-                onReady(granted);
+                if (!granted || !_beacons.IsSupported)
+                {
+                    onReady(granted);
+                    return;
+                }
+                _beacons.RequestPermissions(_ => onReady(true));
             });
         }
 
@@ -122,6 +131,7 @@ namespace GP.App
         {
             _scans?.Dispose();
             (_tagReader as IDisposable)?.Dispose();
+            (_beacons as IDisposable)?.Dispose();
         }
     }
 }

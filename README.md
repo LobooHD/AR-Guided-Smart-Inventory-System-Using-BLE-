@@ -54,7 +54,7 @@ Unity creates `.meta` files on first open; commit them.
 
 | Suite | Count | Runs with |
 |---|---|---|
-| Unity core logic (guidance, tags, remember me, permissions, scans, search, notes) | 74 | `dotnet test unity/CoreTests` |
+| Unity core logic (guidance, beacons, tags, remember me, permissions, scans, search, notes) | 105 | `dotnet test unity/CoreTests` |
 | Firestore rules and seed (penetration tests, access matrix, transitions, budget, seed data) | 297 | `cd firebase && npm test` |
 | Dashboard logic (config, session races, permissions, search, mapping, XSS guard, idle sign-out) | 72 | `cd dashboard && npm test` |
 | Android plugin (tag id hex, iBeacon ids, signal smoothing, proximity) | 27 | `./gradlew :nativebridge:testDebugUnitTest` |

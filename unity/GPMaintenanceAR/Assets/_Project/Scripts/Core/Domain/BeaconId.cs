@@ -1,0 +1,53 @@
+using System;
+using System.Globalization;
+
+namespace GP.Core.Domain
+{
+    /// <summary>
+    /// A tool's Bluetooth beacon, as its iBeacon numbers written "UUID:major:minor", for example
+    /// "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:1:3". One shape everywhere: UUID uppercase with dashes,
+    /// numbers 0 to 65535 without leading zeros. Matches IBeaconId.kt in the Android plugin and
+    /// isBeaconId in firestore.rules.
+    /// </summary>
+    public static class BeaconId
+    {
+        private const int UuidHexLength = 32;
+        private const int MaxNumber = 0xFFFF;
+
+        /// <summary>Accepts a lowercase UUID or one without dashes; refuses anything else.</summary>
+        public static bool TryNormalize(string raw, out string normalized)
+        {
+            normalized = null;
+            if (string.IsNullOrWhiteSpace(raw)) return false;
+
+            var parts = raw.Trim().Split(':');
+            if (parts.Length != 3) return false;
+
+            var hex = parts[0].Replace("-", string.Empty).ToUpperInvariant();
+            if (hex.Length != UuidHexLength) return false;
+            foreach (var c in hex)
+            {
+                if (!Uri.IsHexDigit(c)) return false;
+            }
+
+            if (!TryNumber(parts[1], out var major) || !TryNumber(parts[2], out var minor)) return false;
+
+            var uuid = $"{hex.Substring(0, 8)}-{hex.Substring(8, 4)}-{hex.Substring(12, 4)}-{hex.Substring(16, 4)}-{hex.Substring(20)}";
+            normalized = $"{uuid}:{major.ToString(CultureInfo.InvariantCulture)}:{minor.ToString(CultureInfo.InvariantCulture)}";
+            return true;
+        }
+
+        // Digits only: int.TryParse would also take signs, spaces and other number styles.
+        private static bool TryNumber(string text, out int value)
+        {
+            value = 0;
+            if (text.Length == 0 || text.Length > 5) return false;
+            foreach (var c in text)
+            {
+                if (c < '0' || c > '9') return false;
+                value = value * 10 + (c - '0');
+            }
+            return value <= MaxNumber;
+        }
+    }
+}

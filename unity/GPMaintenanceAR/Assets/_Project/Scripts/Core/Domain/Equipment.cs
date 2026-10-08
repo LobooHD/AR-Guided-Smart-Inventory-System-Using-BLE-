@@ -15,7 +15,8 @@ namespace GP.Core.Domain
             EquipmentStatus status, EquipmentCondition condition,
             string holderUid, string holderName,
             string lastUserUid, string lastUserName,
-            DateTime? updatedAt)
+            DateTime? updatedAt,
+            string beaconId = null)
         {
             Id = id ?? throw new ArgumentNullException(nameof(id));
             Name = name ?? string.Empty;
@@ -30,6 +31,7 @@ namespace GP.Core.Domain
             LastUserUid = lastUserUid;
             LastUserName = lastUserName;
             UpdatedAt = updatedAt;
+            BeaconId = beaconId ?? string.Empty;
         }
 
         public string Id { get; }
@@ -45,6 +47,9 @@ namespace GP.Core.Domain
         public string LastUserUid { get; }
         public string LastUserName { get; }
         public DateTime? UpdatedAt { get; }
+
+        /// <summary>The tool's iBeacon as "UUID:major:minor", or empty when it has no beacon.</summary>
+        public string BeaconId { get; }
 
         public bool IsIssued => Status == EquipmentStatus.Issued;
     }

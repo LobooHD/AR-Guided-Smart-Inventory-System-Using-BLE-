@@ -1,0 +1,39 @@
+using GP.Core.Domain;
+using NUnit.Framework;
+
+namespace GP.Core.Tests
+{
+    public class BeaconIdTests
+    {
+        private const string Uuid = "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C";
+
+        [TestCase(Uuid + ":1:1", Uuid + ":1:1")]
+        [TestCase("9dd3c467-8a71-4f61-9cce-b5f011aca86c:1:3", Uuid + ":1:3")]
+        [TestCase("9DD3C4678A714F619CCEB5F011ACA86C:0001:0005", Uuid + ":1:5")]
+        [TestCase(" " + Uuid + ":0:65535 ", Uuid + ":0:65535")]
+        public void WritesEveryAcceptedSpellingTheSameWay(string raw, string expected)
+        {
+            Assert.IsTrue(BeaconId.TryNormalize(raw, out var normalized));
+            Assert.AreEqual(expected, normalized);
+        }
+
+        [TestCase(null)]
+        [TestCase("")]
+        [TestCase(Uuid)]
+        [TestCase(Uuid + ":1")]
+        [TestCase(Uuid + ":1:1:1")]
+        [TestCase(Uuid + ":1:65536")]
+        [TestCase(Uuid + ":-1:1")]
+        [TestCase(Uuid + ":+1:1")]
+        [TestCase(Uuid + ": 1:1")]
+        [TestCase(Uuid + "::1")]
+        [TestCase("9DD3C467:1:1")]
+        [TestCase("ZZD3C467-8A71-4F61-9CCE-B5F011ACA86C:1:1")]
+        [TestCase("06:05:04:03:02:01")]
+        public void RefusesAnythingElse(string raw)
+        {
+            Assert.IsFalse(BeaconId.TryNormalize(raw, out var normalized));
+            Assert.IsNull(normalized);
+        }
+    }
+}

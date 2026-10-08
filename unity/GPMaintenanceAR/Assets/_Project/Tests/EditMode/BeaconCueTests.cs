@@ -1,0 +1,46 @@
+using GP.Core.Navigation;
+using NUnit.Framework;
+
+namespace GP.Core.Tests
+{
+    public class BeaconCueTests
+    {
+        [TestCase(GuidanceCue.Left)]
+        [TestCase(GuidanceCue.Forward)]
+        [TestCase(GuidanceCue.Backward)]
+        [TestCase(GuidanceCue.None)]
+        public void ACloseBeaconSaysToolCloseWhateverTheArrow(GuidanceCue arCue)
+        {
+            Assert.AreEqual(GuidanceCue.ToolClose, BeaconCue.Blend(arCue, BeaconProximity.Close));
+        }
+
+        [Test]
+        public void ABeaconNeverSaysReachedOnItsOwn()
+        {
+            Assert.AreEqual(GuidanceCue.ToolClose, BeaconCue.Blend(GuidanceCue.ToolClose, BeaconProximity.Close));
+            Assert.AreEqual(GuidanceCue.Reached, BeaconCue.Blend(GuidanceCue.Reached, BeaconProximity.Close));
+            Assert.AreEqual(GuidanceCue.Reached, BeaconCue.Blend(GuidanceCue.Reached, BeaconProximity.Far));
+        }
+
+        [TestCase(BeaconProximity.Far)]
+        [TestCase(BeaconProximity.Near)]
+        [TestCase(BeaconProximity.Unknown)]
+        public void OtherwiseTheArrowStands(BeaconProximity proximity)
+        {
+            Assert.AreEqual(GuidanceCue.Right, BeaconCue.Blend(GuidanceCue.Right, proximity));
+            // A far beacon doesn't overrule the AR distance either; the stored spot may just be right.
+            Assert.AreEqual(GuidanceCue.ToolClose, BeaconCue.Blend(GuidanceCue.ToolClose, proximity));
+        }
+
+        [TestCase("FAR", BeaconProximity.Far)]
+        [TestCase("NEAR", BeaconProximity.Near)]
+        [TestCase("CLOSE", BeaconProximity.Close)]
+        [TestCase("close", BeaconProximity.Unknown)]
+        [TestCase("", BeaconProximity.Unknown)]
+        [TestCase(null, BeaconProximity.Unknown)]
+        public void ReadsThePluginsWords(string text, BeaconProximity expected)
+        {
+            Assert.AreEqual(expected, BeaconCue.Parse(text));
+        }
+    }
+}

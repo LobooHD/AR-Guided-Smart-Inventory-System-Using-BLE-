@@ -19,7 +19,8 @@ namespace GP.Firebase
                 ParseCondition(Str(d, "condition")),
                 Str(d, "holderUid"), Str(d, "holderName"),
                 Str(d, "lastUserUid"), Str(d, "lastUserName"),
-                Time(d, "updatedAt"));
+                Time(d, "updatedAt"),
+                Str(d, "beaconId"));
         }
 
         public static UserProfile ToUser(DocumentSnapshot doc)

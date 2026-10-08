@@ -19,7 +19,8 @@ namespace GP.Core.Navigation
 
         /// <param name="target">Where the tool is stored.</param>
         /// <param name="nfcTagId">The tool's RFID chip, so a tap can confirm the user found it.</param>
-        void Begin(StorageLocation target, string nfcTagId);
+        /// <param name="beaconId">The tool's Bluetooth beacon for "tool close", or empty if it has none.</param>
+        void Begin(StorageLocation target, string nfcTagId, string beaconId);
 
         /// <summary>
         /// Called when any chip is tapped. Returns true if it was the tool being tracked, in which

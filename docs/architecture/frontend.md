@@ -24,8 +24,8 @@ flowchart TD
 
 | Assembly | Owns | Must not |
 |---|---|---|
-| `GP.Core` | Domain models, service interfaces, `EquipmentPolicy`, `SessionStartup`, `DirectionResolver`, `CueStabilizer`, `TagId` | Reference UnityEngine or Firebase |
-| `GP.Infrastructure` | Android RFID (NFC) reader wrapper, permission prompts, PlayerPrefs, main-thread dispatcher, demo data | Know about screens |
+| `GP.Core` | Domain models, service interfaces, `EquipmentPolicy`, `SessionStartup`, `DirectionResolver`, `CueStabilizer`, `BeaconCue`, `TagId`, `BeaconId` | Reference UnityEngine or Firebase |
+| `GP.Infrastructure` | Android RFID (NFC) reader and BLE beacon scanner wrappers, permission prompts, PlayerPrefs, main-thread dispatcher, demo data | Know about screens |
 | `GP.Firebase` | Firebase Auth and Firestore implementations | Leak Firebase types past its interfaces |
 | `GP.UI` | Router, screens, list binder, badges | Touch AR Foundation or Firebase |
 | `GP.AR` | Marker origin, arrow view, guidance loop | Know about screens |
@@ -86,10 +86,12 @@ Scans are ignored until someone is signed in.
 4. Each frame `ArGuidanceController` turns the tool's stored position into world space,
    feeds camera direction and AR distance to `DirectionResolver`, smooths the
    result with `CueStabilizer`, and tells `GuidanceArrowView` and the UI.
-5. Planned (ADR 0004): while tracking, the plugin's `BleBeaconScanner` watches the tool's
-   `beaconId` and reports `FAR`, `NEAR` or `CLOSE` from smoothed signal strength. It is a
-   hint next to the AR distance; it never marks a tool as reached on its own. The Kotlin side
-   is built and tested; the C# wrapper and the cue wiring are not yet.
+5. If the tool has a `beaconId`, `Begin` also starts `AndroidBeaconScanner` (Kotlin
+   `BleBeaconScanner`), which reports `FAR`, `NEAR` or `CLOSE` from smoothed signal strength
+   ([ADR 0004](../adr/0004-ble-beacons-for-proximity.md)). `BeaconCue.Blend` turns "close" into
+   "Tool close", even before the marker is seen, but never into "reached". Bluetooth and
+   location are asked for right after the camera; if the user says no, AR guidance carries on
+   without the beacon. Scanning stops when tracking ends or the app goes to the background.
 6. While tracking, `ScanCoordinator` hands any chip tap to `TryConfirmTag` first. If it is the
    tracked tool, guidance switches to "reached" instead of opening the tool's page.
 
@@ -98,7 +100,7 @@ Scans are ignored until someone is signed in.
 | Forward | Tool within ±30° of where you face |
 | Left / Right | Between 30° and 150° to that side |
 | Backward | Behind you (beyond 150°) |
-| Tool close | Within 3 m by AR. Planned: also when the tool's beacon reads `CLOSE` ([ADR 0004](../adr/0004-ble-beacons-for-proximity.md)) |
+| Tool close | Within 3 m by AR, or the tool's beacon reads `CLOSE` ([ADR 0004](../adr/0004-ble-beacons-for-proximity.md)) |
 | You've reached the equipment | Within 1 m by AR, or the user taps the tool's RFID chip |
 
 ### Threading

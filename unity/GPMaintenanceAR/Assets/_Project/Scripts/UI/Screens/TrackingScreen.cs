@@ -152,7 +152,7 @@ namespace GP.UI.Screens
 
                     _cue.text = "Looking for the marker...";
                     SetVisible(_markerHint, !_services.Guidance.HasOrigin);
-                    _services.Guidance.Begin(location, item.NfcTagId);
+                    _services.Guidance.Begin(location, item.NfcTagId, item.BeaconId);
                 });
             }
             catch (Exception)

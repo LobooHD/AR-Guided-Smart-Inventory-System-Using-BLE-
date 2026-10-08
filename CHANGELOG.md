@@ -24,6 +24,11 @@ the "no Bluetooth" part of ADR 0002 on purpose; the chips stay.
   shape and let only admins change it; the seed gives the 5 dummy tools minors 1 to 5 and
   refuses one beacon on two tools. The dashboard shows it on the tool panel.
 
+- Phone app: tracking listens for the tool's beacon. A "close" reading shows "Tool close",
+  even before the marker is seen, but never "reached" (that still needs the chip tap or the AR
+  distance). Bluetooth and location are asked for right after the camera; saying no leaves AR
+  guidance working. 31 new core tests (`BeaconId`, `BeaconCue`).
+
 ### Changed
 - Existing tool documents need a `beaconId` (`""` is fine) before an admin can edit their
   details; re-run the seed (`npm run seed:reset`) to get it.
