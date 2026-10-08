@@ -33,6 +33,9 @@ while tracking the beacon says "tool close" and "reached" next to the AR arrows.
 - Unity: **GP > Apply Android Settings** sets the package name (`com.gp.maintenancear`, which
   the Firebase Android app must use), IL2CPP, ARM64 and OpenGL ES 3, and warns if ARCore isn't
   switched on in XR Plug-in Management.
+- Firebase: the app is connected to the real project `shelfie-f62d5` (database in me-central2,
+  Dammam). The Unity project now loads the Firebase SDK 13.17.0 (App, Auth, Firestore) from
+  `ThirdParty/`, and the Firebase code compiles against it for the first time.
 - Docs: ADR 0004 and 0005, beacon setup guide (`docs/setup/ble-beacons.md`).
 
 ### Removed
@@ -40,6 +43,8 @@ while tracking the beacon says "tool close" and "reached" next to the AR arrows.
   `tags/{chipId}`, the `nfcTagId` field and the dashboard's chip line.
 
 ### Fixed
+- Phone app: `FirebaseAuthService` did not compile against the real Firebase SDK (its own
+  `UserProfile` clashed with Firebase's).
 - Android plugin: R8 could strip the beacon classes from a minified Unity build; the keep rule
   now covers them.
 

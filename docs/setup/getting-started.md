@@ -68,9 +68,11 @@ real deployment set the four `VITE_FIREBASE_*` values and `VITE_USE_EMULATORS=fa
 
 1. Create a Firebase project, add an Android app with your package name.
 2. Download `google-services.json` into `unity/GPMaintenanceAR/Assets/` (it is git-ignored).
-3. Download the Firebase Unity SDK 13.x tarballs for **App, Auth and Firestore** into
-   `unity/GPMaintenanceAR/ThirdParty/` and add them with Package Manager > + > Add package
-   from tarball.
+3. Download the four Firebase Unity SDK tarballs that `Packages/manifest.json` points at into
+   `unity/GPMaintenanceAR/ThirdParty/` (git-ignored, about 78 MB), from
+   `https://dl.google.com/games/registry/unity/<package>/<package>-<version>.tgz`:
+   `com.google.firebase.app`, `com.google.firebase.auth` and `com.google.firebase.firestore`
+   13.17.0, and `com.google.external-dependency-manager` 1.2.186. Unity picks them up on open.
 4. The `GP_FIREBASE` define switches on by itself when the SDK is installed as tarballs
    (UPM packages). If you imported the older `.unitypackage` files instead, add `GP_FIREBASE`
    under **Player > Other Settings > Scripting Define Symbols**.

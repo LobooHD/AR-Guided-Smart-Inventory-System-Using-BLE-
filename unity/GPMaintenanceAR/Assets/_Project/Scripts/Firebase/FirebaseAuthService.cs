@@ -5,6 +5,8 @@ using Firebase.Auth;
 using Firebase.Firestore;
 using GP.Core.Domain;
 using GP.Core.Services;
+// Firebase.Auth has its own UserProfile; ours is the one this service hands out.
+using UserProfile = GP.Core.Domain.UserProfile;
 
 namespace GP.Firebase
 {
