@@ -22,9 +22,10 @@ import android.util.Log
  * Read-only: the phone only listens to advertisements. It never connects to a beacon and never
  * writes to one, so the beacons keep their factory settings.
  *
- * Android stops unfiltered scans while the screen is off and throttles apps that start
- * scanning more than 5 times in 30 seconds, so we always scan with one filter per watched
- * address, and Unity should call [start] once per tracking session, not every frame.
+ * Beacons are recognised by their iBeacon UUID, major and minor ([IBeaconId]), not by
+ * Bluetooth address. Android stops unfiltered scans while the screen is off and throttles apps
+ * that start scanning more than 5 times in 30 seconds, so we always scan with one filter per
+ * watched beacon, and Unity should call [start] once per tracking session, not every frame.
  */
 class BleBeaconScanner(
     private val activity: Activity,
@@ -52,7 +53,7 @@ class BleBeaconScanner(
 
     private val lostCheck = object : Runnable {
         override fun run() {
-            tracker.takeLost(SystemClock.elapsedRealtime()).forEach(listener::onBeaconLost)
+            tracker.takeLost(SystemClock.elapsedRealtime()).forEach { listener.onBeaconLost(it.toString()) }
             if (scanning) handler.postDelayed(this, LOST_CHECK_MS)
         }
     }
@@ -79,19 +80,22 @@ class BleBeaconScanner(
         activity.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
     }
 
-    /** Sets which beacons to report, as Bluetooth addresses. Invalid addresses are dropped. */
-    fun watch(addresses: Array<String>) {
-        tracker.watch(addresses.toList())
+    /** Sets which beacons to report, as `UUID:major:minor` text. Invalid ids are dropped. */
+    fun watch(beaconIds: Array<String>) {
+        tracker.watch(beaconIds.toList())
     }
 
     // hasPermissions() is checked first; lint can't follow the check through the helper.
     @SuppressLint("MissingPermission")
     fun start() {
-        val addresses = tracker.watched()
-        if (scanning || addresses.isEmpty() || !hasPermissions()) return
+        val beacons = tracker.watched()
+        if (scanning || beacons.isEmpty() || !hasPermissions()) return
         val scanner = adapter?.bluetoothLeScanner ?: return
 
-        val filters = addresses.map { ScanFilter.Builder().setDeviceAddress(it).build() }
+        val filters = beacons.map { beacon ->
+            val (data, mask) = beacon.filterData()
+            ScanFilter.Builder().setManufacturerData(IBeaconId.APPLE_COMPANY_ID, data, mask).build()
+        }
         val settings = ScanSettings.Builder()
             // The user is walking towards a tool with the app open, so quick updates matter more
             // than battery. The scan only runs while the Tracking screen is open.
@@ -127,8 +131,10 @@ class BleBeaconScanner(
     }
 
     private fun report(result: ScanResult) {
-        val reading = tracker.onSighting(result.device.address, result.rssi, SystemClock.elapsedRealtime()) ?: return
-        listener.onBeaconUpdate(reading.address, reading.smoothedRssi, reading.proximity.name)
+        val data = result.scanRecord?.getManufacturerSpecificData(IBeaconId.APPLE_COMPANY_ID)
+        val beacon = IBeaconId.fromManufacturerData(data) ?: return
+        val reading = tracker.onSighting(beacon, result.rssi, SystemClock.elapsedRealtime()) ?: return
+        listener.onBeaconUpdate(reading.beacon.toString(), reading.smoothedRssi, reading.proximity.name)
     }
 
     private companion object {

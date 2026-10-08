@@ -87,7 +87,7 @@ Scans are ignored until someone is signed in.
    feeds camera direction and AR distance to `DirectionResolver`, smooths the
    result with `CueStabilizer`, and tells `GuidanceArrowView` and the UI.
 5. Planned (ADR 0004): while tracking, the plugin's `BleBeaconScanner` watches the tool's
-   `beaconAddress` and reports `FAR`, `NEAR` or `CLOSE` from smoothed signal strength. It is a
+   `beaconId` and reports `FAR`, `NEAR` or `CLOSE` from smoothed signal strength. It is a
    hint next to the AR distance; it never marks a tool as reached on its own. The Kotlin side
    is built and tested; the C# wrapper and the cue wiring are not yet.
 6. While tracking, `ScanCoordinator` hands any chip tap to `TryConfirmTag` first. If it is the

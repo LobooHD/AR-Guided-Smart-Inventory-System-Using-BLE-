@@ -47,7 +47,7 @@ Unity creates `.meta` files on first open; commit them.
 
 - **Firebase**, not a local-only database, because the app and dashboard share data. Firestore's offline cache covers dead zones. [ADR 0001](docs/adr/0001-firebase-firestore-over-local-db.md)
 - **RFID chips only.** One NFC RFID chip per tool (Samsung phones read 13.56 MHz chips natively). AR arrows lead to the stored spot and a chip tap confirms it. [ADR 0002](docs/adr/0002-rfid-chips-only.md)
-- **Plus a Bluetooth beacon per tool** for a live "getting closer" hint while tracking. The phone only listens; the beacons are never reprogrammed. [ADR 0004](docs/adr/0004-ble-beacons-for-proximity.md)
+- **Plus a Bluetooth beacon per tool** for a live "getting closer" hint while tracking. The phone only listens; each beacon is set up with "Run in RAM" and never burned. [ADR 0004](docs/adr/0004-ble-beacons-for-proximity.md)
 - **UI Toolkit** so the black and cyan theme is one file. [ADR 0003](docs/adr/0003-unity-ui-toolkit.md)
 
 ## Tests
@@ -57,7 +57,7 @@ Unity creates `.meta` files on first open; commit them.
 | Unity core logic (guidance, tags, remember me, permissions, scans, search, notes) | 74 | `dotnet test unity/CoreTests` |
 | Firestore rules and seed (penetration tests, access matrix, transitions, budget, seed data) | 287 | `cd firebase && npm test` |
 | Dashboard logic (config, session races, permissions, search, mapping, XSS guard, idle sign-out) | 72 | `cd dashboard && npm test` |
-| Android plugin (tag id hex, beacon addresses, signal smoothing, proximity) | 21 | `./gradlew :nativebridge:testDebugUnitTest` |
+| Android plugin (tag id hex, iBeacon ids, signal smoothing, proximity) | 27 | `./gradlew :nativebridge:testDebugUnitTest` |
 
 The October 2026 audit (bugs, security findings, how each was tested) is in
 [docs/security/audit-2026-10.md](docs/security/audit-2026-10.md).

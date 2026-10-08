@@ -13,11 +13,12 @@ hint while tracking ([ADR 0004](docs/adr/0004-ble-beacons-for-proximity.md)). Th
 the "no Bluetooth" part of ADR 0002 on purpose; the chips stay.
 
 ### Added
-- Android plugin: read-only BLE beacon scanner (`BleBeaconScanner`) that watches only the
-  tools' own beacon addresses, smooths signal strength and reports far, near or close, plus
-  "lost" after 5 silent seconds. 19 new unit tests; lint clean.
-- Docs: ADR 0004, beacon setup guide (`docs/setup/ble-beacons.md`), planned `beaconAddress`
-  field in the database schema, two new threat-model rows.
+- Android plugin: listen-only BLE beacon scanner (`BleBeaconScanner`) that recognises the
+  tools' own beacons by iBeacon UUID, major and minor, smooths signal strength and reports far,
+  near or close, plus "lost" after 5 silent seconds. 25 new unit tests; lint clean.
+- Docs: ADR 0004, beacon setup guide (`docs/setup/ble-beacons.md`: "Run in RAM" with
+  NanoBeacon Config, never Burn, then hand over to the coin cell), planned `beaconId` field in
+  the database schema, two new threat-model rows.
 
 ### Changed
 - Android plugin manifest asks for Bluetooth scan and precise location (asked at runtime

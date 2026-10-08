@@ -11,4 +11,4 @@
 | [security/threat-model.md](security/threat-model.md) | Threats, controls, known gaps |
 | [security/audit-2026-10.md](security/audit-2026-10.md) | October 2026 bug and security audit: every finding, its fix and its test |
 | [setup/getting-started.md](setup/getting-started.md) | Install, run, connect Firebase, set up tags |
-| [setup/ble-beacons.md](setup/ble-beacons.md) | Check, label and measure the Bluetooth beacons (no reprogramming) |
+| [setup/ble-beacons.md](setup/ble-beacons.md) | Set up the Bluetooth beacons with "Run in RAM" (never Burn), label and measure them |
