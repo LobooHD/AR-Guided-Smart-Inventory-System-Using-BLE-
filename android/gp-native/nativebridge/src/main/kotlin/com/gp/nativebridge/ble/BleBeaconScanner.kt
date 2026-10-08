@@ -23,9 +23,11 @@ import android.util.Log
  * writes to one, so the beacons keep their factory settings.
  *
  * Beacons are recognised by their iBeacon UUID, major and minor ([IBeaconId]), not by
- * Bluetooth address. Android stops unfiltered scans while the screen is off and throttles apps
- * that start scanning more than 5 times in 30 seconds, so we always scan with one filter per
- * watched beacon, and Unity should call [start] once per tracking session, not every frame.
+ * Bluetooth address. We scan for every beacon with the project UUID, so the app can list the
+ * tools nearby and notice when the phone is held against one. Android stops unfiltered scans
+ * while the screen is off and throttles apps that start scanning more than 5 times in 30
+ * seconds, so the scan always has the UUID filter, and Unity starts it when the app opens or
+ * comes back to the front, not repeatedly.
  */
 class BleBeaconScanner(
     private val activity: Activity,
@@ -80,25 +82,22 @@ class BleBeaconScanner(
         activity.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
     }
 
-    /** Sets which beacons to report, as `UUID:major:minor` text. Invalid ids are dropped. */
-    fun watch(beaconIds: Array<String>) {
-        tracker.watch(beaconIds.toList())
-    }
-
+    /**
+     * Starts reporting every beacon with [projectUuid] (any spelling). Does nothing if the UUID
+     * is invalid, permission is missing, or a scan is already running.
+     */
     // hasPermissions() is checked first; lint can't follow the check through the helper.
     @SuppressLint("MissingPermission")
-    fun start() {
-        val beacons = tracker.watched()
-        if (scanning || beacons.isEmpty() || !hasPermissions()) return
+    fun start(projectUuid: String) {
+        if (scanning || !tracker.listenFor(projectUuid) || !hasPermissions()) return
+        val uuid = tracker.projectUuid() ?: return
         val scanner = adapter?.bluetoothLeScanner ?: return
 
-        val filters = beacons.map { beacon ->
-            val (data, mask) = beacon.filterData()
-            ScanFilter.Builder().setManufacturerData(IBeaconId.APPLE_COMPANY_ID, data, mask).build()
-        }
+        val (data, mask) = IBeaconId.uuidFilter(uuid)
+        val filters = listOf(ScanFilter.Builder().setManufacturerData(IBeaconId.APPLE_COMPANY_ID, data, mask).build())
         val settings = ScanSettings.Builder()
-            // The user is walking towards a tool with the app open, so quick updates matter more
-            // than battery. The scan only runs while the Tracking screen is open.
+            // Holding the phone to a tool should open its page at once, so quick updates matter
+            // more than battery. The scan stops whenever the app leaves the screen.
             .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
             .build()
         activity.runOnUiThread {

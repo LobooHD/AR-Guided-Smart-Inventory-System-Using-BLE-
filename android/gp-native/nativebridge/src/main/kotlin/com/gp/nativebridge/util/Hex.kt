@@ -1,6 +1,6 @@
 package com.gp.nativebridge.util
 
-/** Bytes to uppercase hex with no separators, the one tag id format the whole system uses. */
+/** Bytes to uppercase hex with no separators. */
 object Hex {
     private val DIGITS = "0123456789ABCDEF".toCharArray()
 

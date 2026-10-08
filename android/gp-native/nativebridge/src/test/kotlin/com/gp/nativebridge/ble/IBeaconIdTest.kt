@@ -3,6 +3,7 @@ package com.gp.nativebridge.ble
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class IBeaconIdTest {
@@ -65,11 +66,16 @@ class IBeaconIdTest {
     }
 
     @Test
-    fun filterMatchesEverythingButTheMeasuredPower() {
-        val (data, mask) = IBeaconId(uuid, 1, 1).filterData()
-        assertArrayEquals(beaconOneData.copyOf(22), data.copyOf(22))
-        assertEquals(0, mask[22].toInt())
-        assertEquals(22, mask.count { it == 0xFF.toByte() })
+    fun uuidFilterMatchesTheUuidAndLeavesTheNumbersFree() {
+        val (data, mask) = IBeaconId.uuidFilter(uuid)
+        assertArrayEquals(beaconOneData.copyOf(18), data.copyOf(18))
+        assertEquals(18, mask.count { it == 0xFF.toByte() })
+        assertTrue(mask.copyOfRange(18, 23).all { it == 0.toByte() })
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun uuidFilterRefusesAnUnnormalizedUuid() {
+        IBeaconId.uuidFilter("9dd3c467-8a71-4f61-9cce-b5f011aca86c")
     }
 
     private fun hex(s: String) = ByteArray(s.length / 2) { s.substring(it * 2, it * 2 + 2).toInt(16).toByte() }

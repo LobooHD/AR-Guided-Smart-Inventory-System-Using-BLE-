@@ -21,23 +21,6 @@ data class IBeaconId(val uuid: String, val major: Int, val minor: Int) {
 
     override fun toString(): String = "$uuid:$major:$minor"
 
-    /**
-     * The manufacturer data a scan filter should match, and its mask. Only the iBeacon prefix,
-     * UUID, major and minor are compared; the last byte (measured power) is left free.
-     */
-    fun filterData(): Pair<ByteArray, ByteArray> {
-        val data = ByteArray(IBEACON_LENGTH)
-        data[0] = TYPE
-        data[1] = LENGTH
-        hexToBytes(uuid.replace("-", "")).copyInto(data, 2)
-        data[18] = (major ushr 8).toByte()
-        data[19] = major.toByte()
-        data[20] = (minor ushr 8).toByte()
-        data[21] = minor.toByte()
-        val mask = ByteArray(IBEACON_LENGTH) { if (it < IBEACON_LENGTH - 1) 0xFF.toByte() else 0 }
-        return data to mask
-    }
-
     companion object {
         /** Bluetooth SIG company id for Apple; iBeacon data travels under it. */
         const val APPLE_COMPANY_ID = 0x004C
@@ -47,6 +30,21 @@ data class IBeaconId(val uuid: String, val major: Int, val minor: Int) {
         // Type, length, 16-byte UUID, 2-byte major, 2-byte minor, 1-byte measured power.
         private const val IBEACON_LENGTH = 23
         private val UUID_SHAPE = Regex("^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$")
+
+        /**
+         * The manufacturer data a scan filter should match to find every beacon with [uuid]
+         * (as in [IBeaconId.uuid]), and its mask: the iBeacon prefix and UUID are compared, major,
+         * minor and measured power are left free.
+         */
+        fun uuidFilter(uuid: String): Pair<ByteArray, ByteArray> {
+            require(UUID_SHAPE.matches(uuid)) { "uuid must be uppercase with dashes" }
+            val data = ByteArray(IBEACON_LENGTH)
+            data[0] = TYPE
+            data[1] = LENGTH
+            hexToBytes(uuid.replace("-", "")).copyInto(data, 2)
+            val mask = ByteArray(IBEACON_LENGTH) { if (it < 18) 0xFF.toByte() else 0 }
+            return data to mask
+        }
 
         /**
          * Reads `UUID:major:minor`. The UUID may be lowercase or without dashes (NanoBeacon

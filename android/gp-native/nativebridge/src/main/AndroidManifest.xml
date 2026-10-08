@@ -2,10 +2,8 @@
 <!-- Merged into the Unity app's manifest when the AAR is added to Assets/Plugins/Android. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Reading the RFID (NFC) chip on each tool. -->
-    <uses-permission android:name="android.permission.NFC" />
-
-    <!-- Listening to the Bluetooth beacon on each tool to tell how near it is (ADR 0004).
+    <!-- Listening to the Bluetooth beacon on each tool to find it and tell how near it is
+         (ADR 0004 and 0005).
          Scan only: the app never connects to a beacon, so BLUETOOTH_CONNECT is not asked for.
          We don't mark the scan "neverForLocation", because Android then hides some beacon
          advertisements, and how near a tool is really is location. -->
@@ -15,8 +13,7 @@
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
 
-    <!-- Not required, so the store still lists the app on phones without NFC or Bluetooth LE;
-         the app shows a message instead of that feature. -->
-    <uses-feature android:name="android.hardware.nfc" android:required="false" />
+    <!-- Not required, so the store still lists the app on phones without Bluetooth LE;
+         the app shows a message instead of the beacon features. -->
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
 </manifest>
