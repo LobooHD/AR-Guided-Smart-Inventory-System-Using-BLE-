@@ -28,7 +28,8 @@ namespace GP.Editor
             var android = NamedBuildTarget.Android;
 
             PlayerSettings.companyName = "GP";
-            PlayerSettings.productName = "GP Maintenance";
+            // The name under the icon on the phone. The package name below stays, so Firebase is unaffected.
+            PlayerSettings.productName = "Shelfie";
             PlayerSettings.SetApplicationIdentifier(android, PackageName);
 
             // ARCore runs on 64-bit ARM only, and 64-bit Android builds need IL2CPP.

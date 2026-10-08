@@ -1,4 +1,6 @@
-# GP: AR-guided maintenance and smart inventory
+# Shelfie: AR-guided maintenance and smart inventory
+
+Shelfie is the app's working name; the repository and code still use the project's short name, GP.
 
 An Android app that helps oilfield technicians find tools and keep inventory honest.
 Hold the phone next to a tool to open its page (or pick it from "Tools near you"), issue or
