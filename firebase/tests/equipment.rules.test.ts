@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
 import { assertFails, assertSucceeds, type RulesTestEnvironment } from "@firebase/rules-unit-testing";
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
-import { NAME, TAG, UID, createEnv, equipment, issueFields, location, modular, note, resetData, returnFields, writeChange } from "./helpers";
+import { NAME, BEACON, UID, createEnv, equipment, issueFields, location, modular, note, resetData, returnFields, writeChange } from "./helpers";
 
 let env: RulesTestEnvironment;
 const as = (uid: string) => modular(env.authenticatedContext(uid).firestore());
@@ -143,30 +143,31 @@ describe("tool details (admin)", () => {
     await assertFails(updateDoc(doc(as(UID.admin), "equipment/available-good"), { locationId: "nowhere", ...stamp(UID.admin) }));
   });
 
-  it("lets an admin swap a tool's chip when the chip link is written in the same batch", async () => {
+  it("lets an admin swap a tool's beacon when the beacon link is written in the same batch", async () => {
     const db = as(UID.admin);
     const batch = writeBatch(db);
-    batch.update(doc(db, "equipment", "available-good"), { nfcTagId: "04AABBCCDDEE20", ...stamp(UID.admin) });
-    batch.set(doc(db, "tags", "04AABBCCDDEE20"), { kind: "nfc", equipmentId: "available-good" });
+    batch.update(doc(db, "equipment", "available-good"), { beaconId: "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:2:32", ...stamp(UID.admin) });
+    batch.set(doc(db, "beacons", "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:2:32"), { equipmentId: "available-good" });
     await assertSucceeds(batch.commit());
   });
 
-  it("refuses a chip swap that leaves the chip link out", async () => {
-    await assertFails(updateDoc(doc(as(UID.admin), "equipment/available-good"), { nfcTagId: "04AABBCCDDEE20", ...stamp(UID.admin) }));
+  it("refuses a beacon swap that leaves the beacon link out", async () => {
+    await assertFails(updateDoc(doc(as(UID.admin), "equipment/available-good"), { beaconId: "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:2:32", ...stamp(UID.admin) }));
   });
 
-  it("lets an admin clear a chip that fell off", async () => {
-    await assertSucceeds(updateDoc(doc(as(UID.admin), "equipment/available-good"), { nfcTagId: "", ...stamp(UID.admin) }));
+  it("lets an admin clear a beacon that fell off", async () => {
+    await assertSucceeds(updateDoc(doc(as(UID.admin), "equipment/available-good"), { beaconId: "", ...stamp(UID.admin) }));
   });
 
-  it("lets an admin set, change and clear a tool's beacon", async () => {
+  it("accepts the full range of major and minor numbers", async () => {
     const db = as(UID.admin);
-    await assertSucceeds(updateDoc(doc(db, "equipment/available-good"), { beaconId: "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:1:5", ...stamp(UID.admin) }));
-    await assertSucceeds(updateDoc(doc(db, "equipment/available-good"), { beaconId: "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:0:65535", ...stamp(UID.admin) }));
-    await assertSucceeds(updateDoc(doc(db, "equipment/available-good"), { beaconId: "", ...stamp(UID.admin) }));
+    const batch = writeBatch(db);
+    batch.update(doc(db, "equipment", "available-good"), { beaconId: "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:0:65535", ...stamp(UID.admin) });
+    batch.set(doc(db, "beacons", "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:0:65535"), { equipmentId: "available-good" });
+    await assertSucceeds(batch.commit());
   });
 
-  it("refuses beacon ids the app can't read", async () => {
+  it("refuses beacon ids the app can't read, even with a matching link", async () => {
     const db = as(UID.admin);
     for (const beaconId of [
       "9dd3c467-8a71-4f61-9cce-b5f011aca86c:1:1", // lowercase
@@ -176,10 +177,13 @@ describe("tool details (admin)", () => {
       "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:01:1", // leading zero
       "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:1:-1",
       "06:05:04:03:02:01", // a Bluetooth address, not an iBeacon id
-      42,
     ]) {
-      await assertFails(updateDoc(doc(db, "equipment/available-good"), { beaconId, ...stamp(UID.admin) }));
+      const batch = writeBatch(db);
+      batch.update(doc(db, "equipment", "available-good"), { beaconId, ...stamp(UID.admin) });
+      batch.set(doc(db, "beacons", beaconId.replace("/", "_")), { equipmentId: "available-good" });
+      await assertFails(batch.commit());
     }
+    await assertFails(updateDoc(doc(db, "equipment/available-good"), { beaconId: 42, ...stamp(UID.admin) }));
   });
 
   it("does not let a technician or employee change a tool's beacon", async () => {
@@ -196,45 +200,44 @@ describe("tool details (admin)", () => {
 
 describe("adding and retiring tools (admin)", () => {
   const newTool = (overrides: Record<string, unknown> = {}) =>
-    equipment({ name: "Multimeter", nfcTagId: "04AABBCCDDEE30", lastLogId: "", ...stamp(UID.admin), ...overrides });
+    equipment({ name: "Multimeter", beaconId: "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:2:48", lastLogId: "", ...stamp(UID.admin), ...overrides });
 
-  it("adds a tool together with its chip link", async () => {
+  it("adds a tool together with its beacon link", async () => {
     const db = as(UID.admin);
     const batch = writeBatch(db);
     batch.set(doc(db, "equipment", "eq-multimeter"), newTool());
-    batch.set(doc(db, "tags", "04AABBCCDDEE30"), { kind: "nfc", equipmentId: "eq-multimeter" });
+    batch.set(doc(db, "beacons", "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:2:48"), { equipmentId: "eq-multimeter" });
     await assertSucceeds(batch.commit());
   });
 
-  it("adds a tool whose chip is not stuck on yet", async () => {
-    await assertSucceeds(setDoc(doc(as(UID.admin), "equipment", "eq-multimeter"), newTool({ nfcTagId: "" })));
+  it("adds a tool whose beacon is not stuck on yet", async () => {
+    await assertSucceeds(setDoc(doc(as(UID.admin), "equipment", "eq-multimeter"), newTool({ beaconId: "" })));
   });
 
-  it("refuses a new tool whose chip link is missing", async () => {
+  it("refuses a new tool whose beacon link is missing", async () => {
     await assertFails(setDoc(doc(as(UID.admin), "equipment", "eq-multimeter"), newTool()));
   });
 
-  it("adds a tool with no beacon yet, and refuses one with the beacon field missing", async () => {
-    await assertSucceeds(setDoc(doc(as(UID.admin), "equipment", "eq-multimeter"), newTool({ nfcTagId: "", beaconId: "" })));
-    const { beaconId: _dropped, ...withoutBeacon } = newTool({ nfcTagId: "" });
+  it("refuses a new tool with the beacon field missing", async () => {
+    const { beaconId: _dropped, ...withoutBeacon } = newTool({ beaconId: "" });
     await assertFails(setDoc(doc(as(UID.admin), "equipment", "eq-other"), withoutBeacon));
   });
 
   it("refuses a new tool with fields the schema doesn't have", async () => {
-    await assertFails(setDoc(doc(as(UID.admin), "equipment", "eq-multimeter"), newTool({ nfcTagId: "", price: 10 })));
+    await assertFails(setDoc(doc(as(UID.admin), "equipment", "eq-multimeter"), newTool({ beaconId: "", price: 10 })));
   });
 
-  it("retires a tool that is in storage, together with its chip link", async () => {
+  it("retires a tool that is in storage, together with its beacon link", async () => {
     const db = as(UID.admin);
     const batch = writeBatch(db);
     batch.delete(doc(db, "equipment", "available-good"));
-    batch.delete(doc(db, "tags", TAG["available-good"]));
+    batch.delete(doc(db, "beacons", BEACON["available-good"]));
     await assertSucceeds(batch.commit());
   });
 
   it("does not let a technician add or retire tools", async () => {
     const db = as(UID.tech);
-    await assertFails(setDoc(doc(db, "equipment", "eq-multimeter"), newTool({ nfcTagId: "", updatedBy: UID.tech })));
+    await assertFails(setDoc(doc(db, "equipment", "eq-multimeter"), newTool({ beaconId: "", updatedBy: UID.tech })));
     await assertFails(writeBatch(db).delete(doc(db, "equipment", "available-good")).commit());
   });
 });

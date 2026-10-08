@@ -7,7 +7,7 @@ export const COLLECTIONS = {
   equipment: "equipment",
   conditionNotes: "conditionNotes",
   trackingLogs: "trackingLogs",
-  tags: "tags",
+  beacons: "beacons",
   locations: "locations",
 } as const;
 

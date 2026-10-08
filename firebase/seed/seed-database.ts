@@ -19,7 +19,7 @@ export interface SeedOptions {
 
 // Firestore takes at most 500 writes per batch.
 const BATCH_LIMIT = 400;
-const COLLECTIONS = ["users", "equipment", "trackingLogs", "tags", "locations"];
+const COLLECTIONS = ["users", "equipment", "trackingLogs", "beacons", "locations"];
 
 function errorCode(e: unknown): string | undefined {
   return typeof e === "object" && e !== null && "code" in e ? String((e as { code: unknown }).code) : undefined;
@@ -126,7 +126,6 @@ export async function seedDatabase(auth: Auth, db: Firestore, data: SeedData, op
       name: item.name,
       category: item.category,
       serialNumber: item.serialNumber,
-      nfcTagId: item.nfcTagId,
       beaconId: item.beaconId,
       locationId: item.locationId,
       status: issued ? "issued" : "available",
@@ -140,7 +139,7 @@ export async function seedDatabase(auth: Auth, db: Firestore, data: SeedData, op
       updatedBy: adminUid,
     });
 
-    writer.set(db.doc(`tags/${item.nfcTagId}`), { kind: "nfc", equipmentId: item.id });
+    if (item.beaconId !== "") writer.set(db.doc(`beacons/${item.beaconId}`), { equipmentId: item.id });
   }
 
   // Notes get distinct times, oldest first, so "latest two" always shows them in the right order.

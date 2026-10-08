@@ -25,7 +25,6 @@ export function toEquipment(id: string, d: Data): Equipment {
     name: text(d.name) || "Unnamed tool",
     category: text(d.category),
     serialNumber: text(d.serialNumber),
-    nfcTagId: text(d.nfcTagId),
     beaconId: text(d.beaconId),
     locationId: text(d.locationId),
     // An "issued" tool without a holder is treated as available, matching the rules' invariant.

@@ -139,7 +139,6 @@ export function createDetailPanel(ctx: { me: UserProfile; repo: EquipmentRepo; o
       ...fact("Last user", current.lastUserName ?? "Nobody yet"),
       ...fact("Category", current.category || "Not set"),
       ...fact("Serial number", current.serialNumber || "Not set"),
-      ...fact("RFID chip", current.nfcTagId || "No chip linked yet"),
       ...fact("Bluetooth beacon", current.beaconId || "No beacon linked yet"),
       ...fact("Last change", formatWhen(current.updatedAt)),
     );

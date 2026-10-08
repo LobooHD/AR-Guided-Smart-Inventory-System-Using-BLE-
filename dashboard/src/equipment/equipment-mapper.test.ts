@@ -6,7 +6,7 @@ const timestamp = (iso: string) => ({ toDate: () => new Date(iso) });
 describe("toEquipment", () => {
   it("maps a normal tool", () => {
     const item = toEquipment("eq-1", {
-      name: "Pipe Wrench", category: "Hand tool", serialNumber: "PW-1", nfcTagId: "04A1B2C3",
+      name: "Pipe Wrench", category: "Hand tool", serialNumber: "PW-1",
       beaconId: "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:1:1", locationId: "loc",
       status: "issued", condition: "good", holderUid: "u1", holderName: "Employee One", lastUserName: "Employee One",
       updatedAt: timestamp("2026-10-02T10:00:00Z"),
@@ -20,7 +20,7 @@ describe("toEquipment", () => {
   it("survives a document typed in by hand with missing or wrong fields", () => {
     const item = toEquipment("eq-2", { name: 42, category: { a: 1 }, status: "lost", condition: "broken", updatedAt: "yesterday" });
     expect(item).toEqual({
-      id: "eq-2", name: "Unnamed tool", category: "", serialNumber: "", nfcTagId: "", beaconId: "", locationId: "",
+      id: "eq-2", name: "Unnamed tool", category: "", serialNumber: "", beaconId: "", locationId: "",
       status: "available", condition: "good", holderUid: null, holderName: null, lastUserName: null, updatedAt: null,
     });
   });

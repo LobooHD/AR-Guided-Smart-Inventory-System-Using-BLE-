@@ -1,6 +1,6 @@
 # ADR-0004: A Bluetooth beacon per tool for "getting closer"
 
-**Status:** Accepted
+**Status:** Accepted; the "chips stay" part is superseded by [ADR-0005](0005-beacons-replace-rfid.md) (2026-10-08): beacons replace the chips.
 **Date:** 2026-10-07, revised 2026-10-08 after testing beacon #1
 **Deciders:** Salem and the GP team
 **Supersedes:** the "no Bluetooth" part of [ADR-0002](0002-rfid-chips-only.md). The NFC chips stay.

@@ -1,6 +1,6 @@
 # ADR-0002: RFID (NFC) chips only, no Bluetooth tags
 
-**Status:** Accepted; the "no Bluetooth" part is superseded by [ADR-0004](0004-ble-beacons-for-proximity.md) (2026-10-07). The NFC chips stay.
+**Status:** Superseded by [ADR-0005](0005-beacons-replace-rfid.md) (2026-10-08): the RFID chips are dropped; each tool has a Bluetooth beacon instead.
 **Date:** 2026-10-02 (revised the same day)
 **Deciders:** Salem and the GP team
 

@@ -16,7 +16,7 @@ const fold = (s: string): string => s.normalize("NFD").replace(/\p{Diacritic}/gu
 
 function matchesText(item: Equipment, words: string[]): boolean {
   const haystack = fold(
-    [item.name, item.category, item.serialNumber, item.nfcTagId, item.holderName ?? "", item.lastUserName ?? ""].join(" "),
+    [item.name, item.category, item.serialNumber, item.holderName ?? "", item.lastUserName ?? ""].join(" "),
   );
   return words.every((w) => haystack.includes(w));
 }

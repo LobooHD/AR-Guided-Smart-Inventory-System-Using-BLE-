@@ -5,7 +5,7 @@ import { NO_FILTER, applyFilter, isFiltering } from "./equipment-filter";
 const items = [
   tool({ id: "a", name: "Torque Wrench 10", serialNumber: "TW-10" }),
   tool({ id: "b", name: "torque wrench 2", status: "issued", holderUid: "u", holderName: "Alí Hassan" }),
-  tool({ id: "c", name: "Gas Detector", condition: "damaged", nfcTagId: "04AABBCC" }),
+  tool({ id: "c", name: "Gas Detector", category: "Safety", condition: "damaged" }),
 ];
 const names = (list: { name: string }[]) => list.map((i) => i.name);
 
@@ -17,7 +17,7 @@ describe("applyFilter", () => {
   it("matches every word, in any field, ignoring case and accents", () => {
     expect(names(applyFilter(items, { ...NO_FILTER, text: "WRENCH ali" }))).toEqual(["torque wrench 2"]);
     expect(names(applyFilter(items, { ...NO_FILTER, text: "tw-10" }))).toEqual(["Torque Wrench 10"]);
-    expect(names(applyFilter(items, { ...NO_FILTER, text: "04aabb" }))).toEqual(["Gas Detector"]);
+    expect(names(applyFilter(items, { ...NO_FILTER, text: "SAFETY" }))).toEqual(["Gas Detector"]);
   });
 
   it("combines status and condition filters", () => {

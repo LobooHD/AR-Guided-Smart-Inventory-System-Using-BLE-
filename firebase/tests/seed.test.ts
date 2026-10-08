@@ -45,15 +45,10 @@ describe("validating dummy-data.json", () => {
     expect(validateSeed(data).join()).toContain("disabled account");
   });
 
-  it("refuses one chip on two tools, unknown places and bad chip ids", () => {
+  it("refuses unknown places", () => {
     const data = copy();
-    data.equipment[1]!.nfcTagId = data.equipment[0]!.nfcTagId;
     data.equipment[2]!.locationId = "loc-nowhere";
-    data.equipment[3]!.nfcTagId = "04:A1:B2";
-    const problems = validateSeed(data).join("\n");
-    expect(problems).toContain("is on two tools");
-    expect(problems).toContain("'loc-nowhere' is not in locations");
-    expect(problems).toContain("nfcTagId must be uppercase hex");
+    expect(validateSeed(data).join("\n")).toContain("'loc-nowhere' is not in locations");
   });
 
   it("refuses one beacon on two tools and badly written beacon ids, but allows no beacon", () => {
@@ -161,10 +156,10 @@ describe.runIf(process.env.FIREBASE_AUTH_EMULATOR_HOST)("seeding the emulator", 
     ]);
   });
 
-  it("links every chip to its tool", async () => {
+  it("links every beacon to its tool", async () => {
     for (const item of dummy.equipment) {
-      const tag = await db().doc(`tags/${item.nfcTagId}`).get();
-      expect(tag.get("equipmentId")).toBe(item.id);
+      const link = await db().doc(`beacons/${item.beaconId}`).get();
+      expect(link.get("equipmentId")).toBe(item.id);
     }
   });
 

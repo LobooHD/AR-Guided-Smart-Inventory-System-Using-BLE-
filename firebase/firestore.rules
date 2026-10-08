@@ -19,7 +19,7 @@ service cloud.firestore {
     function userPath(uid) { return /databases/$(database)/documents/users/$(uid); }
     function equipmentPath(id) { return /databases/$(database)/documents/equipment/$(id); }
     function logPath(id) { return /databases/$(database)/documents/trackingLogs/$(id); }
-    function tagPath(id) { return /databases/$(database)/documents/tags/$(id); }
+    function beaconPath(id) { return /databases/$(database)/documents/beacons/$(id); }
     function locationPath(id) { return /databases/$(database)/documents/locations/$(id); }
 
     // ---------- who is asking ----------
@@ -58,11 +58,6 @@ service cloud.firestore {
 
     function isTextOrNull(value, max) {
       return value == null || isText(value, max);
-    }
-
-    // RFID chip UIDs: uppercase hex, 4 to 10 bytes. The same shape TagId.TryNormalize makes in the app.
-    function isChipId(value) {
-      return value is string && value.matches('^([0-9A-F]{2}){4,10}$');
     }
 
     // A tool's Bluetooth beacon as iBeacon "UUID:major:minor": UUID uppercase with dashes, major and
@@ -123,15 +118,13 @@ service cloud.firestore {
     // ---------- equipment ----------
 
     function validEquipment(d) {
-      return hasExactly(d, ['name', 'category', 'serialNumber', 'nfcTagId', 'beaconId', 'locationId',
+      return hasExactly(d, ['name', 'category', 'serialNumber', 'beaconId', 'locationId',
                             'status', 'condition', 'holderUid', 'holderName', 'lastUserUid',
                             'lastUserName', 'lastLogId', 'updatedAt', 'updatedBy'])
         && isFilledText(d.name, 80)
         && isText(d.category, 60)
         && isText(d.serialNumber, 60)
-        && isText(d.nfcTagId, 32)
-        // Empty until a beacon is stuck on. No reverse lookup like tags/: the phone only asks how
-        // near the tracked tool's own beacon is, never which tool a beacon belongs to.
+        // Empty until a beacon is stuck on.
         && (d.beaconId == '' || isBeaconId(d.beaconId))
         && isFilledText(d.locationId, 128)
         && d.status in statuses()
@@ -148,11 +141,12 @@ service cloud.firestore {
         && (d.holderUid == null) == (d.holderName == null);
     }
 
-    // The chip on a tool must point back at the tool (tags/{chip}), so a scan always opens the
-    // right page. An empty chip id means "no chip stuck on yet".
-    function chipLinked(equipmentId, chipId) {
-      return chipId == ''
-        || (isChipId(chipId) && getAfter(tagPath(chipId)).data.equipmentId == equipmentId);
+    // The beacon on a tool must point back at the tool (beacons/{beaconId}), so holding the phone
+    // to a tool always opens the right page, and one beacon can't belong to two tools.
+    // An empty beacon id means "no beacon stuck on yet".
+    function beaconLinked(equipmentId, beaconId) {
+      return beaconId == ''
+        || (isBeaconId(beaconId) && getAfter(beaconPath(beaconId)).data.equipmentId == equipmentId);
     }
 
     // The equipment change must point at a brand new log, written in the same batch,
@@ -172,7 +166,7 @@ service cloud.firestore {
       return d.status == 'available'
         && d.lastUserUid == null && d.lastUserName == null
         && stampedNow(d)
-        && chipLinked(equipmentId, d.nfcTagId)
+        && beaconLinked(equipmentId, d.beaconId)
         && existsAfter(locationPath(d.locationId));
     }
 
@@ -214,14 +208,14 @@ service cloud.firestore {
         && hasMatchingNewLog(equipmentId, 'condition');
     }
 
-    // Admins fix a tool's description, chip, beacon and place. Custody and condition only change through
+    // Admins fix a tool's description, beacon and place. Custody and condition only change through
     // the logged transitions above, so the history is always complete.
     function isDetailsEdit(equipmentId) {
       let next = request.resource.data;
       return isAdmin()
         && stampedNow(next)
-        && changedOnly(['name', 'category', 'serialNumber', 'nfcTagId', 'beaconId', 'locationId', 'updatedAt', 'updatedBy'])
-        && (next.nfcTagId == resource.data.nfcTagId || chipLinked(equipmentId, next.nfcTagId))
+        && changedOnly(['name', 'category', 'serialNumber', 'beaconId', 'locationId', 'updatedAt', 'updatedBy'])
+        && (next.beaconId == resource.data.beaconId || beaconLinked(equipmentId, next.beaconId))
         && (next.locationId == resource.data.locationId || existsAfter(locationPath(next.locationId)));
     }
 
@@ -278,29 +272,28 @@ service cloud.firestore {
 
     // ---------- reference data ----------
 
-    // A chip link and its tool always agree: after the write the tool exists and carries this chip.
-    function validChipLink(tagId) {
+    // A beacon link and its tool always agree: after the write the tool exists and carries this beacon.
+    function validBeaconLink(beaconId) {
       let d = request.resource.data;
       return isAdmin()
-        && isChipId(tagId)
-        && hasExactly(d, ['kind', 'equipmentId'])
-        && d.kind == 'nfc'
+        && isBeaconId(beaconId)
+        && hasExactly(d, ['equipmentId'])
         && d.equipmentId is string
-        && getAfter(equipmentPath(d.equipmentId)).data.nfcTagId == tagId;
+        && getAfter(equipmentPath(d.equipmentId)).data.beaconId == beaconId;
     }
 
-    // True once the tool a chip used to belong to no longer carries it (or is gone).
-    function releasedBy(equipmentId, tagId) {
+    // True once the tool a beacon used to belong to no longer carries it (or is gone).
+    function releasedBy(equipmentId, beaconId) {
       return !existsAfter(equipmentPath(equipmentId))
-        || getAfter(equipmentPath(equipmentId)).data.nfcTagId != tagId;
+        || getAfter(equipmentPath(equipmentId)).data.beaconId != beaconId;
     }
 
-    match /tags/{tagId} {
+    match /beacons/{beaconId} {
       allow read: if isActive();
-      allow create: if validChipLink(tagId);
-      allow update: if validChipLink(tagId)
-        && (request.resource.data.equipmentId == resource.data.equipmentId || releasedBy(resource.data.equipmentId, tagId));
-      allow delete: if isAdmin() && releasedBy(resource.data.equipmentId, tagId);
+      allow create: if validBeaconLink(beaconId);
+      allow update: if validBeaconLink(beaconId)
+        && (request.resource.data.equipmentId == resource.data.equipmentId || releasedBy(resource.data.equipmentId, beaconId));
+      allow delete: if isAdmin() && releasedBy(resource.data.equipmentId, beaconId);
     }
 
     function validLocation(d) {

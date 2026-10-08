@@ -43,15 +43,12 @@ export const NAME: Record<string, string> = {
 /** Display name for a uid; accounts without a profile get a placeholder so writes reach the rules. */
 export const nameOf = (uid: string): string => NAME[uid] ?? "Unknown Person";
 
-// Each fixture tool has its own chip, and tags/{chip} points back at it, like the seed data.
-export const TAG = {
-  "available-good": "04AABBCCDDEE01",
-  "available-damaged": "04AABBCCDDEE02",
-  "issued-to-employee": "04AABBCCDDEE03",
+// Each fixture tool has its own beacon, and beacons/{id} points back at it, like the seed data.
+export const BEACON = {
+  "available-good": "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:2:1",
+  "available-damaged": "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:2:2",
+  "issued-to-employee": "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:2:3",
 } as const;
-
-// The fixture tools share one beacon id; nothing in the rules makes beacons unique.
-export const BEACON = "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:1:1";
 
 export const LOCATION = "loc-1";
 export const EXISTING_LOG = "log-existing";
@@ -79,8 +76,7 @@ export function equipment(overrides: Record<string, unknown> = {}) {
     name: "Torque Wrench",
     category: "Hand tool",
     serialNumber: "TW-1",
-    nfcTagId: TAG["available-good"],
-    beaconId: BEACON,
+    beaconId: BEACON["available-good"],
     locationId: LOCATION,
     status: "available",
     condition: "good",
@@ -119,12 +115,12 @@ export async function resetData(env: RulesTestEnvironment): Promise<void> {
     await setDoc(doc(db, "equipment", "available-good"), equipment());
     await setDoc(
       doc(db, "equipment", "available-damaged"),
-      equipment({ condition: "damaged", nfcTagId: TAG["available-damaged"] }),
+      equipment({ condition: "damaged", beaconId: BEACON["available-damaged"] }),
     );
     await setDoc(
       doc(db, "equipment", "issued-to-employee"),
       equipment({
-        nfcTagId: TAG["issued-to-employee"],
+        beaconId: BEACON["issued-to-employee"],
         status: "issued",
         holderUid: UID.employee,
         holderName: NAME[UID.employee],
@@ -132,8 +128,8 @@ export async function resetData(env: RulesTestEnvironment): Promise<void> {
         lastUserName: NAME[UID.otherEmployee],
       }),
     );
-    for (const [equipmentId, tagId] of Object.entries(TAG)) {
-      await setDoc(doc(db, "tags", tagId), { kind: "nfc", equipmentId });
+    for (const [equipmentId, beaconId] of Object.entries(BEACON)) {
+      await setDoc(doc(db, "beacons", beaconId), { equipmentId });
     }
 
     // An old log of the employee's, used for "read my own history" and replay attempts.

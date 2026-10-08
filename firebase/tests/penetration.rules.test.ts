@@ -23,7 +23,7 @@ import {
   EXISTING_LOG,
   LOCATION,
   NAME,
-  TAG,
+  BEACON,
   UID,
   createEnv,
   equipment,
@@ -130,18 +130,18 @@ describe("tampering with tools", () => {
     const db = as(UID.admin);
     const batch = writeBatch(db);
     batch.set(doc(db, "equipment", "new-tool"), equipment({
-      nfcTagId: "04AABBCCDDEE10", status: "issued", holderUid: "ghost", holderName: "Ghost",
+      beaconId: "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:2:16", status: "issued", holderUid: "ghost", holderName: "Ghost",
       lastUserUid: "ghost", lastUserName: "Ghost", ...stamp(UID.admin),
     }));
-    batch.set(doc(db, "tags", "04AABBCCDDEE10"), { kind: "nfc", equipmentId: "new-tool" });
+    batch.set(doc(db, "beacons", "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:2:16"), { equipmentId: "new-tool" });
     await assertFails(batch.commit());
   });
 
   it("admin cannot create a tool stored at a place that does not exist (was allowed)", async () => {
     const db = as(UID.admin);
     const batch = writeBatch(db);
-    batch.set(doc(db, "equipment", "new-tool"), equipment({ nfcTagId: "04AABBCCDDEE10", locationId: "nowhere", ...stamp(UID.admin) }));
-    batch.set(doc(db, "tags", "04AABBCCDDEE10"), { kind: "nfc", equipmentId: "new-tool" });
+    batch.set(doc(db, "equipment", "new-tool"), equipment({ beaconId: "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:2:16", locationId: "nowhere", ...stamp(UID.admin) }));
+    batch.set(doc(db, "beacons", "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:2:16"), { equipmentId: "new-tool" });
     await assertFails(batch.commit());
   });
 
@@ -160,7 +160,7 @@ describe("tampering with tools", () => {
   it("a disabled account cannot return the tool it holds", async () => {
     await env.withSecurityRulesDisabled(async (ctx) => {
       await setDoc(doc(modular(ctx.firestore()), "equipment", "issued-to-disabled"), equipment({
-        nfcTagId: "04AABBCCDDEE04", status: "issued", holderUid: UID.disabled, holderName: NAME[UID.disabled],
+        beaconId: "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:2:4", status: "issued", holderUid: UID.disabled, holderName: NAME[UID.disabled],
         lastUserUid: UID.disabled, lastUserName: NAME[UID.disabled],
       }));
     });
@@ -289,22 +289,22 @@ describe("accounts", () => {
   });
 });
 
-describe("chips and places", () => {
-  it("admin cannot point a chip at a tool that does not exist (was allowed)", async () => {
-    await assertFails(setDoc(doc(as(UID.admin), "tags", "04AABBCCDDEE99"), { kind: "nfc", equipmentId: "ghost-tool" }));
+describe("beacons and places", () => {
+  it("admin cannot point a beacon at a tool that does not exist", async () => {
+    await assertFails(setDoc(doc(as(UID.admin), "beacons", "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:2:153"), { equipmentId: "ghost-tool" }));
   });
 
-  it("admin cannot move a chip to a different tool on its own (was allowed)", async () => {
-    // Scanning the torque wrench's chip would open another tool's page.
-    await assertFails(setDoc(doc(as(UID.admin), "tags", TAG["available-good"]), { kind: "nfc", equipmentId: "available-damaged" }));
+  it("admin cannot move a beacon to a different tool on its own", async () => {
+    // Holding the phone to the torque wrench would open another tool's page.
+    await assertFails(setDoc(doc(as(UID.admin), "beacons", BEACON["available-good"]), { equipmentId: "available-damaged" }));
   });
 
-  it("admin cannot register a chip id that is not hex (was allowed)", async () => {
-    // Everything else is consistent (the tool and the chip point at each other), only the id is bad.
+  it("admin cannot register a beacon id that is not UUID:major:minor", async () => {
+    // Everything else is consistent (the tool and the beacon point at each other), only the id is bad.
     const db = as(UID.admin);
     const batch = writeBatch(db);
-    batch.update(doc(db, "equipment", "available-good"), { nfcTagId: "not-a-chip", ...stamp(UID.admin) });
-    batch.set(doc(db, "tags", "not-a-chip"), { kind: "nfc", equipmentId: "available-good" });
+    batch.update(doc(db, "equipment", "available-good"), { beaconId: "not-a-beacon", ...stamp(UID.admin) });
+    batch.set(doc(db, "beacons", "not-a-beacon"), { equipmentId: "available-good" });
     await assertFails(batch.commit());
   });
 
@@ -321,9 +321,9 @@ describe("chips and places", () => {
     );
   });
 
-  it("employees and technicians cannot write chips or places", async () => {
+  it("employees and technicians cannot write beacons or places", async () => {
     for (const uid of [UID.employee, UID.tech]) {
-      await assertFails(setDoc(doc(as(uid), "tags", "04AABBCCDDEE99"), { kind: "nfc", equipmentId: "available-good" }));
+      await assertFails(setDoc(doc(as(uid), "beacons", "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:2:153"), { equipmentId: "available-good" }));
       await assertFails(setDoc(doc(as(uid), "locations", "loc-2"), { name: "X", zone: "Y", position: { x: 0, y: 0, z: 0 } }));
     }
   });

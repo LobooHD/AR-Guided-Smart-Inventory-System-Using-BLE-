@@ -15,7 +15,7 @@ import {
   writeBatch,
   type Firestore,
 } from "firebase/firestore";
-import { EXISTING_LOG, LOCATION, TAG, UID, createEnv, equipment, location, modular, newProfile, note, resetData } from "./helpers";
+import { EXISTING_LOG, LOCATION, BEACON, UID, createEnv, equipment, location, modular, newProfile, note, resetData } from "./helpers";
 
 type Actor = "anonymous" | "noProfile" | "disabled" | "employee" | "technician" | "admin";
 const ACTORS: Actor[] = ["anonymous", "noProfile", "disabled", "employee", "technician", "admin"];
@@ -35,9 +35,9 @@ const uidOf = (actor: Actor) => (actor === "anonymous" ? "nobody" : UID_OF[actor
 beforeAll(async () => { env = await createEnv(); });
 beforeEach(async () => {
   await resetData(env);
-  // A chip whose tool is gone, so deleting it is a valid clean-up.
+  // A beacon link whose tool is gone, so deleting it is a valid clean-up.
   await env.withSecurityRulesDisabled(async (ctx) => {
-    await setDoc(doc(modular(ctx.firestore()), "tags", "04AABBCCDDEEFF"), { kind: "nfc", equipmentId: "retired-tool" });
+    await setDoc(doc(modular(ctx.firestore()), "beacons", "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:2:255"), { equipmentId: "retired-tool" });
   });
 });
 afterAll(async () => { await env.cleanup(); });
@@ -64,13 +64,13 @@ const OPERATIONS: Operation[] = [
   { name: "read a tool", run: (db) => getDoc(doc(db, "equipment", "available-good")), allowed: ACTIVE },
   { name: "list tools", run: (db) => getDocs(collection(db, "equipment")), allowed: ACTIVE },
   {
-    name: "register a new tool with its chip",
+    name: "register a new tool with its beacon",
     run: (db, a) => {
       const batch = writeBatch(db);
       batch.set(doc(db, "equipment", "new-tool"), equipment({
-        nfcTagId: "04AABBCCDDEE10", lastLogId: "", updatedAt: serverTimestamp(), updatedBy: uidOf(a),
+        beaconId: "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:2:16", lastLogId: "", updatedAt: serverTimestamp(), updatedBy: uidOf(a),
       }));
-      batch.set(doc(db, "tags", "04AABBCCDDEE10"), { kind: "nfc", equipmentId: "new-tool" });
+      batch.set(doc(db, "beacons", "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:2:16"), { equipmentId: "new-tool" });
       return batch.commit();
     },
     allowed: ["admin"],
@@ -102,14 +102,14 @@ const OPERATIONS: Operation[] = [
   },
   { name: "delete a log", run: (db) => deleteDoc(doc(db, "trackingLogs", EXISTING_LOG)), allowed: [] },
 
-  // tags
-  { name: "look up a chip", run: (db) => getDoc(doc(db, "tags", TAG["available-good"])), allowed: ACTIVE },
+  // beacons
+  { name: "look up a beacon", run: (db) => getDoc(doc(db, "beacons", BEACON["available-good"])), allowed: ACTIVE },
   {
-    name: "re-save a chip link",
-    run: (db) => setDoc(doc(db, "tags", TAG["available-good"]), { kind: "nfc", equipmentId: "available-good" }),
+    name: "re-save a beacon link",
+    run: (db) => setDoc(doc(db, "beacons", BEACON["available-good"]), { equipmentId: "available-good" }),
     allowed: ["admin"],
   },
-  { name: "remove a chip whose tool is gone", run: (db) => deleteDoc(doc(db, "tags", "04AABBCCDDEEFF")), allowed: ["admin"] },
+  { name: "remove a beacon whose tool is gone", run: (db) => deleteDoc(doc(db, "beacons", "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:2:255")), allowed: ["admin"] },
 
   // locations
   { name: "read a place", run: (db) => getDoc(doc(db, "locations", LOCATION)), allowed: ACTIVE },

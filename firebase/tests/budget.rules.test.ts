@@ -36,7 +36,7 @@ const REFUSED_WRITES: Record<string, () => Promise<unknown>> = {
   "admin changes custody without a log": () =>
     updateDoc(doc(as(UID.admin), "equipment/issued-to-employee"), { ...returnFields(), ...stamp(UID.admin) }),
   "technician adds a tool": () =>
-    setDoc(doc(as(UID.tech), "equipment/new-tool"), equipment({ nfcTagId: "", lastLogId: "", ...stamp(UID.tech) })),
+    setDoc(doc(as(UID.tech), "equipment/new-tool"), equipment({ beaconId: "", lastLogId: "", ...stamp(UID.tech) })),
   "technician writes a note that contradicts the tool": () =>
     setDoc(doc(as(UID.tech), "equipment/available-good/conditionNotes/n1"), note(UID.tech, { condition: "damaged" })),
 };
@@ -54,9 +54,9 @@ describe("the most expensive allowed writes still fit", () => {
     const db = as(UID.admin);
     const batch = writeBatch(db);
     batch.update(doc(db, "equipment", "available-good"), {
-      name: "Torque Wrench 1/2in", category: "Hand tool", serialNumber: "TW-12-002", nfcTagId: "04AABBCCDDEE40", ...stamp(UID.admin),
+      name: "Torque Wrench 1/2in", category: "Hand tool", serialNumber: "TW-12-002", beaconId: "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:2:64", ...stamp(UID.admin),
     });
-    batch.set(doc(db, "tags", "04AABBCCDDEE40"), { kind: "nfc", equipmentId: "available-good" });
+    batch.set(doc(db, "beacons", "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:2:64"), { equipmentId: "available-good" });
     await expect(batch.commit()).resolves.toBeUndefined();
   });
 
