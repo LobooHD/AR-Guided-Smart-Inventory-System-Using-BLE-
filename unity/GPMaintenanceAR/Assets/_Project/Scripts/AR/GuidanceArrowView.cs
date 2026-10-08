@@ -60,6 +60,22 @@ namespace GP.AR
             }
         }
 
+        /// <summary>
+        /// Points the arrow straight at <paramref name="targetWorld"/> (on the floor plane) instead of
+        /// the four coarse directions, for a tool found by its beacon, where the direction is
+        /// worked out continuously.
+        /// </summary>
+        public void ShowPointing(Vector3 targetWorld, bool pulse)
+        {
+            if (!arrow.gameObject.activeSelf) _shownAt = Time.time;
+            arrow.gameObject.SetActive(true);
+            reachedRing.SetActive(false);
+            _pulse = pulse;
+            var local = arrow.parent.InverseTransformPoint(targetWorld);
+            local.y = 0f;
+            if (local.sqrMagnitude > 0.0001f) _targetLocalRotation = Quaternion.LookRotation(local);
+        }
+
         public void Hide()
         {
             arrow.gameObject.SetActive(false);

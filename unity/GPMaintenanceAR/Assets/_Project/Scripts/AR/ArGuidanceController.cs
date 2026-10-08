@@ -126,8 +126,10 @@ namespace GP.AR
         private void UpdateBeaconOnly(BeaconProximity beacon)
         {
             var cam = arCamera.transform;
-            if (_search.Update(cam.position, _nearby?.ReadingOf(_targetBeaconId), Time.timeAsDouble))
+            var reading = _nearby?.ReadingOf(_targetBeaconId);
+            if (_search.Update(cam.position, reading, Time.timeAsDouble))
                 BeaconSearchChanged?.Invoke(_search.State);
+            if (_search.AddedSample) LogBeaconSample(cam.position, reading);
 
             var direction = GuidanceCue.None;
             var target = cam.position + cam.forward;
@@ -143,8 +145,21 @@ namespace GP.AR
             var raw = BeaconCue.Blend(direction, beacon);
             if (raw == GuidanceCue.None) _stabilizer.Reset();
             var cue = raw == GuidanceCue.None ? GuidanceCue.None : _stabilizer.Push(raw);
-            arrowView.Show(cue, target);
+            // Without an estimate there is nowhere to point, so no arrow (an arrow straight ahead
+            // would look like a direction); the text still says "tool close" or "reached".
+            if (cue == GuidanceCue.Reached) arrowView.Show(cue, target);
+            else if (_search.Target.HasValue) arrowView.ShowPointing(target, cue == GuidanceCue.ToolClose);
+            else arrowView.Hide();
             if (cue != _lastCue) Report(cue, null);
+        }
+
+        // One line per kept reading in the phone's log (development builds), to tune the search on site.
+        private void LogBeaconSample(Vector3 phone, BeaconReading? reading)
+        {
+            var bearing = _search.Bearing;
+            Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, null, "{0}", $"GP: beacon sample #{_search.SampleCount} phone=({phone.x:0.00},{phone.z:0.00}) " +
+                      $"rssi={reading?.SmoothedRssi} {reading?.Proximity} state={_search.State} " +
+                      (bearing.HasValue ? $"towards=({bearing.Value.DirX:0.00},{bearing.Value.DirZ:0.00}) slope={bearing.Value.DbPerMetre:0.0}dB/m" : "towards=none"));
         }
 
         private void Report(GuidanceCue cue, float? distance)

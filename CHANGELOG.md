@@ -45,9 +45,11 @@ while tracking the beacon says "tool close" and "reached" next to the AR arrows.
   storage keep the AR arrows to their shelf. Beacon-only tracking shows the camera with a big
   signal meter (distance and a bar that fills as you get closer) instead of a black screen.
 - Phone app: an AR arrow for tools found by their beacon. While the user walks, the phone pairs
-  its AR-tracked position (no marker needed) with the beacon's distance and works out where the
-  beacon is (`BeaconLocator`); the arrow points there and keeps correcting. Until then it asks the
-  user to walk a few steps, or to step sideways after walking in a straight line.
+  its AR-tracked position (no marker needed) with the beacon's signal and works out which way the
+  signal gets stronger (`BeaconLocator` fits a sloped plane through the recent readings and only
+  points once the slope stands out from the noise); the arrow points that way and keeps
+  correcting. Until then it asks the user to walk a few steps, or to step sideways after walking
+  in a straight line. Each reading is written to the phone's log for tuning on site.
 - Docs: ADR 0004 and 0005, beacon setup guide (`docs/setup/ble-beacons.md`).
 
 ### Removed
