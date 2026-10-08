@@ -45,6 +45,7 @@ namespace GP.AR
         {
             BeginGuidance(Vector3.zero, beaconId, beaconOnly: true);
             _search.Reset();
+            BeaconTrace.StartWalk();
             BeaconSearchChanged?.Invoke(_search.State);
         }
 
@@ -127,7 +128,7 @@ namespace GP.AR
         {
             var cam = arCamera.transform;
             var reading = _nearby?.ReadingOf(_targetBeaconId);
-            if (_search.Update(cam.position, reading, Time.timeAsDouble))
+            if (_search.Update(cam.position, cam.forward, reading, Time.timeAsDouble))
                 BeaconSearchChanged?.Invoke(_search.State);
             if (_search.AddedSample) LogBeaconSample(cam.position, reading);
 
@@ -156,10 +157,13 @@ namespace GP.AR
         // One line per kept reading in the phone's log (development builds), to tune the search on site.
         private void LogBeaconSample(Vector3 phone, BeaconReading? reading)
         {
-            var bearing = _search.Bearing;
-            Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, null, "{0}", $"GP: beacon sample #{_search.SampleCount} phone=({phone.x:0.00},{phone.z:0.00}) " +
-                      $"rssi={reading?.SmoothedRssi} {reading?.Proximity} state={_search.State} " +
-                      (bearing.HasValue ? $"towards=({bearing.Value.DirX:0.00},{bearing.Value.DirZ:0.00}) slope={bearing.Value.DbPerMetre:0.0}dB/m" : "towards=none"));
+            var result = _search.LastResult;
+            BeaconTrace.Add(Time.timeAsDouble, phone, _search.LastHeading, reading?.SmoothedRssi, reading?.Proximity.ToString(),
+                _search.State.ToString(), _search.Coverage, result?.HeadingDegrees, result?.AmplitudeDb);
+            Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, null, "{0}", $"GP: beacon sample phone=({phone.x:0.00},{phone.z:0.00}) " +
+                      $"heading={_search.LastHeading:0} rssi={reading?.SmoothedRssi} {reading?.Proximity} state={_search.State} " +
+                      $"coverage={_search.Coverage:0} " +
+                      (result.HasValue ? $"beacon at {result.Value.HeadingDegrees:0} deg, {result.Value.AmplitudeDb:0.0} dB" : "beacon at ?"));
         }
 
         private void Report(GuidanceCue cue, float? distance)

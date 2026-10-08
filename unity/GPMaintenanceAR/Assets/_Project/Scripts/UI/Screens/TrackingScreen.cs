@@ -29,7 +29,7 @@ namespace GP.UI.Screens
         private bool _beaconOnly;
         private bool _beaconArrow;
         private GuidanceCue _lastCue = GuidanceCue.None;
-        private BeaconSearch _search = BeaconSearch.NeedMoreWalking;
+        private BeaconSearch _search = BeaconSearch.NeedTurn;
         private float? _arDistance;
 
         // Bumped whenever the screen hides or guidance stops. Async work started under an older
@@ -253,9 +253,8 @@ namespace GP.UI.Screens
         // Shown until the readings from a few spots are enough to point the arrow.
         private static string SearchText(BeaconSearch search) => search switch
         {
-            BeaconSearch.NeedSideways => "Now take a few steps to the side",
             BeaconSearch.Found => "Hold the phone up and look ahead",
-            _ => "Walk a few steps so I can find the direction",
+            _ => "Hold the phone in front of you and turn slowly once all the way round",
         };
 
         private void OnBeaconReading()

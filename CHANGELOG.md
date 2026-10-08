@@ -44,12 +44,15 @@ while tracking the beacon says "tool close" and "reached" next to the AR arrows.
   has: those are found by their beacon alone (getting closer, distance, reached), while tools in
   storage keep the AR arrows to their shelf. Beacon-only tracking shows the camera with a big
   signal meter (distance and a bar that fills as you get closer) instead of a black screen.
-- Phone app: an AR arrow for tools found by their beacon. While the user walks, the phone pairs
-  its AR-tracked position (no marker needed) with the beacon's signal and works out which way the
-  signal gets stronger (`BeaconLocator` fits a sloped plane through the recent readings and only
-  points once the slope stands out from the noise); the arrow points that way and keeps
-  correcting. Until then it asks the user to walk a few steps, or to step sideways after walking
-  in a straight line. Each reading is written to the phone's log for tuning on site.
+- Phone app: an AR arrow for tools found by their beacon. The user turns slowly once on the
+  spot; their body blocks the signal from behind, so it is strongest facing the beacon.
+  `BeaconSweep` fits a wave through the readings of the turn and the arrow points at its peak,
+  keeping that direction in the room via AR tracking, and asks for a new turn after 4 m. Tried
+  first: working the direction out from distances or from the signal's slope while walking;
+  both failed on site because the signal jumps too much. Each reading is saved to
+  `beacon-trace.csv` on the phone (development builds) for tuning.
+- Android plugin: the signal is smoothed over time (about 1 s) rather than per reading, with
+  single spikes outvoted, so it no longer lags about three seconds behind a once-a-second beacon.
 - Docs: ADR 0004 and 0005, beacon setup guide (`docs/setup/ble-beacons.md`).
 
 ### Removed

@@ -18,20 +18,44 @@ class RssiSmootherTest {
     }
 
     @Test
-    fun oneSpikeMovesTheValueOnlyALittle() {
-        val s = RssiSmoother(alpha = 0.3, maxStepDb = 8.0)
+    fun oneSpikeIsIgnored() {
+        val s = RssiSmoother()
         s.add(-80, 0)
-        // A 30 dB jump is capped to 8 dB, then 30% of that is applied.
-        assertEquals(-77.6, s.add(-50, 100), 0.001)
+        s.add(-80, 100)
+        // A single 30 dB jump is outvoted by the readings around it.
+        assertEquals(-80.0, s.add(-50, 200), 0.001)
+        assertTrue(s.add(-80, 300) <= -80.0 + 0.001)
     }
 
     @Test
-    fun aRealChangeIsFollowedWithinAFewSeconds() {
+    fun aJumpThatLastsIsFollowed() {
         val s = RssiSmoother()
-        s.add(-85, 0)
-        var last = 0.0
-        for (i in 1..15) last = s.add(-60, i * 200L)
-        assertTrue("expected close to -60, got $last", last > -62)
+        s.add(-80, 0)
+        s.add(-60, 1_000)
+        assertTrue(s.add(-60, 2_000) > -75)
+    }
+
+    @Test
+    fun followsARealChangeInAboutTwoSecondsHoweverOftenTheBeaconBroadcasts() {
+        for (intervalMs in listOf(100L, 1_000L)) {
+            val s = RssiSmoother()
+            s.add(-85, 0)
+            var t = 0L
+            var last = 0.0
+            while (t < 2_500) {
+                t += intervalMs
+                last = s.add(-60, t)
+            }
+            assertTrue("interval $intervalMs: expected near -60, got $last", last > -64)
+        }
+    }
+
+    @Test
+    fun aReadingSoonAfterTheLastCountsLessThanOneAfterAPause() {
+        fun primed() = RssiSmoother().apply { add(-80, 0); add(-70, 100); add(-70, 200) }
+        val quick = primed().add(-70, 300)
+        val slow = primed().add(-70, 1_200)
+        assertTrue(slow > quick)
     }
 
     @Test
