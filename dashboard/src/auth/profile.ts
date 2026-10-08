@@ -6,9 +6,9 @@ import type { UserProfile } from "../lib/types";
 export type ProfileCheck = { ok: true; profile: UserProfile } | { ok: false; reason: string };
 
 export const ACCESS_MESSAGES = {
-  noProfile: "This account isn't set up in Shelfie yet. Ask an admin to add you.",
+  noProfile: "This account isn't set up in Shelfinder yet. Ask an admin to add you.",
   disabled: "This account is turned off. Ask an admin to turn it back on.",
-  wrongRole: "This account can't use the dashboard. Employees use the Shelfie phone app.",
+  wrongRole: "This account can't use the dashboard. Employees use the Shelfinder phone app.",
   idle: "You were signed out after 30 minutes without activity.",
 } as const;
 
