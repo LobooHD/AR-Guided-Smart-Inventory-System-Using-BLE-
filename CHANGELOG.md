@@ -36,6 +36,9 @@ while tracking the beacon says "tool close" and "reached" next to the AR arrows.
 - Firebase: the app is connected to the real project `shelfie-f62d5` (database in me-central2,
   Dammam). The Unity project now loads the Firebase SDK 13.17.0 (App, Auth, Firestore) from
   `ThirdParty/`, and the Firebase code compiles against it for the first time.
+- Unity: **GP > Build Test APK** applies the Android settings, fetches the Android libraries and
+  builds `Builds/Shelfinder-test.apk` in one step. First build installed and started on a
+  Galaxy S23 Ultra (Android 14).
 - Docs: ADR 0004 and 0005, beacon setup guide (`docs/setup/ble-beacons.md`).
 
 ### Removed

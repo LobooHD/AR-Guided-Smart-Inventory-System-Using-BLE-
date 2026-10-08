@@ -28,6 +28,15 @@ unity/GPMaintenanceAR/*.slnx
 crashlytics-build.properties
 # Firebase Unity SDK tarballs are downloaded per machine (see docs/setup)
 unity/GPMaintenanceAR/ThirdParty/
+# Made by the Firebase SDK from google-services.json at build time; they hold the project keys.
+unity/GPMaintenanceAR/Assets/StreamingAssets/google-services-desktop.json*
+unity/GPMaintenanceAR/Assets/Plugins/Android/FirebaseApp.androidlib*
+unity/GPMaintenanceAR/Assets/google-services.json.meta
+# Copies of the Firebase Android libraries and Unity temp files, recreated on every build.
+unity/GPMaintenanceAR/Assets/GeneratedLocalRepo*
+unity/GPMaintenanceAR/.utmp/
+# Built from android/gp-native; copy it in as in docs/setup/getting-started.md.
+unity/GPMaintenanceAR/Assets/Plugins/Android/gp-native.aar*
 
 # ---------- .NET test harness ----------
 unity/CoreTests/bin/
