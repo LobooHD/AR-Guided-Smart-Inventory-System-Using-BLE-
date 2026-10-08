@@ -14,7 +14,7 @@ namespace GP.Core.Tests
         private static readonly UserProfile DisabledAdmin = new UserProfile("d2", "Off", "d2@gp.test", "D2", UserRole.Admin, false);
 
         private static Equipment Tool(EquipmentStatus status, EquipmentCondition condition, string holder = null, string location = "l") =>
-            new Equipment("x", "Tool", "Kit", "S", "04A1B2C3", location, status, condition, holder, holder, holder, holder, null);
+            new Equipment("x", "Tool", "Kit", "S", "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:1:1", location, status, condition, holder, holder, holder, holder, null);
 
         [Test]
         public void AnyActiveUserCanIssueAGoodAvailableTool()

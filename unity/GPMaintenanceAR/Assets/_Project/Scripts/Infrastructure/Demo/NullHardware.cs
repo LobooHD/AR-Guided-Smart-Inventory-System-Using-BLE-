@@ -4,24 +4,18 @@ using GP.Core.Services;
 
 namespace GP.Infrastructure.Demo
 {
-    /// <summary>Stand-in for the NFC reader in the Editor, where there is no radio to talk to.</summary>
-    public sealed class NullTagReader : ITagReader
-    {
-        public bool IsSupported => false;
-        public bool IsEnabled => false;
-        public event Action<string> TagScanned { add { } remove { } }
-        public void StartListening() { }
-        public void StopListening() { }
-    }
-
-    /// <summary>Stand-in for the beacon scanner in the Editor. Guidance runs on AR alone.</summary>
+    /// <summary>
+    /// Stand-in for the beacon scanner in the Editor, where there is no Bluetooth radio to talk to.
+    /// The app runs without "Tools near you" or opening a tool by holding the phone to it.
+    /// </summary>
     public sealed class NullBeaconScanner : IBeaconScanner
     {
         public bool IsSupported => false;
         public bool IsEnabled => false;
+        public bool HasPermission => false;
         public event Action<string, BeaconProximity> ProximityChanged { add { } remove { } }
         public void RequestPermissions(Action<bool> onDone) => onDone?.Invoke(false);
-        public void Start(string beaconId) { }
+        public void Start(string projectUuid) { }
         public void Stop() { }
     }
 }

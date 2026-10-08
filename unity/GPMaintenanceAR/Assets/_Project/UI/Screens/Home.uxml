@@ -11,8 +11,9 @@
         </ui:VisualElement>
         <ui:VisualElement class="gp-grow">
             <ui:VisualElement class="gp-card">
-                <ui:Label text="Scan a tool" class="gp-label" />
-                <ui:Label name="scan-hint" text="Hold the back of the phone against the tool's tag." class="gp-label--muted" />
+                <ui:Label text="Tools near you" class="gp-label" />
+                <ui:Label name="scan-hint" text="Hold your phone next to a tool to open it." class="gp-label--muted" />
+                <ui:VisualElement name="nearby" class="gp-list" />
             </ui:VisualElement>
             <ui:VisualElement class="gp-card gp-row">
                 <ui:VisualElement class="gp-grow">

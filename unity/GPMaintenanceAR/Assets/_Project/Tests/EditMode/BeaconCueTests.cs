@@ -14,12 +14,20 @@ namespace GP.Core.Tests
             Assert.AreEqual(GuidanceCue.ToolClose, BeaconCue.Blend(arCue, BeaconProximity.Close));
         }
 
-        [Test]
-        public void ABeaconNeverSaysReachedOnItsOwn()
+        [TestCase(GuidanceCue.Left)]
+        [TestCase(GuidanceCue.ToolClose)]
+        [TestCase(GuidanceCue.None)]
+        public void HoldingThePhoneAgainstTheBeaconSaysReached(GuidanceCue arCue)
         {
-            Assert.AreEqual(GuidanceCue.ToolClose, BeaconCue.Blend(GuidanceCue.ToolClose, BeaconProximity.Close));
+            Assert.AreEqual(GuidanceCue.Reached, BeaconCue.Blend(arCue, BeaconProximity.Immediate));
+        }
+
+        [Test]
+        public void ReachedByArStaysReachedWhateverTheBeacon()
+        {
             Assert.AreEqual(GuidanceCue.Reached, BeaconCue.Blend(GuidanceCue.Reached, BeaconProximity.Close));
             Assert.AreEqual(GuidanceCue.Reached, BeaconCue.Blend(GuidanceCue.Reached, BeaconProximity.Far));
+            Assert.AreEqual(GuidanceCue.Reached, BeaconCue.Blend(GuidanceCue.Reached, BeaconProximity.Unknown));
         }
 
         [TestCase(BeaconProximity.Far)]
@@ -35,6 +43,7 @@ namespace GP.Core.Tests
         [TestCase("FAR", BeaconProximity.Far)]
         [TestCase("NEAR", BeaconProximity.Near)]
         [TestCase("CLOSE", BeaconProximity.Close)]
+        [TestCase("IMMEDIATE", BeaconProximity.Immediate)]
         [TestCase("close", BeaconProximity.Unknown)]
         [TestCase("", BeaconProximity.Unknown)]
         [TestCase(null, BeaconProximity.Unknown)]

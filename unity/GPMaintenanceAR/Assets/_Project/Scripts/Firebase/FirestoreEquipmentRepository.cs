@@ -45,10 +45,10 @@ namespace GP.Firebase
             return snapshot.Exists ? FirestoreMapping.ToEquipment(snapshot) : null;
         }
 
-        public async Task<Equipment> FindByTagAsync(string normalizedTagId)
+        public async Task<Equipment> FindByBeaconAsync(string normalizedBeaconId)
         {
-            var tag = await _db.Collection(FirestorePaths.Tags).Document(normalizedTagId).GetSnapshotAsync();
-            if (!tag.Exists || !tag.TryGetValue<string>("equipmentId", out var equipmentId)) return null;
+            var link = await _db.Collection(FirestorePaths.Beacons).Document(normalizedBeaconId).GetSnapshotAsync();
+            if (!link.Exists || !link.TryGetValue<string>("equipmentId", out var equipmentId)) return null;
             return await GetAsync(equipmentId);
         }
 

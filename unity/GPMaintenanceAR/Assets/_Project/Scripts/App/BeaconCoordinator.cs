@@ -1,0 +1,66 @@
+using System;
+using GP.Core.Navigation;
+using GP.Core.Services;
+using GP.UI;
+using UnityEngine;
+
+namespace GP.App
+{
+    /// <summary>
+    /// Turns beacon readings into what the user sees. Every change feeds "Tools near you".
+    /// Holding the phone against a tool (the beacon reads "immediate") opens that tool's page from
+    /// anywhere in the app once signed in, the way a chip tap used to, except while tracking that
+    /// same tool, where guidance shows "you've reached the equipment" instead.
+    /// Nothing opens on the login screen, so nobody can browse equipment without signing in.
+    /// </summary>
+    internal sealed class BeaconCoordinator : IDisposable
+    {
+        private readonly IBeaconScanner _scanner;
+        private readonly ScreenServices _services;
+        private readonly ScreenRouter _router;
+        private readonly ScanDebouncer _debouncer = new ScanDebouncer();
+
+        public BeaconCoordinator(IBeaconScanner scanner, ScreenServices services, ScreenRouter router)
+        {
+            _scanner = scanner;
+            _services = services;
+            _router = router;
+            _scanner.ProximityChanged += OnProximity;
+        }
+
+        public void Dispose() => _scanner.ProximityChanged -= OnProximity;
+
+        private void OnProximity(string beaconId, BeaconProximity proximity)
+        {
+            _services.Nearby.Update(beaconId, proximity);
+            if (proximity == BeaconProximity.Immediate) OpenTool(beaconId);
+        }
+
+        private async void OpenTool(string beaconId)
+        {
+            if (_services.CurrentUser == null) return;
+            // The reading can flicker in and out of "immediate" while the phone is held there.
+            if (!_debouncer.ShouldHandle(beaconId, DateTime.UtcNow)) return;
+            if (_services.Guidance.IsTracking(beaconId)) return;
+
+            try
+            {
+                var item = await _services.Equipment.FindByBeaconAsync(beaconId);
+                // The person may have signed out while the lookup was running.
+                if (_services.CurrentUser == null) return;
+                if (item == null)
+                {
+                    // Not logging the beacon id on purpose: logs end up in bug reports.
+                    _router.Navigate(ScreenId.EquipmentDetail, UnknownBeacon.Instance);
+                    return;
+                }
+                if (_router.IsShowing(ScreenId.EquipmentDetail, item.Id)) return;
+                _router.Navigate(ScreenId.EquipmentDetail, item.Id);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"Beacon lookup failed: {e.GetType().Name}");
+            }
+        }
+    }
+}

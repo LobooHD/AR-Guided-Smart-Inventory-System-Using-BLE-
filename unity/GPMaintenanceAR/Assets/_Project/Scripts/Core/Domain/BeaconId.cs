@@ -11,6 +11,12 @@ namespace GP.Core.Domain
     /// </summary>
     public static class BeaconId
     {
+        /// <summary>
+        /// The UUID every GP beacon broadcasts (docs/setup/ble-beacons.md). The app only listens for
+        /// beacons with this UUID; the major and minor numbers tell the tools apart.
+        /// </summary>
+        public const string ProjectUuid = "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C";
+
         private const int UuidHexLength = 32;
         private const int MaxNumber = 0xFFFF;
 

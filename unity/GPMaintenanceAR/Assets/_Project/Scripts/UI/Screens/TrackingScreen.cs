@@ -152,7 +152,7 @@ namespace GP.UI.Screens
 
                     _cue.text = "Looking for the marker...";
                     SetVisible(_markerHint, !_services.Guidance.HasOrigin);
-                    _services.Guidance.Begin(location, item.NfcTagId, item.BeaconId);
+                    _services.Guidance.Begin(location, item.BeaconId);
                 });
             }
             catch (Exception)
@@ -182,7 +182,7 @@ namespace GP.UI.Screens
             GuidanceCue.Right => "Turn right",
             GuidanceCue.Backward => "Turn around",
             GuidanceCue.Reached => "You've reached the equipment",
-            GuidanceCue.ToolClose => "Tool close. Tap its chip to confirm",
+            GuidanceCue.ToolClose => "Tool close. Hold your phone next to it to confirm",
             // No arrow yet: either the marker hasn't been seen, or the phone points at the floor.
             _ => hasOrigin ? "Hold the phone up and look ahead" : "Looking for the marker...",
         };

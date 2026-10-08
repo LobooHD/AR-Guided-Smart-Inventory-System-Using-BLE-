@@ -14,13 +14,12 @@ namespace GP.Firebase
             return new Equipment(
                 doc.Id,
                 Str(d, "name"), Str(d, "category"), Str(d, "serialNumber"),
-                Str(d, "nfcTagId"), Str(d, "locationId"),
+                Str(d, "beaconId"), Str(d, "locationId"),
                 Str(d, "status") == "issued" ? EquipmentStatus.Issued : EquipmentStatus.Available,
                 ParseCondition(Str(d, "condition")),
                 Str(d, "holderUid"), Str(d, "holderName"),
                 Str(d, "lastUserUid"), Str(d, "lastUserName"),
-                Time(d, "updatedAt"),
-                Str(d, "beaconId"));
+                Time(d, "updatedAt"));
         }
 
         public static UserProfile ToUser(DocumentSnapshot doc)

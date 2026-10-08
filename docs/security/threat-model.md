@@ -25,23 +25,21 @@ collection against every kind of caller.
 | 4 | Tampering | Two people issue the same tool at once | Transaction re-reads status; rules reject `issued → issued` | `FirestoreEquipmentRepository`, `equipment-repo.ts` |
 | 5 | Repudiation | "I never had that wrench", or an admin changes custody and blames someone else | Append-only `trackingLogs`, server timestamps, `updatedBy` is always the caller, write-once notes, no log without a real change | rules: `stampedNow`, `hasMatchingNewLog`, `update, delete: if false` |
 | 6 | Tampering | Log or note carries made-up or oversized data | Logs copy the tool's place; notes must match the tool's condition, belong to an existing tool, and hold 1 to 500 real characters; every field has a type and size | `firestore.rules`, penetration tests "poisoning the history", "condition notes" |
-| 7 | Tampering | A chip opens the wrong tool | `tags/{chip}` and the tool must point at each other; chip ids are hex only | `firestore.rules` (`validChipLink`, `chipLinked`) |
+| 7 | Tampering | A beacon opens the wrong tool | `beacons/{id}` and the tool must point at each other, so one beacon can't belong to two tools | `firestore.rules` (`validBeaconLink`, `beaconLinked`) |
 | 8 | Information disclosure | Signed-out user reads inventory | Every read needs an active profile | rules `isActive()`, access matrix |
 | 9 | Information disclosure | Employee lists everyone's history | Employees may only query their own logs | rules + tests |
 | 10 | Information disclosure | Password left on phone | Never stored; only email + flag in PlayerPrefs; password field cleared on hide | `PlayerPrefsSessionPreferences`, `LoginScreen` |
 | 11 | Information disclosure | Dashboard left signed in on a shared PC | Without "Keep me signed in" the session lives only as long as the tab and ends after 30 idle minutes | `dashboard/src/auth/firebase-session.ts`, `idle-timer.ts` |
 | 12 | Elevation of privilege | Admin switched off or demoted while their dashboard is open | The dashboard watches its own profile live and signs out or drops the admin parts at once; the rules refuse anyway | `dashboard/src/auth/session.ts` + tests |
-| 13 | Spoofing | Cloned NFC tag | Accepted risk for the prototype; upgrade path is NTAG 424 DNA signed reads | ADR 0002 |
+| 13 | Spoofing | Someone broadcasts a copy of a tool's iBeacon id, to open its page or fake "reached" | Accepted for the prototype: both only show information. Issuing, returning and condition changes need the signed-in user to press a button, and the rules check who they are | ADR 0005 |
 | 14 | Injection | Tool name containing HTML/script shows on dashboard | Text nodes only; `el()` refuses event-handler attributes, inline styles and script URLs; ESLint bans `innerHTML`, `document.write`, `eval`; CSP on hosting | `dashboard/src/lib/dom.ts` + tests, `eslint.config.js`, `firebase.json` |
-| 15 | Injection | Malformed tag id used as a document path | `TagId.TryNormalize` allows hex only (4 to 10 bytes); the rules check the same shape | `TagId.cs`, `firestore.rules`, tests |
+| 15 | Injection | Malformed beacon id used as a document path | `BeaconId.TryNormalize` (C#) and `IBeaconId.parse` (Kotlin) accept only `UUID:major:minor`; the rules check the same shape | `BeaconId.cs`, `IBeaconId.kt`, `firestore.rules`, tests |
 | 16 | Denial of service | Huge note text or log flooding | Size caps on every text field; no log without a real change | `firestore.rules` |
 | 17 | Information disclosure | Dashboard errors reveal internals | Firebase error codes are mapped to plain sentences; raw messages are never shown | `dashboard/src/lib/errors.ts` + tests |
 | 18 | Spoofing | A build meant for the emulators goes online and sends passwords to the visitor's own machine | An emulator build refuses to start on anything but localhost | `dashboard/src/config.ts` + tests |
 | 19 | Supply chain | Vulnerable or tampered dependency | Lockfiles, `npm ci`, Dependabot, `npm audit` in CI, Gradle wrapper validation | `.github/` |
 | 20 | Secret leak | `google-services.json` or service key pushed | `.gitignore` + gitleaks in CI | `.gitignore`, `ci.yml` |
-| 21 | Privacy | Over-broad permissions | The app asks for NFC (install-time), and for the camera, Bluetooth scan and precise location only when tracking starts. Bluetooth is listen-only (never connects), only the tools' own beacons are reported, and nothing from the scan is stored or uploaded ([ADR 0004](../adr/0004-ble-beacons-for-proximity.md)). The hosting `Permissions-Policy` turns off camera, microphone and location for the dashboard | `AndroidPermissionGate`, `AndroidBeaconScanner`, `AndroidManifest.xml`, `firebase.json` |
-| 22 | Spoofing | Someone broadcasts a copy of a tool's iBeacon id | Accepted for the prototype: the beacon only drives the "getting closer" hint, never a status change; "reached" still needs the chip or the AR distance | ADR 0004, `BeaconTracker.kt` |
-| 23 | Injection | Malformed beacon id from the database | The rules accept only `UUID:major:minor` (`isBeaconId`), the seed checks the same, and `IBeaconId.parse` drops anything else from the watch list | `firestore.rules`, `seed/validate.ts`, `IBeaconId.kt` + tests |
+| 21 | Privacy | Over-broad permissions | The app asks for Bluetooth scan and precise location after sign-in, and for the camera only when tracking starts. Bluetooth is listen-only (never connects), only beacons with the project UUID are reported, and nothing from the scan is stored or uploaded ([ADR 0005](../adr/0005-beacons-replace-rfid.md)). The hosting `Permissions-Policy` turns off camera, microphone and location for the dashboard | `AndroidPermissionGate`, `AndroidBeaconScanner`, `AndroidManifest.xml`, `firebase.json` |
 
 ## Known gaps (accepted for now)
 
@@ -66,4 +64,4 @@ collection against every kind of caller.
 - [ ] New collection or field has a rule
 - [ ] Rule has an allow test and a deny test, and a row in `access-matrix.rules.test.ts`
 - [ ] Refused writes stay under the rules budget (`budget.rules.test.ts`)
-- [ ] No new `innerHTML`, no new secrets, no logging of tag ids or emails
+- [ ] No new `innerHTML`, no new secrets, no logging of beacon ids or emails

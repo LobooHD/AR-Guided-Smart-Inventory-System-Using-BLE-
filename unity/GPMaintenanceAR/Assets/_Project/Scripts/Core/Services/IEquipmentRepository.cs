@@ -16,8 +16,8 @@ namespace GP.Core.Services
 
         Task<Equipment> GetAsync(string equipmentId);
 
-        /// <summary>Returns null when no tool owns this tag.</summary>
-        Task<Equipment> FindByTagAsync(string normalizedTagId);
+        /// <summary>Returns null when no tool carries this beacon.</summary>
+        Task<Equipment> FindByBeaconAsync(string normalizedBeaconId);
 
         Task<IReadOnlyList<ConditionNote>> GetLatestNotesAsync(string equipmentId, int count);
 

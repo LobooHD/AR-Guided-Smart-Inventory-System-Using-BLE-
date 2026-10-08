@@ -4,8 +4,8 @@ namespace GP.Core.Navigation
     public sealed class GuidanceSettings
     {
         /// <summary>
-        /// Within this many metres we say "you've reached the equipment". Tapping the tool's
-        /// RFID chip also says it, whatever the AR distance.
+        /// Within this many metres we say "you've reached the equipment". Holding the phone against
+        /// the tool's beacon also says it, whatever the AR distance.
         /// </summary>
         public float ReachedDistance { get; set; } = 1.0f;
 

@@ -1,8 +1,8 @@
 # GP: AR-guided maintenance and smart inventory
 
 An Android app that helps oilfield technicians find tools and keep inventory honest.
-Tap a tool's NFC tag to open its page, issue or return it, read the technician's condition
-notes, and follow AR arrows to any tool. An admin dashboard shows the same data live.
+Hold the phone next to a tool to open its page (or pick it from "Tools near you"), issue or
+return it, read the technician's condition notes, and follow AR arrows to any tool. An admin dashboard shows the same data live.
 
 > Status: **0.2.0 prototype.** The scaffold has been through a bug and security audit; see
 > [docs/security/audit-2026-10.md](docs/security/audit-2026-10.md).
@@ -12,7 +12,7 @@ notes, and follow AR arrows to any tool. An admin dashboard shows the same data 
 
 ```mermaid
 flowchart LR
-    Tags["RFID (NFC) chip<br/>on each tool"] -. tap .-> App["Unity AR app<br/>(Samsung phone)"]
+    Tags["Bluetooth beacon<br/>on each tool"] -. "iBeacon broadcast" .-> App["Unity AR app<br/>(Samsung phone)"]
     App <--> FB["Firebase<br/>Auth + Firestore + Rules"]
     Dash["Admin dashboard<br/>(browser)"] <--> FB
 ```
@@ -23,7 +23,7 @@ flowchart LR
 |---|---|
 | `unity/GPMaintenanceAR/` | Unity 6 LTS project: screens, AR guidance, Firebase client |
 | `unity/CoreTests/` | Runs the Unity core logic tests with plain .NET (used by CI) |
-| `android/gp-native/` | Kotlin Android library: RFID (NFC) chip reader and BLE beacon scanner for Unity |
+| `android/gp-native/` | Kotlin Android library: BLE beacon scanner for Unity |
 | `firebase/` | Firestore rules, rules tests, indexes, seed data |
 | `dashboard/` | Admin web dashboard (Vite + TypeScript) |
 | `docs/` | Research, ADRs, architecture, schema, design, security, setup |
@@ -46,18 +46,17 @@ Unity creates `.meta` files on first open; commit them.
 ## Key decisions
 
 - **Firebase**, not a local-only database, because the app and dashboard share data. Firestore's offline cache covers dead zones. [ADR 0001](docs/adr/0001-firebase-firestore-over-local-db.md)
-- **RFID chips only.** One NFC RFID chip per tool (Samsung phones read 13.56 MHz chips natively). AR arrows lead to the stored spot and a chip tap confirms it. [ADR 0002](docs/adr/0002-rfid-chips-only.md)
-- **Plus a Bluetooth beacon per tool** for a live "getting closer" hint while tracking. The phone only listens; each beacon is set up with "Run in RAM" and never burned. [ADR 0004](docs/adr/0004-ble-beacons-for-proximity.md)
+- **One Bluetooth beacon per tool, no RFID chips.** The phone listens for the tools' iBeacons: holding it next to a tool opens the tool's page, "Tools near you" lists what is close, and while tracking the beacon says "tool close" and "reached" next to the AR arrows. Each beacon is set up with "Run in RAM" and never burned. [ADR 0004](docs/adr/0004-ble-beacons-for-proximity.md), [ADR 0005](docs/adr/0005-beacons-replace-rfid.md)
 - **UI Toolkit** so the black and cyan theme is one file. [ADR 0003](docs/adr/0003-unity-ui-toolkit.md)
 
 ## Tests
 
 | Suite | Count | Runs with |
 |---|---|---|
-| Unity core logic (guidance, beacons, tags, remember me, permissions, scans, search, notes) | 105 | `dotnet test unity/CoreTests` |
+| Unity core logic (guidance, beacons, nearby list, remember me, permissions, search, notes) | 100 | `dotnet test unity/CoreTests` |
 | Firestore rules and seed (penetration tests, access matrix, transitions, budget, seed data) | 297 | `cd firebase && npm test` |
 | Dashboard logic (config, session races, permissions, search, mapping, XSS guard, idle sign-out) | 72 | `cd dashboard && npm test` |
-| Android plugin (tag id hex, iBeacon ids, signal smoothing, proximity) | 27 | `./gradlew :nativebridge:testDebugUnitTest` |
+| Android plugin (iBeacon ids, signal smoothing, proximity, beacon tracking) | 33 | `./gradlew :nativebridge:testDebugUnitTest` |
 
 The October 2026 audit (bugs, security findings, how each was tested) is in
 [docs/security/audit-2026-10.md](docs/security/audit-2026-10.md).

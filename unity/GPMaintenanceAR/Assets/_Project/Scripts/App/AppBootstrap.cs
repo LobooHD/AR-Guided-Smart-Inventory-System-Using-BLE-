@@ -1,5 +1,6 @@
 using System;
 using GP.AR;
+using GP.Core.Domain;
 using GP.Core.Services;
 using GP.Infrastructure.Android;
 using GP.Infrastructure.Persistence;
@@ -24,9 +25,10 @@ namespace GP.App
         [Tooltip("Parent of AR Session and XR Origin. Kept off until the Tracking screen needs the camera.")]
         [SerializeField] private GameObject arRoot;
 
-        private ITagReader _tagReader;
         private IBeaconScanner _beacons;
-        private ScanCoordinator _scans;
+        private BeaconCoordinator _beaconCoordinator;
+        private ScreenServices _services;
+        private bool _askedForBeacons;
 
         private async void Start()
         {
@@ -44,15 +46,16 @@ namespace GP.App
                     return;
                 }
 
-                _tagReader = HardwareFactory.CreateTagReader();
                 _beacons = HardwareFactory.CreateBeaconScanner();
-                guidance.UseBeaconScanner(_beacons);
+                var nearby = new NearbyBeacons();
+                guidance.UseNearbyBeacons(nearby);
                 var session = new SessionStartup(auth, new PlayerPrefsSessionPreferences());
-                services = new ScreenServices(session, equipment, guidance, _tagReader);
+                services = new ScreenServices(session, equipment, guidance, _beacons, nearby);
+                _services = services;
                 router = BuildRouter(services);
+                router.Navigated += OnNavigated;
 
-                _scans = new ScanCoordinator(_tagReader, services, router);
-                _tagReader.StartListening();
+                _beaconCoordinator = new BeaconCoordinator(_beacons, services, router);
             }
             catch (Exception e)
             {
@@ -103,34 +106,61 @@ namespace GP.App
         }
 
         // Asks right before the camera is needed, so the reason is obvious.
-        // The AR root only switches on once access is granted. Bluetooth and location are asked
-        // next, for the tool's beacon; saying no to them still leaves the AR arrows working.
+        // The AR root only switches on once access is granted.
         private void PrepareCamera(Action<bool> onReady)
         {
             AndroidPermissionGate.RequestCamera(granted =>
             {
                 arRoot.SetActive(granted);
-                if (!granted || !_beacons.IsSupported)
-                {
-                    onReady(granted);
-                    return;
-                }
-                _beacons.RequestPermissions(_ => onReady(true));
+                onReady(granted);
             });
         }
 
-        // Android reader mode stops when the app leaves the foreground, so re-arm it on return.
+        // Beacons are listened for while someone is signed in. Home is where every signed-in
+        // session starts, so that is where we ask for Bluetooth (once per run, so a "no" is not
+        // asked again every time Home opens). The login screen stops it.
+        private void OnNavigated(ScreenId screen)
+        {
+            if (screen == ScreenId.Login)
+            {
+                _beacons.Stop();
+                _services.Nearby.Clear();
+                return;
+            }
+            if (screen != ScreenId.Home || _services.CurrentUser == null || !_beacons.IsSupported) return;
+
+            if (_beacons.HasPermission)
+            {
+                _beacons.Start(BeaconId.ProjectUuid);
+                return;
+            }
+            if (_askedForBeacons) return;
+            _askedForBeacons = true;
+            _beacons.RequestPermissions(granted =>
+            {
+                if (granted && _services.CurrentUser != null) _beacons.Start(BeaconId.ProjectUuid);
+            });
+        }
+
+        // Scanning stops while the app is in the background, to save the battery and because
+        // nobody is looking at the screen.
         private void OnApplicationPause(bool paused)
         {
-            if (_tagReader == null) return;
-            if (paused) _tagReader.StopListening();
-            else _tagReader.StartListening();
+            if (_beacons == null || _services == null) return;
+            if (paused)
+            {
+                _beacons.Stop();
+                _services.Nearby.Clear();
+            }
+            else if (_services.CurrentUser != null && _beacons.HasPermission)
+            {
+                _beacons.Start(BeaconId.ProjectUuid);
+            }
         }
 
         private void OnDestroy()
         {
-            _scans?.Dispose();
-            (_tagReader as IDisposable)?.Dispose();
+            _beaconCoordinator?.Dispose();
             (_beacons as IDisposable)?.Dispose();
         }
     }

@@ -33,11 +33,11 @@ namespace GP.Infrastructure.Demo
 
             _items = new[]
             {
-                Make("eq-pipe-wrench", "Pipe Wrench 24in", "Hand tool", "PW-24-001", "04A1B2C3D4E501", "loc-shelf-a1", EquipmentCondition.Good, "demo-employee", "Employee One"),
-                Make("eq-torque-wrench", "Torque Wrench 1/2in Drive", "Hand tool", "TW-12-002", "04A1B2C3D4E502", "loc-shelf-a1", EquipmentCondition.Good),
-                Make("eq-pressure-gauge", "Pressure Gauge 0-5000 psi", "Instrument", "PG-5K-003", "04A1B2C3D4E503", "loc-shelf-a2", EquipmentCondition.Good),
-                Make("eq-gas-detector", "Portable H2S Gas Detector", "Safety", "GD-H2S-004", "04A1B2C3D4E504", "loc-cabinet-b", EquipmentCondition.Damaged),
-                Make("eq-field-toolbox", "Field Toolbox", "Kit", "TB-FLD-005", "04A1B2C3D4E505", "loc-floor-c", EquipmentCondition.Good),
+                Make("eq-pipe-wrench", "Pipe Wrench 24in", "Hand tool", "PW-24-001", "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:1:1", "loc-shelf-a1", EquipmentCondition.Good, "demo-employee", "Employee One"),
+                Make("eq-torque-wrench", "Torque Wrench 1/2in Drive", "Hand tool", "TW-12-002", "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:1:2", "loc-shelf-a1", EquipmentCondition.Good),
+                Make("eq-pressure-gauge", "Pressure Gauge 0-5000 psi", "Instrument", "PG-5K-003", "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:1:3", "loc-shelf-a2", EquipmentCondition.Good),
+                Make("eq-gas-detector", "Portable H2S Gas Detector", "Safety", "GD-H2S-004", "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:1:4", "loc-cabinet-b", EquipmentCondition.Damaged),
+                Make("eq-field-toolbox", "Field Toolbox", "Kit", "TB-FLD-005", "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:1:5", "loc-floor-c", EquipmentCondition.Good),
             }.ToDictionary(e => e.Id);
 
             _notes["eq-gas-detector"] = new List<ConditionNote>
@@ -57,8 +57,8 @@ namespace GP.Infrastructure.Demo
         public Task<Equipment> GetAsync(string equipmentId) =>
             Task.FromResult(equipmentId != null && _items.TryGetValue(equipmentId, out var item) ? item : null);
 
-        public Task<Equipment> FindByTagAsync(string normalizedTagId) =>
-            Task.FromResult(_items.Values.FirstOrDefault(e => e.NfcTagId == normalizedTagId));
+        public Task<Equipment> FindByBeaconAsync(string normalizedBeaconId) =>
+            Task.FromResult(_items.Values.FirstOrDefault(e => e.BeaconId == normalizedBeaconId));
 
         public Task<IReadOnlyList<ConditionNote>> GetLatestNotesAsync(string equipmentId, int count)
         {
@@ -107,9 +107,9 @@ namespace GP.Infrastructure.Demo
             return Task.CompletedTask;
         }
 
-        private static Equipment Make(string id, string name, string category, string serial, string tag, string location,
+        private static Equipment Make(string id, string name, string category, string serial, string beaconId, string location,
             EquipmentCondition condition, string holderUid = null, string holderName = null) =>
-            new Equipment(id, name, category, serial, tag, location,
+            new Equipment(id, name, category, serial, beaconId, location,
                 holderUid == null ? EquipmentStatus.Available : EquipmentStatus.Issued, condition,
                 holderUid, holderName, null, null, DateTime.UtcNow);
 
@@ -119,7 +119,7 @@ namespace GP.Infrastructure.Demo
         private void Replace(Equipment old, EquipmentStatus status, EquipmentCondition condition,
             string holderUid, string holderName, string lastUid, string lastName)
         {
-            _items[old.Id] = new Equipment(old.Id, old.Name, old.Category, old.SerialNumber, old.NfcTagId,
+            _items[old.Id] = new Equipment(old.Id, old.Name, old.Category, old.SerialNumber, old.BeaconId,
                 old.LocationId, status, condition, holderUid, holderName, lastUid, lastName, DateTime.UtcNow);
             Changed?.Invoke(Snapshot());
         }

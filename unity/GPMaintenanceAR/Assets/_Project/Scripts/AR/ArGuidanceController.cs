@@ -9,9 +9,8 @@ namespace GP.AR
     /// <summary>
     /// Runs guidance every frame: where is the camera, where is the tool, and which arrow should
     /// show. The decision-making lives in GP.Core (DirectionResolver, CueStabilizer) so it can be
-    /// unit tested without a phone. Tapping the tool's RFID chip is the final, certain "reached".
-    /// The tool's Bluetooth beacon, when it has one, can say "tool close" (BeaconCue), including
-    /// before the marker has been seen.
+    /// unit tested without a phone. The tool's Bluetooth beacon, when it has one, says "tool close"
+    /// and, with the phone held against it, "reached" (BeaconCue), even before the marker is seen.
     /// </summary>
     public sealed class ArGuidanceController : MonoBehaviour, IGuidanceSession
     {
@@ -24,14 +23,11 @@ namespace GP.AR
         private CueStabilizer _stabilizer;
 
         private bool _active;
-        private bool _confirmedByTag;
-        private string _targetTagId;
         private Vector3 _targetMarkerSpace;
         private GuidanceCue _lastCue = GuidanceCue.None;
         private float? _lastReportedDistance;
-        private IBeaconScanner _beacons;
+        private NearbyBeacons _nearby;
         private string _targetBeaconId;
-        private BeaconProximity _beaconProximity = BeaconProximity.Unknown;
 
         public bool HasOrigin => markerOrigin.HasOrigin;
 
@@ -39,44 +35,25 @@ namespace GP.AR
         public event Action<bool> OriginChanged;
 
         /// <summary>Called once by the app at start-up. Without it guidance runs on AR alone.</summary>
-        public void UseBeaconScanner(IBeaconScanner beacons)
-        {
-            if (_beacons != null) _beacons.ProximityChanged -= OnBeaconProximity;
-            _beacons = beacons;
-            if (_beacons != null) _beacons.ProximityChanged += OnBeaconProximity;
-        }
+        public void UseNearbyBeacons(NearbyBeacons nearby) => _nearby = nearby;
 
-        public void Begin(StorageLocation target, string nfcTagId, string beaconId)
+        public void Begin(StorageLocation target, string beaconId)
         {
             _targetMarkerSpace = new Vector3(target.X, target.Y, target.Z);
-            _targetTagId = nfcTagId;
             _stabilizer.Reset();
             _lastCue = GuidanceCue.None;
             _lastReportedDistance = null;
-            _confirmedByTag = false;
-            _beaconProximity = BeaconProximity.Unknown;
             _targetBeaconId = BeaconId.TryNormalize(beaconId, out var normalizedBeacon) ? normalizedBeacon : null;
-            if (_targetBeaconId != null) _beacons?.Start(_targetBeaconId);
             _active = true;
         }
 
-        public bool TryConfirmTag(string normalizedTagId)
-        {
-            if (!_active || string.IsNullOrEmpty(_targetTagId) || normalizedTagId != _targetTagId) return false;
-
-            // The chip only answers from a few centimetres, so a tap is proof the user is at the tool.
-            _confirmedByTag = true;
-            arrowView.Hide();
-            Report(GuidanceCue.Reached, 0f);
-            return true;
-        }
+        public bool IsTracking(string normalizedBeaconId) =>
+            _active && _targetBeaconId != null && normalizedBeaconId == _targetBeaconId;
 
         public void End()
         {
             _active = false;
-            _targetTagId = null;
             _targetBeaconId = null;
-            _beacons?.Stop();
             arrowView.Hide();
         }
 
@@ -89,12 +66,15 @@ namespace GP.AR
 
         private void Update()
         {
-            if (!_active || _confirmedByTag) return;
+            if (!_active) return;
+
+            // The app listens to beacons all the time, so this is already up to date when tracking starts.
+            var beacon = _nearby?.ProximityOf(_targetBeaconId) ?? BeaconProximity.Unknown;
 
             if (!markerOrigin.HasOrigin)
             {
-                // No marker yet, so no arrow and no distance; the beacon alone can still say "tool close".
-                var beaconOnly = _stabilizer.Push(BeaconCue.Blend(GuidanceCue.None, _beaconProximity));
+                // No marker yet, so no arrow and no distance; the beacon alone can still say "tool close" or "reached".
+                var beaconOnly = _stabilizer.Push(BeaconCue.Blend(GuidanceCue.None, beacon));
                 if (beaconOnly != _lastCue) Report(beaconOnly, null);
                 return;
             }
@@ -103,7 +83,7 @@ namespace GP.AR
             var targetWorld = markerOrigin.ToWorld(_targetMarkerSpace);
             var toTarget = targetWorld - cam.position;
 
-            var raw = BeaconCue.Blend(_resolver.Resolve(cam.forward.x, cam.forward.z, toTarget.x, toTarget.z), _beaconProximity);
+            var raw = BeaconCue.Blend(_resolver.Resolve(cam.forward.x, cam.forward.z, toTarget.x, toTarget.z), beacon);
             var cue = _stabilizer.Push(raw);
             arrowView.Show(cue, targetWorld);
 
@@ -117,21 +97,6 @@ namespace GP.AR
             _lastReportedDistance = distance;
             CueChanged?.Invoke(cue, distance);
         }
-
-        private void OnBeaconProximity(string beaconId, BeaconProximity proximity)
-        {
-            if (_active && beaconId == _targetBeaconId) _beaconProximity = proximity;
-        }
-
-        // Scanning stops while the app is in the background, to save the battery.
-        private void OnApplicationPause(bool paused)
-        {
-            if (!_active || _targetBeaconId == null || _beacons == null) return;
-            if (paused) _beacons.Stop();
-            else _beacons.Start(_targetBeaconId);
-        }
-
-        private void OnDestroy() => UseBeaconScanner(null);
 
         // Only tell the UI about distance changes it can show (0.1 m steps), not every frame.
         private bool DistanceMovedEnough(float distance) =>

@@ -6,9 +6,9 @@ using UnityEngine.Android;
 namespace GP.Infrastructure.Android
 {
     /// <summary>
-    /// Asks for camera access, and for Bluetooth scan and location (the tool's beacon), right before
-    /// AR tracking starts (not at launch), so the user sees why we are asking. Reading RFID chips
-    /// needs no runtime permission.
+    /// Asks for permissions right when they are needed, not at launch, so the user sees why we are
+    /// asking: Bluetooth scan and location after sign-in (the tools' beacons), the camera right
+    /// before AR tracking starts.
     /// </summary>
     public static class AndroidPermissionGate
     {

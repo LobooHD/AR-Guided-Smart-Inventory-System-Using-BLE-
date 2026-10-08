@@ -1,30 +1,40 @@
 using System;
+using System.Collections.Generic;
 using GP.Core.Domain;
 using GP.Core.Navigation;
 using GP.Core.Services;
 using GP.Infrastructure.Threading;
 using UnityEngine;
+using UnityEngine.Android;
 
 namespace GP.Infrastructure.Android
 {
     /// <summary>
     /// Talks to BleBeaconScanner in the gp-native Android library (android/gp-native). The plugin
-    /// smooths the signal and decides far, near or close; this class only passes that on, on
-    /// Unity's main thread, and only when it changes.
+    /// smooths the signal and decides far, near, close or immediate; this class only passes that
+    /// on, on Unity's main thread, and only when it changes.
     /// </summary>
     public sealed class AndroidBeaconScanner : IBeaconScanner, IDisposable
     {
         private const string BridgeClass = "com.gp.nativebridge.ble.BleBeaconScanner";
         private const string ListenerInterface = "com.gp.nativebridge.ble.BeaconListener";
 
+        private readonly Dictionary<string, BeaconProximity> _last = new Dictionary<string, BeaconProximity>();
         private AndroidJavaObject _bridge;
-        private string _beaconId;
-        private BeaconProximity _lastProximity = BeaconProximity.Unknown;
 
         public event Action<string, BeaconProximity> ProximityChanged;
 
         public bool IsSupported => Bridge?.Call<bool>("isSupported") ?? false;
         public bool IsEnabled => Bridge?.Call<bool>("isEnabled") ?? false;
+
+        public bool HasPermission
+        {
+            get
+            {
+                var permissions = RequiredPermissions();
+                return permissions != null && Array.TrueForAll(permissions, Permission.HasUserAuthorizedPermission);
+            }
+        }
 
         private AndroidJavaObject Bridge
         {
@@ -42,8 +52,7 @@ namespace GP.Infrastructure.Android
 
         public void RequestPermissions(Action<bool> onDone)
         {
-            // The plugin knows which permissions this Android version needs (Bluetooth scan exists from Android 12).
-            var permissions = Bridge?.Call<string[]>("requiredPermissions");
+            var permissions = RequiredPermissions();
             if (permissions == null)
             {
                 onDone?.Invoke(false);
@@ -52,30 +61,28 @@ namespace GP.Infrastructure.Android
             AndroidPermissionGate.RequestAll(permissions, onDone);
         }
 
-        public void Start(string beaconId)
+        public void Start(string projectUuid)
         {
-            Stop();
-            if (!BeaconId.TryNormalize(beaconId, out var id) || !IsSupported) return;
-
-            _beaconId = id;
-            _lastProximity = BeaconProximity.Unknown;
-            // Wrapped in object[] so Unity passes one Java String[] instead of spreading it into arguments.
-            Bridge.Call("watch", new object[] { new[] { id } });
-            Bridge.Call("start");
+            if (!IsSupported) return;
+            Bridge.Call("start", projectUuid);
         }
 
         public void Stop()
         {
-            _beaconId = null;
             _bridge?.Call("stop");
+            // Everything heard so far is stale once we stop listening.
+            foreach (var beaconId in new List<string>(_last.Keys)) Raise(beaconId, BeaconProximity.Unknown);
         }
 
         public void Dispose()
         {
-            Stop();
+            _bridge?.Call("stop");
             _bridge?.Dispose();
             _bridge = null;
         }
+
+        // The plugin knows which permissions this Android version needs (Bluetooth scan exists from Android 12).
+        private string[] RequiredPermissions() => Bridge?.Call<string[]>("requiredPermissions");
 
         // The three callbacks below arrive on Android's main thread, not Unity's.
         private void OnUpdate(string beaconId, string proximity) =>
@@ -86,15 +93,24 @@ namespace GP.Infrastructure.Android
 
         private void OnFailed(int errorCode)
         {
-            Debug.LogWarning($"Beacon scan failed (Android code {errorCode}); guidance continues with AR only.");
-            MainThreadDispatcher.Post(() => Raise(_beaconId, BeaconProximity.Unknown));
+            Debug.LogWarning($"Beacon scan failed (Android code {errorCode}); the app carries on without beacons.");
+            MainThreadDispatcher.Post(Stop);
         }
 
-        private void Raise(string beaconId, BeaconProximity proximity)
+        private void Raise(string rawId, BeaconProximity proximity)
         {
-            // Ignore late reports for a beacon we have stopped tracking.
-            if (beaconId == null || beaconId != _beaconId || proximity == _lastProximity) return;
-            _lastProximity = proximity;
+            if (!BeaconId.TryNormalize(rawId, out var beaconId)) return;
+            var known = _last.TryGetValue(beaconId, out var previous);
+            if (proximity == BeaconProximity.Unknown)
+            {
+                if (!known) return;
+                _last.Remove(beaconId);
+            }
+            else
+            {
+                if (known && previous == proximity) return;
+                _last[beaconId] = proximity;
+            }
             ProximityChanged?.Invoke(beaconId, proximity);
         }
 

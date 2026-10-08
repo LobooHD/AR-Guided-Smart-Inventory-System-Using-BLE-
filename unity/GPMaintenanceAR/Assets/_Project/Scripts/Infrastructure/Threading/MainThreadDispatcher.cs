@@ -5,7 +5,7 @@ using UnityEngine;
 namespace GP.Infrastructure.Threading
 {
     /// <summary>
-    /// Android calls our NFC and permission callbacks on its own threads, and Unity objects may
+    /// Android calls our Bluetooth and permission callbacks on its own threads, and Unity objects may
     /// only be touched on the main thread. Callbacks drop work in this queue; Update runs it.
     /// </summary>
     public sealed class MainThreadDispatcher : MonoBehaviour

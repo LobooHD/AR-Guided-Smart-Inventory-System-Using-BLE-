@@ -24,8 +24,8 @@ flowchart TD
 
 | Assembly | Owns | Must not |
 |---|---|---|
-| `GP.Core` | Domain models, service interfaces, `EquipmentPolicy`, `SessionStartup`, `DirectionResolver`, `CueStabilizer`, `BeaconCue`, `TagId`, `BeaconId` | Reference UnityEngine or Firebase |
-| `GP.Infrastructure` | Android RFID (NFC) reader and BLE beacon scanner wrappers, permission prompts, PlayerPrefs, main-thread dispatcher, demo data | Know about screens |
+| `GP.Core` | Domain models, service interfaces, `EquipmentPolicy`, `SessionStartup`, `DirectionResolver`, `CueStabilizer`, `BeaconCue`, `BeaconId`, `NearbyBeacons` | Reference UnityEngine or Firebase |
+| `GP.Infrastructure` | Android BLE beacon scanner wrapper, permission prompts, PlayerPrefs, main-thread dispatcher, demo data | Know about screens |
 | `GP.Firebase` | Firebase Auth and Firestore implementations | Leak Firebase types past its interfaces |
 | `GP.UI` | Router, screens, list binder, badges | Touch AR Foundation or Firebase |
 | `GP.AR` | Marker origin, arrow view, guidance loop | Know about screens |
@@ -42,32 +42,37 @@ One `UIDocument`, one `ScreenRouter`. Each screen is a UXML layout plus a small 
 | Screen | Layout | Controller | What it does |
 |---|---|---|---|
 | Login | `Login.uxml` | `LoginScreen` | Email, password, remember me |
-| Home | `Home.uxml` | `HomeScreen` | Greeting, role, inventory summary, scan hint |
+| Home | `Home.uxml` | `HomeScreen` | Greeting, role, inventory summary, Tools near you |
 | Equipment tab | `EquipmentList.uxml` | `EquipmentListScreen` | Every tool in one list, filter chips, search |
 | Equipment page | `EquipmentDetail.uxml` | `EquipmentDetailScreen` | Status, condition, holder, last user, last 2 notes, issue/return, note editor for technicians |
 | Tracking | `Tracking.uxml` | `TrackingScreen` | Pick a tool, AR overlay with the cue and distance |
 
 A bottom tab bar (`TabBar.uxml`) links Home, Equipment and Tracking.
 
-### Scan to open
+### Beacons: nearby list and hold to open
 
 ```mermaid
 sequenceDiagram
-    participant Tag as NFC tag
-    participant K as NfcReaderBridge (Kotlin)
-    participant R as AndroidNfcTagReader (C#)
-    participant S as ScanCoordinator
+    participant B as Beacon (iBeacon)
+    participant K as BleBeaconScanner (Kotlin)
+    participant R as AndroidBeaconScanner (C#)
+    participant C as BeaconCoordinator
     participant DB as Firestore
     participant UI as EquipmentDetailScreen
-    Tag->>K: tap (reader mode)
-    K->>R: onTagScanned("04A1...")  [binder thread]
-    R->>R: TagId.TryNormalize
-    R->>S: TagScanned  [main thread via dispatcher]
-    S->>DB: tags/{id} then equipment/{id}
-    S->>UI: Navigate(EquipmentDetail, id)
+    B->>K: broadcast, about once a second
+    K->>K: smooth RSSI, FAR / NEAR / CLOSE / IMMEDIATE
+    K->>R: onBeaconUpdate(id, rssi, "IMMEDIATE")  [Android main thread]
+    R->>C: ProximityChanged  [Unity main thread via dispatcher, only on change]
+    C->>C: NearbyBeacons.Update (Home's "Tools near you")
+    C->>DB: IMMEDIATE: beacons/{id} then equipment/{id}
+    C->>UI: Navigate(EquipmentDetail, id)
 ```
 
-Scans are ignored until someone is signed in.
+The plugin scans for every beacon with the project UUID (`BeaconId.ProjectUuid`) while someone
+is signed in and the app is on screen; it stops on the login screen and in the background.
+Bluetooth and location are asked for the first time Home opens after sign-in. Without them the
+app still works, just without the nearby list and hold to open
+([ADR 0005](../adr/0005-beacons-replace-rfid.md)).
 
 ### Remember me
 
@@ -86,26 +91,22 @@ Scans are ignored until someone is signed in.
 4. Each frame `ArGuidanceController` turns the tool's stored position into world space,
    feeds camera direction and AR distance to `DirectionResolver`, smooths the
    result with `CueStabilizer`, and tells `GuidanceArrowView` and the UI.
-5. If the tool has a `beaconId`, `Begin` also starts `AndroidBeaconScanner` (Kotlin
-   `BleBeaconScanner`), which reports `FAR`, `NEAR` or `CLOSE` from smoothed signal strength
-   ([ADR 0004](../adr/0004-ble-beacons-for-proximity.md)). `BeaconCue.Blend` turns "close" into
-   "Tool close", even before the marker is seen, but never into "reached". Bluetooth and
-   location are asked for right after the camera; if the user says no, AR guidance carries on
-   without the beacon. Scanning stops when tracking ends or the app goes to the background.
-6. While tracking, `ScanCoordinator` hands any chip tap to `TryConfirmTag` first. If it is the
-   tracked tool, guidance switches to "reached" instead of opening the tool's page.
+5. Each frame it also reads the tracked tool's beacon from `NearbyBeacons`. `BeaconCue.Blend`
+   turns `CLOSE` into "Tool close" and `IMMEDIATE` into "reached", even before the marker is seen.
+6. While tracking, `BeaconCoordinator` asks `IsTracking` before opening a page: holding the phone
+   against the tracked tool means "reached" there, not "open its page".
 
 | Cue | When |
 |---|---|
 | Forward | Tool within ±30° of where you face |
 | Left / Right | Between 30° and 150° to that side |
 | Backward | Behind you (beyond 150°) |
-| Tool close | Within 3 m by AR, or the tool's beacon reads `CLOSE` ([ADR 0004](../adr/0004-ble-beacons-for-proximity.md)) |
-| You've reached the equipment | Within 1 m by AR, or the user taps the tool's RFID chip |
+| Tool close | Within 3 m by AR, or the tool's beacon reads `CLOSE` |
+| You've reached the equipment | Within 1 m by AR, or the phone is held against the tool's beacon (`IMMEDIATE`) |
 
 ### Threading
 
-Android calls NFC, beacon and permission callbacks off Unity's main thread. They never touch Unity objects;
+Android calls beacon and permission callbacks off Unity's main thread. They never touch Unity objects;
 they post to `MainThreadDispatcher`, which runs the work in `Update`.
 
 ## 2. Admin dashboard (`dashboard/`)

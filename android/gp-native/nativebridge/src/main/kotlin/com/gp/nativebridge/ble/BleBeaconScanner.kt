@@ -46,6 +46,8 @@ class BleBeaconScanner(
         override fun onBatchScanResults(results: MutableList<ScanResult>) = results.forEach(::report)
 
         override fun onScanFailed(errorCode: Int) {
+            // A second start while one is running: the first scan carries on, so nothing to report.
+            if (errorCode == ScanCallback.SCAN_FAILED_ALREADY_STARTED) return
             Log.w(TAG, "Beacon scan failed: $errorCode")
             scanning = false
             handler.removeCallbacks(lostCheck)
@@ -92,6 +94,8 @@ class BleBeaconScanner(
         if (scanning || !tracker.listenFor(projectUuid) || !hasPermissions()) return
         val uuid = tracker.projectUuid() ?: return
         val scanner = adapter?.bluetoothLeScanner ?: return
+        // Set now, not once the scan runs, so a second start() arriving first is ignored.
+        scanning = true
 
         val (data, mask) = IBeaconId.uuidFilter(uuid)
         val filters = listOf(ScanFilter.Builder().setManufacturerData(IBeaconId.APPLE_COMPANY_ID, data, mask).build())
@@ -103,10 +107,10 @@ class BleBeaconScanner(
         activity.runOnUiThread {
             try {
                 scanner.startScan(filters, settings, callback)
-                scanning = true
                 handler.postDelayed(lostCheck, LOST_CHECK_MS)
             } catch (e: SecurityException) {
                 // The user can take the permission away while the app is open.
+                scanning = false
                 Log.w(TAG, "Beacon scan not started: ${e.message}")
             }
         }

@@ -14,7 +14,7 @@ erDiagram
     USER ||--o{ EQUIPMENT : "holds (holderUid)"
     USER ||--o{ TRACKING_LOG : "performs"
     USER ||--o{ CONDITION_NOTE : "writes (technician)"
-    EQUIPMENT ||--|{ TAG : "identified by"
+    EQUIPMENT ||--o| BEACON : "identified by"
     EQUIPMENT }o--|| LOCATION : "stored at"
     EQUIPMENT ||--o{ TRACKING_LOG : "history"
     EQUIPMENT ||--o{ CONDITION_NOTE : "subcollection"
@@ -43,8 +43,7 @@ what lets the "All equipment" tab show both in one list.
 | `name` | string (1 to 80, not blank) | "Pipe Wrench 24in" |
 | `category` | string (≤ 60) | "Hand tool", "Instrument", ... |
 | `serialNumber` | string (≤ 60) | |
-| `nfcTagId` | string | RFID (NFC) chip UID, uppercase hex, no separators (`04A1B2C3D4E580`); `""` until a chip is stuck on. `tags/{nfcTagId}` points back here |
-| `beaconId` | string | ([ADR 0004](../adr/0004-ble-beacons-for-proximity.md)) The tool's iBeacon as `UUID:major:minor` (`9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:1:3`); `""` until a beacon is stuck on. Only read by the phone while tracking |
+| `beaconId` | string | The tool's iBeacon as `UUID:major:minor` (`9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:1:3`); `""` until a beacon is stuck on. `beacons/{beaconId}` points back here ([ADR 0005](../adr/0005-beacons-replace-rfid.md)) |
 | `locationId` | string | Points at an existing `locations/{id}` |
 | `status` | `"available"` \| `"issued"` | Availability / issued status |
 | `condition` | `"good"` \| `"damaged"` | Damaged tools cannot be issued |
@@ -68,13 +67,13 @@ Write-once: nobody can edit or delete a note.
 | `message` | string (1 to 500, not blank) | |
 | `createdAt` | timestamp | Server time |
 
-### `tags/{tagId}`
-Reverse lookup so a scan is one document read, and so one tag cannot point at two tools.
-`tagId` is the chip UID: uppercase hex, 4 to 10 bytes. The tool it names must carry this chip.
+### `beacons/{beaconId}`
+Reverse lookup so holding the phone to a tool is one document read, and so one beacon cannot
+point at two tools. `beaconId` is the iBeacon id, `UUID:major:minor`. The tool it names must carry
+this beacon. (Replaces `tags/{chipId}` from the RFID days.)
 
 | Field | Type |
 |---|---|
-| `kind` | `"nfc"` |
 | `equipmentId` | string |
 
 ### `locations/{locationId}`
@@ -123,8 +122,8 @@ Trying every transition in turn costs more than Firestore's 1000-expression budg
 | available → issued | any active user, to themselves | condition is `good`; log `issue` |
 | issued → available | the current holder, or an admin ("take back") | log `return` |
 | condition change | technician or admin | the condition really changes; log `condition` |
-| details (name, category, serial, chip, beacon, place) | admin | stamped by the caller with server time; a new chip is linked in `tags` in the same write; a new place exists |
-| new tool | admin | starts `available` with nobody's name on it, at a place that exists, chip linked (or empty) |
+| details (name, category, serial, beacon, place) | admin | stamped by the caller with server time; a new beacon is linked in `beacons` in the same write; a new place exists |
+| new tool | admin | starts `available` with nobody's name on it, at a place that exists, beacon linked (or empty) |
 | retire (delete) a tool | admin | the tool is in storage |
 
 ### Other invariants the rules enforce
@@ -133,15 +132,13 @@ Trying every transition in turn costs more than Firestore's 1000-expression budg
   the write. To record "damaged", the tool is marked damaged in the same transaction (the phone
   and the dashboard both do this), so the badge and the latest note never disagree. Notes need
   an existing tool and real text, not just spaces.
-- **Chips and tools agree.** `tags/{chip}` may only point at a tool that carries that chip, and a
-  chip id is uppercase hex (4 to 10 bytes). A link can only be removed once no tool uses it.
+- **Beacons and tools agree.** `beacons/{id}` may only point at a tool that carries that beacon,
+  and a link can only be removed once no tool uses it. A beacon id is a UUID (uppercase, with
+  dashes) and two numbers from 0 to 65535 without leading zeros, or empty on the tool.
 - **Server time and real authors.** `updatedAt`, `createdAt` and `at` are always the server's
   time; `updatedBy`, `userUid` and `authorUid` are always the caller.
 - **Nobody locks themselves out.** Users never change their own role or `active` flag, admins
   included; another admin has to do it.
-- **Beacon ids.** A UUID (uppercase, with dashes) and two numbers from 0 to 65535 without leading zeros, or empty. Unlike chips, no reverse
-  lookup is needed: the phone only ever asks "how near is *this* tool's beacon", never "which tool is this beacon". So the rules don't stop one beacon id going on two tools; the seed
-  check does, and the admin is trusted with the rest.
 - **Sizes.** Names up to 80 characters, notes 1 to 500, categories and serials up to 60, emails
   up to 254, badge numbers up to 32, and places within 1000 m of the marker.
 
@@ -151,7 +148,7 @@ Trying every transition in turn costs more than Firestore's 1000-expression budg
 |---|---|---|
 | All equipment | `equipment`, whole collection (sorted on the device, so a tool with a missing name still shows) | none |
 | Equipment page notes | `conditionNotes` ordered by `createdAt desc`, limit 2 (phone) or 5 (dashboard) | automatic |
-| Scan | `tags/{uid}` get, then `equipment/{id}` get | none |
+| Phone held against a tool | `beacons/{id}` get, then `equipment/{id}` get | none |
 | Dashboard history | `trackingLogs` where `equipmentId ==` ordered by `at desc`, limit 20 | composite, in `firestore.indexes.json` |
 | Dashboard users (admins) | `users`, whole collection | none |
 
@@ -159,9 +156,8 @@ Trying every transition in turn costs more than Firestore's 1000-expression budg
 
 [`firebase/seed/dummy-data.json`](../../firebase/seed/dummy-data.json) holds 5 users (one per
 role, a second employee, and a switched-off account for testing lockouts), 4 places and the 5
-dummy tools. Placeholder tag ids start with `TODO` until you scan the real stickers. Beacons
-are minors 1 to 5 under the project UUID, in the order the tools are listed; swap them in
-`dummy-data.json` if the beacons end up on different tools.
+dummy tools. Beacons are minors 1 to 5 under the project UUID, in the order the tools are
+listed; swap them in `dummy-data.json` if the beacons end up on different tools.
 
 The seed checks the file against the same limits as the rules before writing anything
 (`seed/validate.ts`). Every document id it writes is fixed (`seed-*`), so running it again resets

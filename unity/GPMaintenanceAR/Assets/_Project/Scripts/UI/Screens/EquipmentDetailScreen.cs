@@ -8,7 +8,7 @@ using UnityEngine.UIElements;
 namespace GP.UI.Screens
 {
     /// <summary>
-    /// One tool's page. Opened from the list or straight from an NFC scan.
+    /// One tool's page. Opened from the lists, or by holding the phone against the tool's beacon.
     /// Shows status, condition, holder, last user and the latest two technician notes.
     /// Technicians also get the note editor.
     /// </summary>
@@ -70,9 +70,9 @@ namespace GP.UI.Screens
             ShowError(null);
             ShowEmpty();
 
-            if (argument is UnknownTag)
+            if (argument is UnknownBeacon)
             {
-                ShowError("This chip isn't linked to any tool yet. Ask your admin to register it.");
+                ShowError("This beacon isn't linked to any tool yet. Ask your admin to register it.");
                 return;
             }
             if (!(argument is string equipmentId))

@@ -89,13 +89,13 @@ Copy `nativebridge/build/outputs/aar/nativebridge-release.aar` to
 `unity/GPMaintenanceAR/Assets/Plugins/Android/`. (CI also builds it; download the
 `gp-native-aar` artifact from the Actions run.)
 
-## 6. Tags
+## 6. Beacons
 
-1. Stick one RFID (NFC) chip, NTAG215 or NTAG216, on each dummy tool.
-2. Read each chip's UID with any NFC reader app (for example NXP TagInfo).
-3. Replace the `TODO-NFC-*` values in `firebase/seed/dummy-data.json` and re-run the seed,
-   or edit the tool in the Firebase console.
-4. Measure each tool's position in metres from the marker and update `locations`.
+1. Set up one Bluetooth beacon per dummy tool, following [ble-beacons.md](ble-beacons.md)
+   ("Run in RAM" only, never Burn). Each gets the project UUID, major `1` and its own minor.
+2. Check that `beaconId` for each tool in `firebase/seed/dummy-data.json` matches the beacon you
+   stuck on it, and re-run the seed (or edit the tool and its `beacons/{id}` link in the console).
+3. Measure each tool's position in metres from the marker and update `locations`.
 
 ## 7. Before you push
 

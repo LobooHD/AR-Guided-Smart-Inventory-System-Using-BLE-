@@ -10,12 +10,14 @@ namespace GP.UI
     /// </summary>
     public sealed class ScreenServices
     {
-        public ScreenServices(SessionStartup session, IEquipmentRepository equipment, IGuidanceSession guidance, ITagReader tagReader)
+        public ScreenServices(SessionStartup session, IEquipmentRepository equipment, IGuidanceSession guidance,
+            IBeaconScanner beacons, NearbyBeacons nearby)
         {
             Session = session;
             Equipment = equipment;
             Guidance = guidance;
-            TagReader = tagReader;
+            Beacons = beacons;
+            Nearby = nearby;
         }
 
         public SessionStartup Session { get; }
@@ -23,20 +25,23 @@ namespace GP.UI
         public IGuidanceSession Guidance { get; }
 
         /// <summary>Screens only read whether scanning works here; the app owns starting and stopping it.</summary>
-        public ITagReader TagReader { get; }
+        public IBeaconScanner Beacons { get; }
+
+        /// <summary>How near each beacon is right now, for "Tools near you".</summary>
+        public NearbyBeacons Nearby { get; }
 
         /// <summary>Set after sign-in, cleared on sign-out.</summary>
         public UserProfile CurrentUser { get; set; }
     }
 
     /// <summary>
-    /// Navigation argument for the equipment page when a scanned chip isn't linked to any tool,
-    /// so the person sees why nothing opened instead of nothing happening.
+    /// Navigation argument for the equipment page when the phone is held against a beacon that
+    /// isn't linked to any tool, so the person sees why nothing opened instead of nothing happening.
     /// </summary>
-    public sealed class UnknownTag
+    public sealed class UnknownBeacon
     {
-        public static readonly UnknownTag Instance = new UnknownTag();
+        public static readonly UnknownBeacon Instance = new UnknownBeacon();
 
-        private UnknownTag() { }
+        private UnknownBeacon() { }
     }
 }

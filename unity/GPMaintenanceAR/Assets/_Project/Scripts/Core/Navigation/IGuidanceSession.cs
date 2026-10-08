@@ -18,15 +18,14 @@ namespace GP.Core.Navigation
         event Action<bool> OriginChanged;
 
         /// <param name="target">Where the tool is stored.</param>
-        /// <param name="nfcTagId">The tool's RFID chip, so a tap can confirm the user found it.</param>
-        /// <param name="beaconId">The tool's Bluetooth beacon for "tool close", or empty if it has none.</param>
-        void Begin(StorageLocation target, string nfcTagId, string beaconId);
+        /// <param name="beaconId">The tool's Bluetooth beacon, for "tool close" and "reached", or empty if it has none.</param>
+        void Begin(StorageLocation target, string beaconId);
 
         /// <summary>
-        /// Called when any chip is tapped. Returns true if it was the tool being tracked, in which
-        /// case guidance switches to "reached" and the scan is used up here.
+        /// True while guiding the user to the tool with this beacon. Holding the phone against it
+        /// then means "reached" here, instead of opening the tool's page.
         /// </summary>
-        bool TryConfirmTag(string normalizedTagId);
+        bool IsTracking(string normalizedBeaconId);
 
         void End();
     }

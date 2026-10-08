@@ -8,41 +8,42 @@ Add your change under **Unreleased** in the same pull request as the code.
 
 ## [Unreleased]
 
-Each tool now gets a Bluetooth beacon as well as its NFC chip, for a live "getting closer"
-hint while tracking ([ADR 0004](docs/adr/0004-ble-beacons-for-proximity.md)). This reverses
-the "no Bluetooth" part of ADR 0002 on purpose; the chips stay.
+**Bluetooth beacons replace the RFID chips.** Each tool carries one DFRobot beacon
+broadcasting iBeacon (project UUID, major 1, a minor per tool), set up with "Run in RAM" and
+never burned. Holding the phone next to a tool opens its page, Home lists "Tools near you", and
+while tracking the beacon says "tool close" and "reached" next to the AR arrows.
+[ADR 0004](docs/adr/0004-ble-beacons-for-proximity.md), [ADR 0005](docs/adr/0005-beacons-replace-rfid.md)
+(supersedes ADR 0002).
 
 ### Added
-- Android plugin: listen-only BLE beacon scanner (`BleBeaconScanner`) that recognises the
-  tools' own beacons by iBeacon UUID, major and minor, smooths signal strength and reports far,
-  near or close, plus "lost" after 5 silent seconds. 25 new unit tests; lint clean.
-- Docs: ADR 0004, beacon setup guide (`docs/setup/ble-beacons.md`: "Run in RAM" with
-  NanoBeacon Config, never Burn, then hand over to the coin cell), planned `beaconId` field in
-  the database schema, two new threat-model rows.
-
-- Database: each tool has a `beaconId` (`UUID:major:minor`, or empty). The rules check its
-  shape and let only admins change it; the seed gives the 5 dummy tools minors 1 to 5 and
-  refuses one beacon on two tools. The dashboard shows it on the tool panel.
-
-- Phone app: tracking listens for the tool's beacon. A "close" reading shows "Tool close",
-  even before the marker is seen, but never "reached" (that still needs the chip tap or the AR
-  distance). Bluetooth and location are asked for right after the camera; saying no leaves AR
-  guidance working. 31 new core tests (`BeaconId`, `BeaconCue`).
-
+- Android plugin: listen-only BLE scanner (`BleBeaconScanner`) for every beacon with the project
+  UUID. Smooths signal strength and reports far, near, close or immediate (held against it),
+  plus "lost" after 5 silent seconds. 33 plugin tests; lint clean.
+- Phone app: "Tools near you" on Home; holding the phone against a tool opens its page (with
+  the same 2-second guard the chip tap had); while tracking, a close beacon shows "Tool close"
+  and a held-against one "You've reached the equipment", even before the marker is seen.
+  Bluetooth and location are asked for the first time Home opens after sign-in; saying no
+  leaves everything else working. New core tests for `BeaconId`, `BeaconCue`, `NearbyBeacons`.
+- Database: `beacons/{beaconId}` links a beacon to its tool, with the same two-way rules the
+  chip links had, so one beacon can never open two tools. Each tool's `beaconId` is
+  `UUID:major:minor` or empty; the seed gives the 5 dummy tools minors 1 to 5.
+- Dashboard: the tool panel shows the beacon.
 - Unity: **GP > Apply Android Settings** sets the package name (`com.gp.maintenancear`, which
   the Firebase Android app must use), IL2CPP, ARM64 and OpenGL ES 3, and warns if ARCore isn't
   switched on in XR Plug-in Management.
+- Docs: ADR 0004 and 0005, beacon setup guide (`docs/setup/ble-beacons.md`).
+
+### Removed
+- RFID (NFC) chips: the Kotlin NFC reader, the NFC permission, `TagId`, `ITagReader`,
+  `tags/{chipId}`, the `nfcTagId` field and the dashboard's chip line.
 
 ### Fixed
-- Android plugin: R8 could strip the beacon classes from a minified Unity build, because only
-  the NFC classes had a keep rule.
+- Android plugin: R8 could strip the beacon classes from a minified Unity build; the keep rule
+  now covers them.
 
 ### Changed
-- Existing tool documents need a `beaconId` (`""` is fine) before an admin can edit their
+- Existing tool documents need `beaconId` instead of `nfcTagId` before an admin can edit their
   details; re-run the seed (`npm run seed:reset`) to get it.
-- Android plugin manifest asks for Bluetooth scan and precise location (asked at runtime
-  only when tracking starts, once the Unity side is wired).
-
 
 ## [0.2.0] - 2026-10-03
 

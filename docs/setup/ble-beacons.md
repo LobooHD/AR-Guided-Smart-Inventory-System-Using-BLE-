@@ -1,7 +1,7 @@
 # Setting up the Bluetooth beacons
 
-One DFRobot Fermion BLE Sensor Beacon (TEL0168) per tool, next to its NFC chip. Why:
-[ADR 0004](../adr/0004-ble-beacons-for-proximity.md).
+One DFRobot Fermion BLE Sensor Beacon (TEL0168) per tool; there are no RFID chips any more. Why:
+[ADR 0004](../adr/0004-ble-beacons-for-proximity.md) and [ADR 0005](../adr/0005-beacons-replace-rfid.md).
 
 > **Never click "Burn/Program".** It is permanent and can brick the beacon. We only ever use
 > **"Run in RAM"**, which the beacon forgets when all its power is removed.
@@ -59,28 +59,31 @@ when the adapter goes, the coin cell takes over.
 
 ## 3. Pair it with a tool
 
-Stick the beacon on its tool next to the NFC chip, with the coin cell reachable. Fill in this
+Stick the beacon on its tool, with the coin cell reachable. Fill in this
 table and send it to the team; it goes into `firebase/seed/dummy-data.json` as each tool's
 `beaconId`.
 
-| Tool | NFC chip UID | Beacon minor |
-|---|---|---|
-| | | 1 |
-| | | 2 |
-| | | 3 |
-| | | 4 |
-| | | 5 |
+| Tool | Beacon minor |
+|---|---|
+| | 1 |
+| | 2 |
+| | 3 |
+| | 4 |
+| | 5 |
 
 ## 4. Measure the signal in the real room
 
-The app splits signal strength into far, near and close. The starting lines are -80 dBm (near)
-and -65 dBm (close), but walls, shelves and metal tools change that, so measure it once:
+The app splits signal strength into far, near, close and "held against it". The starting
+lines are -80 dBm (near), -65 dBm (close) and -48 dBm (held against it, which opens the tool's
+page and means "reached"). Walls, shelves and metal tools change that, so measure it once:
 
 1. Put a tool with its beacon on its real shelf.
-2. In nRF Connect, stand **1 m** away holding the phone at chest height, wait 10 seconds and write
-   down the typical RSSI (ignore single jumps).
-3. Do the same at **3 m**.
-4. Repeat for two or three tools and send the numbers to the team.
+2. In nRF Connect, hold the phone **10 cm** from the beacon, wait 10 seconds and write down the
+   typical RSSI (ignore single jumps).
+3. Do the same standing **1 m** and **3 m** away, phone at chest height.
+4. Also note the RSSI of the **next tool on the same shelf** while holding the phone against the
+   first one. "Held against it" must sit between the two, or the wrong tool could open.
+5. Repeat for two or three tools and send the numbers to the team.
 
 ## Changing a battery
 

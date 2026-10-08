@@ -6,7 +6,7 @@ namespace GP.Core.Tests
     public class EquipmentSearchTests
     {
         private static readonly Equipment Wrench = new Equipment(
-            "eq-1", "Pipe Wrench 24in", "Hand tool", "PW-24-001", "04A1B2C3", "loc",
+            "eq-1", "Pipe Wrench 24in", "Hand tool", "PW-24-001", "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:1:1", "loc",
             EquipmentStatus.Issued, EquipmentCondition.Good, "u1", "Employee One", "u1", "Employee One", null);
 
         [TestCase("")]

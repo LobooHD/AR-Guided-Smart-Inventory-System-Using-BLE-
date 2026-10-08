@@ -6,7 +6,7 @@ namespace GP.Firebase
         public const string Users = "users";
         public const string Equipment = "equipment";
         public const string ConditionNotes = "conditionNotes";
-        public const string Tags = "tags";
+        public const string Beacons = "beacons";
         public const string Locations = "locations";
         public const string TrackingLogs = "trackingLogs";
     }
