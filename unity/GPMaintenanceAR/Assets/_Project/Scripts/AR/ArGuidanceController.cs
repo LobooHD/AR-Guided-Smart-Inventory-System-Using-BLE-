@@ -84,6 +84,8 @@ namespace GP.AR
             _resolver = new DirectionResolver(_settings);
             _stabilizer = new CueStabilizer(_settings.FramesToConfirmChange);
             markerOrigin.OriginChanged += has => OriginChanged?.Invoke(has);
+            // In the phone's log (development builds), so a camera that won't start can be traced.
+            UnityEngine.XR.ARFoundation.ARSession.stateChanged += e => Debug.Log($"GP: AR session {e.state}");
         }
 
         private void Update()

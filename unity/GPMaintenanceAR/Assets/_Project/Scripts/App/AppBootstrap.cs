@@ -94,7 +94,11 @@ namespace GP.App
             var tracking = new TrackingScreen(services, layouts.equipmentRow)
             {
                 PrepareCamera = PrepareCamera,
-                ReleaseCamera = () => arRoot.SetActive(false),
+                ReleaseCamera = () =>
+                {
+                    Debug.Log("GP: AR camera off");
+                    arRoot.SetActive(false);
+                },
             };
 
             router.Register(ScreenId.Login, layouts.login, new LoginScreen(services));
@@ -111,6 +115,7 @@ namespace GP.App
         {
             AndroidPermissionGate.RequestCamera(granted =>
             {
+                Debug.Log($"GP: camera permission {(granted ? "granted" : "refused")}, AR camera {(granted ? "on" : "off")}");
                 arRoot.SetActive(granted);
                 onReady(granted);
             });

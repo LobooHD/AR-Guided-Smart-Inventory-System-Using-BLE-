@@ -37,8 +37,8 @@ class BleBeaconScanner(
     private val handler = Handler(Looper.getMainLooper())
     private val adapter = (activity.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
 
-    // Written on Android's main thread, read from Unity's thread in start().
-    @Volatile private var scanning = false
+    // Only read and written on Android's main thread.
+    private var scanning = false
 
     private val callback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) = report(result)
@@ -91,11 +91,8 @@ class BleBeaconScanner(
     // hasPermissions() is checked first; lint can't follow the check through the helper.
     @SuppressLint("MissingPermission")
     fun start(projectUuid: String) {
-        if (scanning || !tracker.listenFor(projectUuid) || !hasPermissions()) return
+        if (!tracker.listenFor(projectUuid) || !hasPermissions()) return
         val uuid = tracker.projectUuid() ?: return
-        val scanner = adapter?.bluetoothLeScanner ?: return
-        // Set now, not once the scan runs, so a second start() arriving first is ignored.
-        scanning = true
 
         val (data, mask) = IBeaconId.uuidFilter(uuid)
         val filters = listOf(ScanFilter.Builder().setManufacturerData(IBeaconId.APPLE_COMPANY_ID, data, mask).build())
@@ -104,13 +101,18 @@ class BleBeaconScanner(
             // more than battery. The scan stops whenever the app leaves the screen.
             .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
             .build()
+        // start() and stop() both do their work on Android's main thread, in the order they were
+        // called, and only check "already scanning" there. Checking it on Unity's thread let a
+        // quick stop-then-start (a permission prompt pauses and resumes the app) lose the scan.
         activity.runOnUiThread {
+            if (scanning) return@runOnUiThread
+            val scanner = adapter?.bluetoothLeScanner ?: return@runOnUiThread
             try {
                 scanner.startScan(filters, settings, callback)
+                scanning = true
                 handler.postDelayed(lostCheck, LOST_CHECK_MS)
             } catch (e: SecurityException) {
                 // The user can take the permission away while the app is open.
-                scanning = false
                 Log.w(TAG, "Beacon scan not started: ${e.message}")
             }
         }

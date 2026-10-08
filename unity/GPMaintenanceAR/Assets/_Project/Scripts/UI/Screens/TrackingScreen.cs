@@ -158,7 +158,7 @@ namespace GP.UI.Screens
                 }
 
                 _toolLocation.text = $"{location.Name} · {location.Zone}";
-                _cue.text = "Starting camera...";
+                SetCue("Starting camera...");
                 _signal.text = string.Empty;
                 SetVisible(_markerHint, false);
                 SetVisible(_picker, false);
@@ -169,11 +169,11 @@ namespace GP.UI.Screens
                     if (session != _session) return;
                     if (!ready)
                     {
-                        _cue.text = "Camera access is needed to guide you. Allow it in Settings.";
+                        SetCue("Camera access is needed to guide you. Allow it in Settings.");
                         return;
                     }
 
-                    _cue.text = "Looking for the marker...";
+                    SetCue("Looking for the marker...");
                     SetVisible(_markerHint, !_services.Guidance.HasOrigin);
                     _services.Guidance.Begin(location, item.BeaconId);
                 });
@@ -238,7 +238,7 @@ namespace GP.UI.Screens
         {
             if (_beaconOnly && !_beaconArrow) return;
             _lastCue = cue;
-            _cue.text = _beaconArrow && cue == GuidanceCue.None ? SearchText(_search) : TextFor(cue, _services.Guidance.HasOrigin);
+            SetCue(_beaconArrow && cue == GuidanceCue.None ? SearchText(_search) : TextFor(cue, _services.Guidance.HasOrigin));
             _cue.EnableInClassList("gp-cue--reached", cue == GuidanceCue.Reached);
             _arDistance = distance;
             ShowDistance();
@@ -247,7 +247,7 @@ namespace GP.UI.Screens
         private void OnBeaconSearch(BeaconSearch search)
         {
             _search = search;
-            if (_beaconArrow && _lastCue == GuidanceCue.None) _cue.text = SearchText(search);
+            if (_beaconArrow && _lastCue == GuidanceCue.None) SetCue(SearchText(search));
         }
 
         // Shown until the readings from a few spots are enough to point the arrow.
@@ -265,7 +265,7 @@ namespace GP.UI.Screens
             {
                 var reading = _services.Nearby.ReadingOf(_trackedBeaconId);
                 var proximity = reading?.Proximity ?? BeaconProximity.Unknown;
-                _cue.text = BeaconOnlyText(proximity);
+                SetCue(BeaconOnlyText(proximity));
                 _cue.EnableInClassList("gp-cue--reached", proximity == BeaconProximity.Immediate);
                 _meterDistance.text = BeaconText.Meter(reading);
                 var strength = reading.HasValue ? BeaconDistance.Strength(reading.Value.SmoothedRssi) : 0f;
@@ -281,6 +281,15 @@ namespace GP.UI.Screens
             else if (!string.IsNullOrEmpty(_trackedBeaconId)) _signal.text = BeaconText.Distance(_services.Nearby.ReadingOf(_trackedBeaconId));
             else _signal.text = string.Empty;
         }
+
+        // Long sentences get a smaller size so they wrap inside the box instead of running off it.
+        private void SetCue(string text)
+        {
+            _cue.text = text;
+            _cue.EnableInClassList("gp-cue--long", text != null && text.Length > LongCue);
+        }
+
+        private const int LongCue = 18;
 
         private static string BeaconOnlyText(BeaconProximity proximity) => proximity switch
         {

@@ -191,5 +191,8 @@
     border-color: var(--gp-color-accent);
     border-radius: var(--gp-radius);
     padding: var(--gp-space-md);
+    white-space: normal;
 }
+/* Sentences ("Walk a few steps...") need a smaller size than one-word cues to fit the width. */
+.gp-cue--long { font-size: 40px; }
 .gp-cue--reached { color: var(--gp-color-success); border-color: var(--gp-color-success); }
