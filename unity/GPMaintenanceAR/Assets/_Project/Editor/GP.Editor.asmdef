@@ -1,7 +1,7 @@
 {
   "name": "GP.Editor",
   "rootNamespace": "GP.Editor",
-  "references": ["GP.App", "GP.AR", "Unity.XR.ARFoundation", "Unity.XR.CoreUtils"],
+  "references": ["GP.App", "GP.AR", "Unity.XR.ARFoundation", "Unity.XR.CoreUtils", "Unity.XR.Management", "Unity.XR.Management.Editor"],
   "includePlatforms": ["Editor"],
   "autoReferenced": false
 }

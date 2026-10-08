@@ -29,6 +29,14 @@ the "no Bluetooth" part of ADR 0002 on purpose; the chips stay.
   distance). Bluetooth and location are asked for right after the camera; saying no leaves AR
   guidance working. 31 new core tests (`BeaconId`, `BeaconCue`).
 
+- Unity: **GP > Apply Android Settings** sets the package name (`com.gp.maintenancear`, which
+  the Firebase Android app must use), IL2CPP, ARM64 and OpenGL ES 3, and warns if ARCore isn't
+  switched on in XR Plug-in Management.
+
+### Fixed
+- Android plugin: R8 could strip the beacon classes from a minified Unity build, because only
+  the NFC classes had a keep rule.
+
 ### Changed
 - Existing tool documents need a `beaconId` (`""` is fine) before an admin can edit their
   details; re-run the seed (`npm run seed:reset`) to get it.
