@@ -7,8 +7,10 @@ namespace GP.Infrastructure.Demo
 {
     /// <summary>
     /// Offline stand-in for Firebase Auth, used only in the Editor when the Firebase SDK
-    /// is not installed. The role is picked from the email so every screen can be tried:
-    /// admin@..., tech@..., anything else is an employee. Any password of 6+ characters works.
+    /// is not installed. The account is picked from the email so every screen can be tried:
+    /// admin@..., tech@..., employee2@... (Employee Two, who has the pipe wrench), and anything
+    /// else is Employee One. Each has its own id, matching the seed accounts, so "with you" only
+    /// counts that person's tools. Any password of 6+ characters works.
     /// The composition root refuses to use this in a device build.
     /// </summary>
     public sealed class DemoAuthService : IAuthService
@@ -26,11 +28,9 @@ namespace GP.Infrastructure.Demo
 
             // Ordinal, so the result doesn't depend on the phone's language (Turkish "i", for one).
             email = email.Trim();
-            var role = email.StartsWith("admin", StringComparison.OrdinalIgnoreCase) ? UserRole.Admin
-                : email.StartsWith("tech", StringComparison.OrdinalIgnoreCase) ? UserRole.Technician
-                : UserRole.Employee;
+            var (uid, name, badge, role) = AccountFor(email);
 
-            CurrentUser = new UserProfile("demo-employee", NameFor(role), email, "DEMO-1", role, true);
+            CurrentUser = new UserProfile(uid, name, email, badge, role, true);
             _hasSession = true;
             return Task.FromResult(CurrentUser);
         }
@@ -43,11 +43,13 @@ namespace GP.Infrastructure.Demo
             _hasSession = false;
         }
 
-        private static string NameFor(UserRole role) => role switch
+        private static (string uid, string name, string badge, UserRole role) AccountFor(string email)
         {
-            UserRole.Admin => "Administrator",
-            UserRole.Technician => "Field Technician",
-            _ => "Employee One",
-        };
+            bool Starts(string prefix) => email.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+            if (Starts("admin")) return (InMemoryEquipmentRepository.AdminUid, "Administrator", "A-0001", UserRole.Admin);
+            if (Starts("tech")) return (InMemoryEquipmentRepository.TechUid, "Field Technician", "T-0101", UserRole.Technician);
+            if (Starts("employee2")) return (InMemoryEquipmentRepository.EmployeeTwoUid, "Employee Two", "E-0202", UserRole.Employee);
+            return (InMemoryEquipmentRepository.EmployeeOneUid, "Employee One", "E-0201", UserRole.Employee);
+        }
     }
 }

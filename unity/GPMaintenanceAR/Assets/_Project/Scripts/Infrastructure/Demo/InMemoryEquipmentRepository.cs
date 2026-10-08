@@ -16,6 +16,12 @@ namespace GP.Infrastructure.Demo
     /// </summary>
     public sealed class InMemoryEquipmentRepository : IEquipmentRepository
     {
+        // The demo accounts (see DemoAuthService), one id each like the seed's users.
+        public const string AdminUid = "demo-admin";
+        public const string TechUid = "demo-tech";
+        public const string EmployeeOneUid = "demo-employee1";
+        public const string EmployeeTwoUid = "demo-employee2";
+
         private readonly Dictionary<string, Equipment> _items;
         private readonly Dictionary<string, StorageLocation> _locations;
         private readonly Dictionary<string, List<ConditionNote>> _notes = new Dictionary<string, List<ConditionNote>>();
@@ -33,7 +39,8 @@ namespace GP.Infrastructure.Demo
 
             _items = new[]
             {
-                Make("eq-pipe-wrench", "Pipe Wrench 24in", "Hand tool", "PW-24-001", "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:1:1", "loc-shelf-a1", EquipmentCondition.Good, "demo-employee", "Employee One"),
+                Make("eq-pipe-wrench", "Pipe Wrench 24in", "Hand tool", "PW-24-001", "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:1:1", "loc-shelf-a1", EquipmentCondition.Good,
+                    EmployeeTwoUid, "Employee Two", EmployeeOneUid, "Employee One"),
                 Make("eq-torque-wrench", "Torque Wrench 1/2in Drive", "Hand tool", "TW-12-002", "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:1:2", "loc-shelf-a1", EquipmentCondition.Good),
                 Make("eq-pressure-gauge", "Pressure Gauge 0-5000 psi", "Instrument", "PG-5K-003", "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:1:3", "loc-shelf-a2", EquipmentCondition.Good),
                 Make("eq-gas-detector", "Portable H2S Gas Detector", "Safety", "GD-H2S-004", "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:1:4", "loc-cabinet-b", EquipmentCondition.Damaged),
@@ -44,6 +51,10 @@ namespace GP.Infrastructure.Demo
             {
                 new ConditionNote("n2", "Field Technician", EquipmentCondition.Damaged, "Calibration kit ordered. Housing also cracked near the clip.", DateTime.UtcNow.AddHours(-2)),
                 new ConditionNote("n1", "Field Technician", EquipmentCondition.Damaged, "Sensor fails bump test. Do not use until recalibrated.", DateTime.UtcNow.AddDays(-1)),
+            };
+            _notes["eq-pipe-wrench"] = new List<ConditionNote>
+            {
+                new ConditionNote("n3", "Field Technician", EquipmentCondition.Good, "Adjusting nut cleaned and oiled, jaws grip pipe without slipping.", DateTime.UtcNow.AddMinutes(-30)),
             };
         }
 
@@ -108,10 +119,11 @@ namespace GP.Infrastructure.Demo
         }
 
         private static Equipment Make(string id, string name, string category, string serial, string beaconId, string location,
-            EquipmentCondition condition, string holderUid = null, string holderName = null) =>
+            EquipmentCondition condition, string holderUid = null, string holderName = null,
+            string lastUid = null, string lastName = null) =>
             new Equipment(id, name, category, serial, beaconId, location,
                 holderUid == null ? EquipmentStatus.Available : EquipmentStatus.Issued, condition,
-                holderUid, holderName, null, null, DateTime.UtcNow);
+                holderUid, holderName, lastUid, lastName, DateTime.UtcNow);
 
         private Equipment Require(string id) =>
             id != null && _items.TryGetValue(id, out var item) ? item : throw new InvalidOperationException("This tool no longer exists.");

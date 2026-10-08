@@ -82,51 +82,55 @@ namespace GP.Editor
 
         private static GuidanceArrowView BuildArrowView(Transform cameraTransform)
         {
-            var material = CyanMaterial();
+            var material = GuidanceMaterial();
 
-            // Arrow sits a metre ahead and a little below eye level, where it is easy to glance at.
+            // The arrow floats a metre ahead, a little below eye level, tilted back so its top
+            // face (and the light running along it) is easy to see.
             var holder = new GameObject("Guidance");
             holder.transform.SetParent(cameraTransform, false);
-            holder.transform.localPosition = new Vector3(0f, -0.25f, 1f);
+            holder.transform.localPosition = new Vector3(0f, -0.12f, 1f);
 
-            var arrow = new GameObject("Arrow").transform;
-            arrow.SetParent(holder.transform, false);
-            AddPart(PrimitiveType.Cube, arrow, new Vector3(0f, 0f, -0.05f), new Vector3(0.04f, 0.02f, 0.2f), Quaternion.identity, material);
-            AddPart(PrimitiveType.Cube, arrow, new Vector3(0.035f, 0f, 0.06f), new Vector3(0.03f, 0.02f, 0.12f), Quaternion.Euler(0f, -40f, 0f), material);
-            AddPart(PrimitiveType.Cube, arrow, new Vector3(-0.035f, 0f, 0.06f), new Vector3(0.03f, 0.02f, 0.12f), Quaternion.Euler(0f, 40f, 0f), material);
+            var tilt = new GameObject("Tilt").transform;
+            tilt.SetParent(holder.transform, false);
+            tilt.localRotation = Quaternion.Euler(-35f, 0f, 0f);
 
-            var ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            ring.name = "Reached Ring";
-            Object.DestroyImmediate(ring.GetComponent<Collider>());
-            ring.transform.localScale = new Vector3(0.6f, 0.01f, 0.6f);
-            ring.GetComponent<Renderer>().sharedMaterial = material;
-            ring.SetActive(false);
+            var arrow = MeshSlot("Arrow", tilt, material);
+
+            // Shown on the tool's spot once you're there: a ring on the floor and a small arrow
+            // hovering over it, pointing down.
+            var ring = MeshSlot("Reached Ring", null, material);
+            var pin = MeshSlot("Reached Pin", ring, material);
+            pin.localPosition = new Vector3(0f, 0.5f, 0f);
+            pin.localScale = Vector3.one * 0.8f;
+            ring.gameObject.SetActive(false);
 
             var view = holder.AddComponent<GuidanceArrowView>();
             SetField(view, "arrow", arrow);
-            SetField(view, "reachedRing", ring);
+            SetField(view, "reachedRing", ring.gameObject);
+            SetField(view, "reachedPin", pin);
             arrow.gameObject.SetActive(false);
             return view;
         }
 
-        private static void AddPart(PrimitiveType type, Transform parent, Vector3 position, Vector3 scale, Quaternion rotation, Material material)
+        // An object with an empty mesh: GuidanceArrowView fills in the generated one (ArrowMeshes) at start.
+        private static Transform MeshSlot(string name, Transform parent, Material material)
         {
-            var part = GameObject.CreatePrimitive(type);
-            Object.DestroyImmediate(part.GetComponent<Collider>());
-            part.transform.SetParent(parent, false);
-            part.transform.localPosition = position;
-            part.transform.localRotation = rotation;
-            part.transform.localScale = scale;
-            part.GetComponent<Renderer>().sharedMaterial = material;
+            var slot = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
+            slot.transform.SetParent(parent, false);
+            var renderer = slot.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            return slot.transform;
         }
 
-        private static Material CyanMaterial()
+        private static Material GuidanceMaterial()
         {
-            const string path = Root + "/Materials/GuidanceCyan.mat";
+            const string path = Root + "/Materials/Guidance.mat";
             var existing = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (existing != null) return existing;
 
-            var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
+            var shader = Shader.Find("GP/Guidance") ?? Shader.Find("Unlit/Color");
             var material = new Material(shader) { color = new Color(0f, 0.898f, 1f) };
             AssetDatabase.CreateAsset(material, path);
             return material;

@@ -55,6 +55,17 @@ namespace GP.AR
             OriginChanged?.Invoke(true);
         }
 
+#if UNITY_EDITOR
+        /// <summary>Editor test mode only (EditorGuidanceSimulator): act as if the marker was seen here.</summary>
+        internal void SetOriginForEditorTest(Pose pose)
+        {
+            Origin = pose;
+            if (HasOrigin) return;
+            HasOrigin = true;
+            OriginChanged?.Invoke(true);
+        }
+#endif
+
         /// <summary>Forget the anchor, for example when the AR session restarts.</summary>
         public void ResetOrigin()
         {

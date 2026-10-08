@@ -1,0 +1,20 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 41b9a346ea4fd734c89d1e3a4e018601, type: 3}
+  m_Name: ScreenLayouts
+  m_EditorClassIdentifier: GP.App::GP.App.ScreenLayouts
+  login: {fileID: 9197481963319205126, guid: 7402cd14cde2e7549a5903303b003783, type: 3}
+  home: {fileID: 9197481963319205126, guid: f97b88a893a5d36438632517d70ddf0d, type: 3}
+  equipmentList: {fileID: 9197481963319205126, guid: 964b4a1f31d9b3742b9b453c7b12afef, type: 3}
+  equipmentDetail: {fileID: 9197481963319205126, guid: 0e0012c4973c3804b827ec31c1e62e39, type: 3}
+  tracking: {fileID: 9197481963319205126, guid: fd30046a73160e640871d281cec65f55, type: 3}
+  equipmentRow: {fileID: 9197481963319205126, guid: d14fad6dd81a3cb438a8f18217868799, type: 3}

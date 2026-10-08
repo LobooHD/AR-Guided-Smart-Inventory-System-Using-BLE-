@@ -92,6 +92,8 @@
 
 .gp-button--primary { background-color: var(--gp-color-accent); color: var(--gp-color-bg); -unity-font-style: bold; }
 .gp-button--danger { border-color: var(--gp-color-danger); color: var(--gp-color-danger); }
+/* A small button beside a field, like "Show" next to the password. */
+.gp-button--inline { margin-left: var(--gp-space-sm); padding-left: var(--gp-space-md); padding-right: var(--gp-space-md); }
 
 /* ---------- inputs ---------- */
 

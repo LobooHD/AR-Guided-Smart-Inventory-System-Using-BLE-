@@ -61,8 +61,13 @@ real deployment set the four `VITE_FIREBASE_*` values and `VITE_USE_EMULATORS=fa
 6. Create a reference image library (Assets > Create > XR > Reference Image Library), add
    your printed marker image named `gp-storage-marker` with its real width, and assign the
    library to the **AR Tracked Image Manager** on XR Origin.
-7. Press Play. Without Firebase the Editor uses demo data; sign in as `tech@x` with any
-   6+ character password to see the technician view.
+7. Press Play. Without Firebase the Editor uses demo data. The email picks the account: `admin@x`,
+   `tech@x`, `employee2@x` (Employee Two, who has the pipe wrench), or anything else for
+   Employee One. Any password of 6+ characters works.
+8. To try the AR arrow without a phone, open **Tracking** and pick a tool. In the Editor (with
+   no AR running) the app acts as if the marker was seen and draws a simple room: walk with
+   **W/S**, step with **A/D**, turn with the arrow keys, hold the right mouse button to look
+   around, **Shift** to go faster, **R** to start again. This test mode is never in phone builds.
 
 ### Adding Firebase to Unity
 

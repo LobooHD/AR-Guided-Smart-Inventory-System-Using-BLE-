@@ -4,7 +4,7 @@
     "com.google.firebase.app": "file:../ThirdParty/com.google.firebase.app-13.17.0.tgz",
     "com.google.firebase.auth": "file:../ThirdParty/com.google.firebase.auth-13.17.0.tgz",
     "com.google.firebase.firestore": "file:../ThirdParty/com.google.firebase.firestore-13.17.0.tgz",
-    "com.unity.test-framework": "1.5.1",
+    "com.unity.test-framework": "1.6.0",
     "com.unity.ugui": "2.0.0",
     "com.unity.xr.arcore": "6.6.2",
     "com.unity.xr.arfoundation": "6.6.2",

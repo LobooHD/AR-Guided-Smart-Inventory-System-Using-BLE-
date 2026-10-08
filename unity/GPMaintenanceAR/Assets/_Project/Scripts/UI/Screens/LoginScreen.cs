@@ -9,6 +9,7 @@ namespace GP.UI.Screens
         private readonly ScreenServices _services;
         private TextField _email;
         private TextField _password;
+        private Button _showPassword;
         private Toggle _remember;
         private Label _error;
         private Button _signIn;
@@ -19,11 +20,17 @@ namespace GP.UI.Screens
         {
             _email = Q<TextField>("email");
             _password = Q<TextField>("password");
+            _showPassword = Q<Button>("show-password");
             _remember = Q<Toggle>("remember-me");
             _error = Q<Label>("error");
             _signIn = Q<Button>("sign-in");
 
             _signIn.clicked += SignIn;
+            _showPassword.clicked += () =>
+            {
+                SetPasswordShown(_password.isPasswordField);
+                _password.Focus();
+            };
             _password.RegisterCallback<KeyDownEvent>(e =>
             {
                 if (e.keyCode == UnityEngine.KeyCode.Return) SignIn();
@@ -35,6 +42,7 @@ namespace GP.UI.Screens
             _email.value = _services.Session.PrefilledEmail;
             _remember.value = !string.IsNullOrEmpty(_email.value);
             _password.value = string.Empty;
+            SetPasswordShown(false);
             ShowError(null);
         }
 
@@ -42,6 +50,13 @@ namespace GP.UI.Screens
         {
             // Do not leave the password sitting in memory on a hidden screen.
             _password.value = string.Empty;
+            SetPasswordShown(false);
+        }
+
+        private void SetPasswordShown(bool shown)
+        {
+            _password.isPasswordField = !shown;
+            _showPassword.text = shown ? "Hide" : "Show";
         }
 
         private async void SignIn()

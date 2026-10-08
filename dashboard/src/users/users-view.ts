@@ -42,7 +42,7 @@ export function mountUsers(host: HTMLElement, ctx: { repo: UsersRepo; me: UserPr
               {},
               el("th", { scope: "col" }, "Name"),
               el("th", { scope: "col" }, "Email"),
-              el("th", { scope: "col" }, "Badge"),
+              el("th", { scope: "col" }, "ID"),
               el("th", { scope: "col" }, "Role"),
               el("th", { scope: "col" }, "Account"),
             ),

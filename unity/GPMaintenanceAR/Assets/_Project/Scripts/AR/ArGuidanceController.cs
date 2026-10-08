@@ -45,6 +45,11 @@ namespace GP.AR
             _lastReportedDistance = null;
             _targetBeaconId = BeaconId.TryNormalize(beaconId, out var normalizedBeacon) ? normalizedBeacon : null;
             _active = true;
+
+#if UNITY_EDITOR
+            // No phone in the Editor: walk to the tool with the keyboard instead.
+            EditorGuidanceSimulator.BeginIfNoAr(markerOrigin, arCamera, _targetMarkerSpace);
+#endif
         }
 
         public bool IsTracking(string normalizedBeaconId) =>
