@@ -11,6 +11,9 @@ namespace GP.Core.Navigation
 
         /// <summary>There is a direction in which the beacon is.</summary>
         Found,
+
+        /// <summary>The signal got weaker along the arrow, so the direction was wrong: turn once more.</summary>
+        WrongWay,
     }
 
     /// <summary>Which way a beacon is, from a turn on the spot.</summary>

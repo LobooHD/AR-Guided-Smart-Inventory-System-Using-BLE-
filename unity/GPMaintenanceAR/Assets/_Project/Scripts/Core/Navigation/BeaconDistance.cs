@@ -37,7 +37,7 @@ namespace GP.Core.Navigation
         }
 
         /// <summary>Metres, between 0.1 and 30. Returns null for a reading that can't be a real one.</summary>
-        public static float? Estimate(int smoothedRssi, int measuredPowerAt1M = MeasuredPowerAt1M, double pathLossExponent = PathLossExponent)
+        public static float? Estimate(double smoothedRssi, int measuredPowerAt1M = MeasuredPowerAt1M, double pathLossExponent = PathLossExponent)
         {
             // RSSI is always negative; 0 or above means "no reading".
             if (smoothedRssi >= 0 || pathLossExponent <= 0) return null;

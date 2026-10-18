@@ -28,6 +28,7 @@ namespace GP.AR
         private const float TurnAgainAfterMetres = 4f;
 
         private readonly BeaconSweep _sweep = new BeaconSweep();
+        private readonly BeaconWalkCheck _walkCheck = new BeaconWalkCheck();
         private readonly Queue<(double Time, float Heading)> _headings = new Queue<(double, float)>();
         private double _lastSampleAt = double.MinValue;
         private Vector3? _direction;
@@ -52,6 +53,7 @@ namespace GP.AR
         public void Reset()
         {
             _sweep.Reset();
+            _walkCheck.Reset();
             _headings.Clear();
             _lastSampleAt = double.MinValue;
             _direction = null;
@@ -76,6 +78,19 @@ namespace GP.AR
                 // Walked on: the old direction is stale. Ask for a new turn from here.
                 _direction = null;
                 _sweep.Reset();
+                _walkCheck.Reset();
+            }
+
+            if (_direction.HasValue && reading.HasValue
+                && _walkCheck.IsWrongWay(phonePosition.x, phonePosition.z, reading.Value.SmoothedRssi))
+            {
+                // The signal got clearly weaker along the arrow: it was pointing the wrong way.
+                _direction = null;
+                _sweep.Reset();
+                _walkCheck.Reset();
+                Target = null;
+                State = BeaconSearch.WrongWay;
+                return State != before;
             }
 
             if (reading.HasValue && reading.Value.SmoothedRssi < 0 && now - _lastSampleAt >= MinSampleInterval)
@@ -92,12 +107,17 @@ namespace GP.AR
             LastResult = _sweep.Result(now);
             if (LastResult.HasValue)
             {
+                // The first direction from a turn starts the walk check from where the user stands.
+                if (!_direction.HasValue && reading.HasValue)
+                    _walkCheck.Start(phonePosition.x, phonePosition.z, reading.Value.SmoothedRssi);
                 var rad = LastResult.Value.HeadingDegrees * Mathf.Deg2Rad;
                 _direction = new Vector3(Mathf.Sin(rad), 0f, Mathf.Cos(rad));
                 _foundAt = phonePosition;
             }
 
-            State = _direction.HasValue ? BeaconSearch.Found : BeaconSearch.NeedTurn;
+            // After a wrong way, keep saying so until the new turn gives a direction.
+            if (_direction.HasValue) State = BeaconSearch.Found;
+            else if (State != BeaconSearch.WrongWay) State = BeaconSearch.NeedTurn;
             Target = _direction.HasValue ? phonePosition + _direction.Value * LookAhead : (Vector3?)null;
             return State != before;
         }

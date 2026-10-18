@@ -8,19 +8,23 @@ namespace GP.Core.Services
     /// <summary>How near one beacon is: the plugin's step and the smoothed signal strength.</summary>
     public readonly struct BeaconReading
     {
-        public BeaconReading(string beaconId, BeaconProximity proximity, int smoothedRssi)
+        public BeaconReading(string beaconId, BeaconProximity proximity, int smoothedRssi, double? steadyRssi = null)
         {
             BeaconId = beaconId;
             Proximity = proximity;
             SmoothedRssi = smoothedRssi;
+            SteadyRssi = steadyRssi ?? smoothedRssi;
         }
 
         public string BeaconId { get; }
         public BeaconProximity Proximity { get; }
         public int SmoothedRssi { get; }
 
-        /// <summary>Rough metres from the signal, or null without a reading.</summary>
-        public float? Metres => BeaconDistance.Estimate(SmoothedRssi);
+        /// <summary>The signal held steady for the distance on screen (see <see cref="SteadyDistance"/>).</summary>
+        public double SteadyRssi { get; }
+
+        /// <summary>Rough metres from the steady signal, or null without a reading.</summary>
+        public float? Metres => BeaconDistance.Estimate(SteadyRssi);
     }
 
     /// <summary>
@@ -31,6 +35,7 @@ namespace GP.Core.Services
     public sealed class NearbyBeacons
     {
         private readonly Dictionary<string, BeaconReading> _readings = new Dictionary<string, BeaconReading>();
+        private readonly Dictionary<string, SteadyDistance> _steady = new Dictionary<string, SteadyDistance>();
 
         /// <summary>Raised after any change, on the thread that called <see cref="Update"/>.</summary>
         public event Action Changed;
@@ -43,10 +48,12 @@ namespace GP.Core.Services
             if (proximity == BeaconProximity.Unknown)
             {
                 changed = _readings.Remove(beaconId);
+                _steady.Remove(beaconId);
             }
             else
             {
-                var next = new BeaconReading(beaconId, proximity, smoothedRssi);
+                if (!_steady.TryGetValue(beaconId, out var steady)) _steady[beaconId] = steady = new SteadyDistance();
+                var next = new BeaconReading(beaconId, proximity, smoothedRssi, steady.Push(smoothedRssi));
                 changed = !_readings.TryGetValue(beaconId, out var old)
                           || old.Proximity != proximity || old.SmoothedRssi != smoothedRssi;
                 _readings[beaconId] = next;
@@ -72,6 +79,7 @@ namespace GP.Core.Services
 
         public void Clear()
         {
+            _steady.Clear();
             if (_readings.Count == 0) return;
             _readings.Clear();
             Changed?.Invoke();

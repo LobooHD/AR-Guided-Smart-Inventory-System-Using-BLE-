@@ -62,6 +62,18 @@ namespace GP.Core.Tests
         }
 
         [Test]
+        public void TheDistanceHoldsStillWhileTheSignalWobbles()
+        {
+            var nearby = new NearbyBeacons();
+            nearby.Update(Wrench, BeaconProximity.Near, -75);
+            var first = nearby.ReadingOf(Wrench).Value.Metres;
+            nearby.Update(Wrench, BeaconProximity.Near, -73);
+            nearby.Update(Wrench, BeaconProximity.Near, -77);
+            Assert.AreEqual(first, nearby.ReadingOf(Wrench).Value.Metres);
+            Assert.AreEqual(-77, nearby.ReadingOf(Wrench).Value.SmoothedRssi);
+        }
+
+        [Test]
         public void ShowsAtMostTheAskedNumber()
         {
             var nearby = new NearbyBeacons();
