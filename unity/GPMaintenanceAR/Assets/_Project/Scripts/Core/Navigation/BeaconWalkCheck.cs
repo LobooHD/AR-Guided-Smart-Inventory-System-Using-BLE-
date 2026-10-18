@@ -28,6 +28,18 @@ namespace GP.Core.Navigation
             _weakerByDb = weakerByDb;
         }
 
+        /// <summary>
+        /// How far the user can walk on a turn's direction before it is stale. Close to the beacon a
+        /// step or two swings its direction a lot: on 18 October the arrow from a turn 4 m away kept
+        /// pointing 30 degrees off and led past the beacon. So far away 4 m, nearby 2.5 m, close 1 m.
+        /// </summary>
+        public static float TurnAgainAfterMetres(int smoothedRssi)
+        {
+            if (smoothedRssi >= -55) return 1f;
+            if (smoothedRssi >= -65) return 2.5f;
+            return 4f;
+        }
+
         /// <summary>Starts judging from here, just after a turn gave a direction.</summary>
         public void Start(float x, float z, float rssi)
         {

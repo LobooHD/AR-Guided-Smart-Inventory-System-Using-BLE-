@@ -43,6 +43,17 @@ namespace GP.Core.Tests
             Assert.IsFalse(check.IsWrongWay(0.5f, 0.5f, -85));
         }
 
+        [TestCase(-80, 4f)]
+        [TestCase(-66, 4f)]
+        [TestCase(-65, 2.5f)]
+        [TestCase(-56, 2.5f)]
+        [TestCase(-55, 1f)]
+        [TestCase(-40, 1f)]
+        public void AsksForANewTurnSoonerTheCloserTheBeacon(int rssi, float metres)
+        {
+            Assert.AreEqual(metres, BeaconWalkCheck.TurnAgainAfterMetres(rssi));
+        }
+
         [Test]
         public void SaysNothingBeforeStartingOrWithoutAReading()
         {

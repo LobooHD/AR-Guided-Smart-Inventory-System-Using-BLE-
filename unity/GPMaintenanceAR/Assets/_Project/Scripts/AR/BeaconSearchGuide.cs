@@ -24,8 +24,10 @@ namespace GP.AR
         // At most one reading per this many seconds, so a slow turn isn't dominated by one heading.
         private const double MinSampleInterval = 0.15;
 
-        // After walking this far the direction from the last turn no longer holds.
-        private const float TurnAgainAfterMetres = 4f;
+        // Within this distance of where a direction was found the user is still finishing the turn,
+        // so readings keep refining it. Further on they are walking, and readings taken while walking
+        // all face forward, which only blurs the turn's result.
+        private const float StillTurningMetres = 0.75f;
 
         private readonly BeaconSweep _sweep = new BeaconSweep();
         private readonly BeaconWalkCheck _walkCheck = new BeaconWalkCheck();
@@ -73,9 +75,12 @@ namespace GP.AR
             _headings.Enqueue((now, heading));
             while (_headings.Count > 0 && now - _headings.Peek().Time > SignalLagSeconds * 3) _headings.Dequeue();
 
-            if (_direction.HasValue && Vector3.Distance(phonePosition, _foundAt) > TurnAgainAfterMetres)
+            var walked = _direction.HasValue ? Vector3.Distance(phonePosition, _foundAt) : 0f;
+            if (_direction.HasValue && reading.HasValue
+                && walked > BeaconWalkCheck.TurnAgainAfterMetres(reading.Value.SmoothedRssi))
             {
-                // Walked on: the old direction is stale. Ask for a new turn from here.
+                // Walked on: the old direction is stale (sooner the closer the beacon is, as its
+                // direction swings faster). Ask for a new turn from here.
                 _direction = null;
                 _sweep.Reset();
                 _walkCheck.Reset();
@@ -93,26 +98,33 @@ namespace GP.AR
                 return State != before;
             }
 
+            var turning = !_direction.HasValue || walked < StillTurningMetres;
             if (reading.HasValue && reading.Value.SmoothedRssi < 0 && now - _lastSampleAt >= MinSampleInterval)
             {
                 LastHeading = HeadingAt(now - SignalLagSeconds, heading);
-                if (_sweep.Add(LastHeading, reading.Value.SmoothedRssi, now))
+                // Every reading goes in the log; only those from the turn go into the sweep.
+                if (!turning || _sweep.Add(LastHeading, reading.Value.SmoothedRssi, now))
                 {
                     _lastSampleAt = now;
                     AddedSample = true;
                 }
             }
 
-            Coverage = _sweep.Coverage(now);
-            LastResult = _sweep.Result(now);
-            if (LastResult.HasValue)
+            if (turning)
             {
-                // The first direction from a turn starts the walk check from where the user stands.
-                if (!_direction.HasValue && reading.HasValue)
-                    _walkCheck.Start(phonePosition.x, phonePosition.z, reading.Value.SmoothedRssi);
-                var rad = LastResult.Value.HeadingDegrees * Mathf.Deg2Rad;
-                _direction = new Vector3(Mathf.Sin(rad), 0f, Mathf.Cos(rad));
-                _foundAt = phonePosition;
+                Coverage = _sweep.Coverage(now);
+                LastResult = _sweep.Result(now);
+                if (LastResult.HasValue)
+                {
+                    // The first direction from a turn fixes where the walk starts from.
+                    if (!_direction.HasValue)
+                    {
+                        _foundAt = phonePosition;
+                        if (reading.HasValue) _walkCheck.Start(phonePosition.x, phonePosition.z, reading.Value.SmoothedRssi);
+                    }
+                    var rad = LastResult.Value.HeadingDegrees * Mathf.Deg2Rad;
+                    _direction = new Vector3(Mathf.Sin(rad), 0f, Mathf.Cos(rad));
+                }
             }
 
             // After a wrong way, keep saying so until the new turn gives a direction.
