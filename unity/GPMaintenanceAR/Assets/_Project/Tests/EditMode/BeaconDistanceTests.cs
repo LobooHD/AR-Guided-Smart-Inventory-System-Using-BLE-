@@ -8,7 +8,7 @@ namespace GP.Core.Tests
         [Test]
         public void TheOneMetreSignalMeansOneMetre()
         {
-            Assert.AreEqual(1f, BeaconDistance.Estimate(-59).Value, 0.001f);
+            Assert.AreEqual(1f, BeaconDistance.Estimate(-64).Value, 0.001f);
         }
 
         [Test]
@@ -16,8 +16,12 @@ namespace GP.Core.Tests
         {
             // Beacon #1 read about -37 dBm with the phone 10 cm away.
             Assert.Less(BeaconDistance.Estimate(-37).Value, 0.2f);
-            // A weaker signal is further away, and the model grows quickly.
-            Assert.AreEqual(6.9f, BeaconDistance.Estimate(-80).Value, 0.1f);
+            // The tape-measure session of 18 October: average signal at each real distance.
+            Assert.AreEqual(0.5f, BeaconDistance.Estimate(-53.5).Value, 0.15f);
+            Assert.AreEqual(1f, BeaconDistance.Estimate(-66).Value, 0.25f);
+            Assert.AreEqual(2f, BeaconDistance.Estimate(-72).Value, 0.3f);
+            Assert.AreEqual(3f, BeaconDistance.Estimate(-78.5).Value, 0.5f);
+            Assert.AreEqual(5f, BeaconDistance.Estimate(-82).Value, 0.8f);
         }
 
         [Test]

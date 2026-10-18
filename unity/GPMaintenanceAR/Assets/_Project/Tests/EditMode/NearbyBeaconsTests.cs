@@ -57,7 +57,7 @@ namespace GP.Core.Tests
         public void GivesARoughDistanceFromTheSignal()
         {
             var nearby = new NearbyBeacons();
-            nearby.Update(Wrench, BeaconProximity.Close, -59);
+            nearby.Update(Wrench, BeaconProximity.Close, -64);
             Assert.AreEqual(1f, nearby.ReadingOf(Wrench).Value.Metres.Value, 0.01f);
         }
 

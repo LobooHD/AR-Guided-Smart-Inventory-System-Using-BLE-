@@ -12,11 +12,16 @@ namespace GP.Core.Navigation
     /// </summary>
     public static class BeaconDistance
     {
-        /// <summary>What every GP beacon is set to broadcast as its 1 m signal (docs/setup/ble-beacons.md).</summary>
-        public const int MeasuredPowerAt1M = -59;
+        // Both measured with a tape on 18 October 2026: beacon #1 on a table at chest height, the
+        // Galaxy S23 Ultra facing it for 20 s at each distance. Average signal: 0.5 m -53.5,
+        // 1 m -66, 2 m -72, 3 m -78.5, 5 m -82 dBm. The beacon's own "measured power" field (-59)
+        // overstated it by about 5 dB, which made every distance read about twice too far.
+
+        /// <summary>The signal a phone reads 1 m from a GP beacon (dBm).</summary>
+        public const int MeasuredPowerAt1M = -64;
 
         /// <summary>How fast the signal fades indoors: 2 is open air, 2.5 to 3 a room with furniture.</summary>
-        public const double PathLossExponent = 2.5;
+        public const double PathLossExponent = 2.8;
 
         private const float Nearest = 0.1f;
         private const float Farthest = 30f;
