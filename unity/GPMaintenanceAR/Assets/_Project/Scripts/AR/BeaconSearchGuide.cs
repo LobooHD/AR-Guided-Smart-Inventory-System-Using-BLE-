@@ -114,7 +114,14 @@ namespace GP.AR
             {
                 Coverage = _sweep.Coverage(now);
                 LastResult = _sweep.Result(now);
-                if (LastResult.HasValue)
+                if (LastResult.HasValue && !LastResult.Value.IsTrusted && !_direction.HasValue)
+                {
+                    // Too far for the turn to mean anything: no arrow rather than a wrong one.
+                    State = BeaconSearch.TooWeak;
+                    Target = null;
+                    return State != before;
+                }
+                if (LastResult.HasValue && LastResult.Value.IsTrusted)
                 {
                     // The first direction from a turn fixes where the walk starts from.
                     if (!_direction.HasValue)
@@ -129,7 +136,7 @@ namespace GP.AR
 
             // After a wrong way, keep saying so until the new turn gives a direction.
             if (_direction.HasValue) State = BeaconSearch.Found;
-            else if (State != BeaconSearch.WrongWay) State = BeaconSearch.NeedTurn;
+            else if (State != BeaconSearch.WrongWay && State != BeaconSearch.TooWeak) State = BeaconSearch.NeedTurn;
             Target = _direction.HasValue ? phonePosition + _direction.Value * LookAhead : (Vector3?)null;
             return State != before;
         }

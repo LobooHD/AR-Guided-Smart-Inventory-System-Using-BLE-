@@ -14,17 +14,35 @@ namespace GP.Core.Navigation
 
         /// <summary>The signal got weaker along the arrow, so the direction was wrong: turn once more.</summary>
         WrongWay,
+
+        /// <summary>
+        /// The turn was too far from the beacon to trust: walk until the signal is stronger, then turn.
+        /// </summary>
+        TooWeak,
     }
 
     /// <summary>Which way a beacon is, from a turn on the spot.</summary>
     public readonly struct SweepResult
     {
-        public SweepResult(float headingDegrees, float amplitudeDb, float coverageDegrees)
+        public SweepResult(float headingDegrees, float amplitudeDb, float coverageDegrees, float meanRssi = 0f)
         {
             HeadingDegrees = headingDegrees;
             AmplitudeDb = amplitudeDb;
             CoverageDegrees = coverageDegrees;
+            MeanRssi = meanRssi;
         }
+
+        /// <summary>The turn's average signal (dBm): how far away the beacon was.</summary>
+        public float MeanRssi { get; }
+
+        /// <summary>
+        /// Below this average signal a turn's direction is not worth showing. From the walks so far:
+        /// turns at -77 to -79 dBm were within 15 degrees, at -84 to -88 dBm 55 and 106 degrees off,
+        /// because far away the echoes off the walls are as strong as the signal itself.
+        /// </summary>
+        public const float WeakestTrusted = -82f;
+
+        public bool IsTrusted => MeanRssi >= WeakestTrusted;
 
         /// <summary>The heading with the strongest signal: 0 is the AR session's +Z, 90 is +X.</summary>
         public float HeadingDegrees { get; }
@@ -147,7 +165,7 @@ namespace GP.Core.Navigation
             if (amplitude / amplitudeError < _minConfidence) return null;
 
             var heading = (float)(Math.Atan2(coef[2], coef[1]) * 180 / Math.PI);
-            return new SweepResult(Normalize(heading), (float)amplitude, coverage);
+            return new SweepResult(Normalize(heading), (float)amplitude, coverage, (float)coef[0]);
         }
 
         // Solves the 3x3 system m * x = v by Gaussian elimination with pivoting.

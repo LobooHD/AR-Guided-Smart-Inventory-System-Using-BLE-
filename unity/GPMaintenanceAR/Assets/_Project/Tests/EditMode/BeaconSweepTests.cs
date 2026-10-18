@@ -38,6 +38,23 @@ namespace GP.Core.Tests
         }
 
         [Test]
+        public void KnowsHowStrongTheSignalWasDuringTheTurn()
+        {
+            var result = Turn(100f).Result(24).Value;
+            Assert.AreEqual(-75f, result.MeanRssi, 0.2f);
+            Assert.IsTrue(result.IsTrusted);
+        }
+
+        [Test]
+        public void DoesNotTrustATurnFarFromTheBeacon()
+        {
+            var sweep = new BeaconSweep();
+            var i = 0;
+            for (var h = 0f; h < 360; h += 15, i++) sweep.Add(h, Rssi(h, 100f) - 13, i);
+            Assert.IsFalse(sweep.Result(24).Value.IsTrusted);
+        }
+
+        [Test]
         public void StillCloseWhenEachReadingWobbles()
         {
             var result = Turn(100f, noise: i => i % 2 == 0 ? 2f : -2f).Result(24).Value;
