@@ -23,7 +23,9 @@ export function checkProfile(uid: string, data: Record<string, unknown> | undefi
     ok: true,
     profile: {
       uid,
-      displayName: str(data.displayName).trim() || "(no name)",
+      // Kept exactly as stored (not trimmed): notes and logs sign with it, and firestore.rules
+      // compare it with the stored name character for character.
+      displayName: str(data.displayName).trim() === "" ? "(no name)" : str(data.displayName),
       email: str(data.email),
       employeeId: str(data.employeeId),
       role: data.role,

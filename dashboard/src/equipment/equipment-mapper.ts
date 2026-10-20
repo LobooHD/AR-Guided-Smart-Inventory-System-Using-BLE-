@@ -2,7 +2,7 @@
 // hand in the console (or by an older app) must not break the whole list. No Firebase imports, so
 // this is unit tested in plain Node.
 import { CONDITIONS, LOG_ACTIONS, isOneOf } from "../lib/schema";
-import type { ConditionNote, Equipment, TrackingLog } from "../lib/types";
+import type { ConditionNote, Equipment, StorageLocation, TrackingLog } from "../lib/types";
 
 type Data = Record<string, unknown>;
 
@@ -41,6 +41,7 @@ export function toLog(id: string, d: Data): TrackingLog {
   return {
     id,
     equipmentId: text(d.equipmentId),
+    userUid: text(d.userUid),
     userName: text(d.userName) || "Unknown person",
     action: isOneOf(LOG_ACTIONS, d.action) ? d.action : null,
     at: toDate(d.at),
@@ -50,9 +51,14 @@ export function toLog(id: string, d: Data): TrackingLog {
 export function toNote(id: string, d: Data): ConditionNote {
   return {
     id,
+    authorUid: text(d.authorUid),
     authorName: text(d.authorName) || "Unknown person",
     condition: isOneOf(CONDITIONS, d.condition) ? d.condition : "good",
     message: text(d.message),
     createdAt: toDate(d.createdAt),
   };
+}
+
+export function toLocation(id: string, d: Data): StorageLocation {
+  return { id, name: text(d.name).trim() || id, zone: text(d.zone) };
 }

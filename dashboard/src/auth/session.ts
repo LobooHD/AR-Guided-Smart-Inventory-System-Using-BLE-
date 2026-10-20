@@ -17,7 +17,15 @@ export type SessionState =
 
 export interface SessionDeps {
   onAuthChange(callback: (user: { uid: string } | null) => void): Unsubscribe;
-  watchProfile(uid: string, onData: (data: Record<string, unknown> | undefined) => void, onError: (error: unknown) => void): Unsubscribe;
+  /**
+   * The profile, live. `fromCache` is true when the answer came from this browser's cache because the
+   * database couldn't be reached: then "no document" only means "not known yet".
+   */
+  watchProfile(
+    uid: string,
+    onData: (data: Record<string, unknown> | undefined, fromCache: boolean) => void,
+    onError: (error: unknown) => void,
+  ): Unsubscribe;
   signOut(): Promise<void>;
 }
 
@@ -65,8 +73,14 @@ export function watchSession(deps: SessionDeps, onChange: (state: SessionState) 
     const mine = generation;
     stopProfile = deps.watchProfile(
       current.uid,
-      (data) => {
+      (data, fromCache) => {
         if (mine !== generation) return;
+        // Only the server may say a profile doesn't exist. An empty cache while the database can't be
+        // reached is a connection problem; the listener keeps going and answers once it's back.
+        if (!data && fromCache) {
+          emit({ kind: "profileError", message: friendlyError({ code: "unavailable" }) });
+          return;
+        }
         const check = checkProfile(current.uid, data);
         if (check.ok) emit({ kind: "signedIn", profile: check.profile });
         else void signOut(check.reason);

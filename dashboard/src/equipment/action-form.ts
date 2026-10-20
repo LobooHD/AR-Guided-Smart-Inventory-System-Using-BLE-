@@ -19,7 +19,7 @@ export function createActionForm(
 ): ActionForm {
   const fieldId = `action-note-${spec.id}`;
   const note = spec.notePrompt
-    ? el("textarea", { id: fieldId, rows: "3", maxlength: String(LIMITS.noteMessage), required: "", autocomplete: "off" })
+    ? el("textarea", { id: fieldId, dir: "auto", rows: "3", maxlength: String(LIMITS.noteMessage), required: "", autocomplete: "off" })
     : null;
   const counter = el("span", { class: "muted counter", "aria-live": "polite" });
   const confirm = el("button", { type: "submit", class: spec.danger ? "danger" : "primary" }, spec.confirmLabel);

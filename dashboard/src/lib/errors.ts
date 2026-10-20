@@ -45,3 +45,16 @@ export const isAccessRevoked = (error: unknown): boolean => {
   const code = errorCode(error);
   return code === "permission-denied" || code === "unauthenticated";
 };
+
+// A live list that fails to load is a different story from a write that failed: failed-precondition
+// means the query's composite index isn't deployed (or is still building), not "someone else changed it".
+const LOAD_MESSAGES: Record<string, string> = {
+  "failed-precondition": "The database is missing an index this list needs (a new one takes a few minutes to build). Ask an admin to deploy firestore.indexes.json, then try again.",
+  aborted: "The connection was interrupted. Try again.",
+};
+
+/** For listeners and reads: like friendlyError, with the wording that fits a list that couldn't load. */
+export function friendlyLoadError(error: unknown): string {
+  const code = errorCode(error);
+  return (code && LOAD_MESSAGES[code]) || friendlyError(error);
+}

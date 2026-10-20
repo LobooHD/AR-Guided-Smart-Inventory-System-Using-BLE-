@@ -27,6 +27,13 @@ describe("checkProfile", () => {
   it("copes with a missing name", () => {
     expect(checkProfile("u", doc({ displayName: "  " }))).toMatchObject({ ok: true, profile: { displayName: "(no name)" } });
   });
+
+  it("keeps the stored name exactly, spaces included, because the rules compare it on every note and log", () => {
+    // firestore.rules: authorName == profile().displayName and userName == profile().displayName.
+    // A trimmed copy made every condition change and note from this account fail with "no permission".
+    expect(checkProfile("u", doc({ displayName: " Salem  Ali " }))).toMatchObject({ ok: true, profile: { displayName: " Salem  Ali " } });
+    expect(checkProfile("u", doc({ displayName: "سالم" }))).toMatchObject({ ok: true, profile: { displayName: "سالم" } });
+  });
 });
 
 describe("sameProfile", () => {

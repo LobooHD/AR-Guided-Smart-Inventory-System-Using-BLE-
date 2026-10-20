@@ -35,8 +35,14 @@ function rememberKeepSignedIn(keep: boolean): void {
 export function firebaseSessionDeps(auth: Auth, db: Firestore): SessionDeps {
   return {
     onAuthChange: (callback) => onAuthStateChanged(auth, (user) => callback(user ? { uid: user.uid } : null)),
+    // With metadata changes, so the server's answer arrives even when it only confirms what the cache said.
     watchProfile: (uid, onData, onError) =>
-      onSnapshot(doc(db, COLLECTIONS.users, uid), (snap) => onData(snap.exists() ? snap.data() : undefined), onError),
+      onSnapshot(
+        doc(db, COLLECTIONS.users, uid),
+        { includeMetadataChanges: true },
+        (snap) => onData(snap.exists() ? snap.data() : undefined, snap.metadata.fromCache),
+        onError,
+      ),
     signOut: async () => {
       rememberKeepSignedIn(false);
       await signOut(auth);

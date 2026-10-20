@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { UserFacingError, errorCode, friendlyError, isAccessRevoked } from "./errors";
+import { UserFacingError, errorCode, friendlyError, friendlyLoadError, isAccessRevoked } from "./errors";
 
 const firebaseError = (code: string) => Object.assign(new Error(`Firebase: internal text (${code})`), { code });
 
@@ -29,6 +29,22 @@ describe("friendlyError", () => {
 
   it("shows messages we wrote ourselves as they are", () => {
     expect(friendlyError(new UserFacingError("This tool no longer exists."))).toBe("This tool no longer exists.");
+  });
+});
+
+describe("friendlyLoadError", () => {
+  it("doesn't blame a colleague when a list can't load for lack of an index", () => {
+    // A live query whose composite index isn't deployed (or still building) fails with
+    // failed-precondition, which the write wording turned into "Someone changed this tool at the
+    // same moment", so the notes and history said that forever.
+    const message = friendlyLoadError(firebaseError("failed-precondition"));
+    expect(message).not.toContain("same moment");
+    expect(message).toContain("index");
+  });
+
+  it("uses the usual words for everything else", () => {
+    expect(friendlyLoadError(firebaseError("unavailable"))).toBe(friendlyError(firebaseError("unavailable")));
+    expect(friendlyLoadError(new UserFacingError("Mine."))).toBe("Mine.");
   });
 });
 

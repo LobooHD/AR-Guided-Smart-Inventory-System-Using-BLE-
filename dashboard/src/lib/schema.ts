@@ -22,10 +22,14 @@ export const LIMITS = {
   search: 80,
 } as const;
 
-/** How many entries the detail panel shows. */
+/** How many entries the detail panel shows, and how far back the status lookups read. */
 export const PAGE_SIZES = {
-  notes: 5,
+  notes: 25,
   history: 20,
+  /** Recent logs read to find when a borrowed tool's session started. */
+  custody: 10,
+  /** Recent notes read to find who reported a damaged tool. */
+  damageLookup: 10,
 } as const;
 
 /** Only these roles may open the dashboard. Employees use the phone app. */

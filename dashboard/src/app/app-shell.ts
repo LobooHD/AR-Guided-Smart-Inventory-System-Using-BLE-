@@ -1,168 +1,261 @@
-// The signed-in dashboard: top bar, banners, the equipment table with its detail panel, and the
-// user list for admins. Owns the live equipment listener and the selected tool, which is kept in
-import { createDetailPanel } from "../equipment/detail-panel";
-import { NO_FILTER, applyFilter, isFiltering, type EquipmentFilter } from "../equipment/equipment-filter";
+// The signed-in dashboard: the sidebar, the top bar (live counts, search, account), the banners,
+// and whichever page the address names. Owns the live data for the session; pages read from it.
+import { createOverviewPage } from "../dashboard/overview-page";
 import type { EquipmentRepo } from "../equipment/equipment-repo";
-import { createEquipmentTable } from "../equipment/equipment-table";
-import { createEquipmentToolbar } from "../equipment/equipment-toolbar";
-import { Cleanup, el, setHidden } from "../lib/dom";
-import { friendlyError, isAccessRevoked } from "../lib/errors";
-import { plural, roleLabel, summarize, summaryLine } from "../lib/format";
-import type { Equipment, Unsubscribe, UserProfile } from "../lib/types";
+import { createEquipmentPage } from "../equipment/equipment-page";
+import { countTabs, type StatusTab } from "../equipment/equipment-status";
+import { Cleanup, el } from "../lib/dom";
+import { icon, type IconName } from "../lib/icons";
+import { LIMITS } from "../lib/schema";
+import type { Unsubscribe, UserProfile } from "../lib/types";
+import { createSettingsPage } from "../settings/settings-page";
+import { createTrackingPage } from "../tracking/tracking-page";
 import type { UsersRepo } from "../users/users-repo";
-import { mountUsers } from "../users/users-view";
-import { createErrorBanner, createOfflineBanner } from "./banners";
+import { createUsersPage } from "../users/users-page";
+import { createErrorBanner, createOfflineBanner, shellProblem } from "./banners";
+import { createLiveData } from "./live-data";
+import { formatRoute, parseRoute, type Page, type Route } from "./router";
+import { avatar } from "./ui";
+import { roleLabel } from "../lib/format";
 
 export interface AppContext {
   me: UserProfile;
   equipment: EquipmentRepo;
   users: UsersRepo;
+  /** Which database this is, for the Settings page. */
+  database: string;
   signOut(): Promise<void>;
 }
 
-const HASH_PREFIX = "#tool=";
-
-function selectedFromHash(): string | null {
-  if (!location.hash.startsWith(HASH_PREFIX)) return null;
-  try {
-    return decodeURIComponent(location.hash.slice(HASH_PREFIX.length)) || null;
-  } catch {
-    return null;
-  }
+interface PageView {
+  element: HTMLElement;
+  update(): void;
+  destroy(): void;
+  route?(route: Route): void;
+  search?(text: string): void;
 }
 
-function writeHash(id: string | null): void {
-  const base = `${location.pathname}${location.search}`;
-  history.replaceState(history.state, "", id ? `${base}${HASH_PREFIX}${encodeURIComponent(id)}` : base);
-}
+const NAV: { page: Page; label: string; icon: IconName }[] = [
+  { page: "dashboard", label: "Dashboard", icon: "grid" },
+  { page: "equipment", label: "Equipment Management", icon: "shelf" },
+  { page: "users", label: "User Management", icon: "users" },
+  { page: "tracking", label: "Equipment Tracking", icon: "pin" },
+];
 
-const isNarrowScreen = () => window.matchMedia("(max-width: 959px)").matches;
+const PILLS: { tab: StatusTab; label: string }[] = [
+  { tab: "all", label: "All" },
+  { tab: "active", label: "Active" },
+  { tab: "idle", label: "Idle" },
+  { tab: "maintenance", label: "Maintenance" },
+  { tab: "offline", label: "Offline" },
+];
+
+const SEARCH_HINT: Record<Page, string> = {
+  dashboard: "Search equipment, IDs, people or beacons",
+  equipment: "Search equipment, IDs, people or beacons",
+  users: "Search people, emails, IDs or the tools they have",
+  tracking: "Search equipment, IDs, people or beacons",
+  settings: "Search equipment, IDs, people or beacons",
+};
 
 export function mountApp(root: HTMLElement, ctx: AppContext): Unsubscribe {
   const cleanup = new Cleanup();
-  let items: Equipment[] | null = null; // null until the first answer from the database
-  let filter: EquipmentFilter = { ...NO_FILTER };
-  let selectedId = selectedFromHash();
-  // Whether the selected tool has been in the list since it was picked. If it then disappears it
-  // was removed; if it never appeared (an old link), the selection is quietly dropped.
-  let selectedSeen = false;
+  const live = createLiveData(ctx.me, { equipment: ctx.equipment, users: ctx.users });
+  cleanup.add(() => live.destroy());
 
-  const signOutButton = el("button", { type: "button" }, "Sign out");
+  let route = parseRoute(location.hash);
+  let page: PageView | null = null;
+  let pageName: Page | null = null;
+  // One search box; the users page searches people, every other page searches equipment.
+  const searchText: { equipment: string; users: string } = { equipment: "", users: "" };
+
+  function navigate(next: Partial<Route>, options: { replace?: boolean } = {}): void {
+    const target: Route = { ...route, ...next };
+    if (target.page !== "equipment") Object.assign(target, { tool: null, tab: "all" });
+    const hash = formatRoute(target);
+    if (hash === location.hash) return;
+    if (options.replace) {
+      history.replaceState(history.state, "", `${location.pathname}${location.search}${hash}`);
+      applyRoute();
+    } else {
+      location.hash = hash; // hashchange calls applyRoute
+    }
+  }
+
+  // ---------- sidebar ----------
+
+  const navLinks = new Map<Page, HTMLAnchorElement>();
+  const navItem = (page: Page, label: string, iconName: IconName) => {
+    const link = el("a", { href: formatRoute({ page, tool: null, tab: "all" }), class: "nav-item", "aria-label": label }, icon(iconName), el("span", { class: "nav-label", "aria-hidden": "true" }, label));
+    navLinks.set(page, link);
+    return el("li", {}, link);
+  };
+  const sidebar = el(
+    "nav",
+    { class: "sidebar", "aria-label": "Main" },
+    el("a", { href: "#/dashboard", class: "brand", "aria-label": "Shelfinder dashboard home" }, el("span", { class: "brand-mark", "aria-hidden": "true" })),
+    el("ul", { class: "nav" }, ...NAV.map((n) => navItem(n.page, n.label, n.icon))),
+    el("ul", { class: "nav nav-bottom" }, navItem("settings", "Settings", "gear")),
+  );
+
+  // ---------- top bar ----------
+
+  const pills = new Map<StatusTab, HTMLSpanElement>();
+  const pillBar = el(
+    "div",
+    { class: "kpis", role: "group", "aria-label": "Inventory at a glance" },
+    ...PILLS.map((p) => {
+      const value = el("span", { class: "kpi-value" }, "–");
+      pills.set(p.tab, value);
+      const button = el("button", { type: "button", class: `kpi kpi-${p.tab}` }, el("span", { class: "kpi-dot", "aria-hidden": "true" }), `${p.label} `, value);
+      button.addEventListener("click", () => navigate({ page: "equipment", tab: p.tab, tool: null }));
+      return button;
+    }),
+  );
+
+  const search = el("input", { id: "global-search", type: "search", autocomplete: "off", spellcheck: "false", maxlength: String(LIMITS.search) });
+  const searchBox = el(
+    "div",
+    { class: "search", role: "search" },
+    el("label", { for: "global-search", class: "visually-hidden" }, "Search"),
+    icon("search", "icon icon-sm search-icon"),
+    search,
+    el("kbd", { class: "kbd", "aria-hidden": "true" }, "Ctrl K"),
+  );
+  search.addEventListener("input", () => {
+    const key = pageName === "users" ? "users" : "equipment";
+    searchText[key] = search.value;
+    // Searching equipment from another page takes you to the equipment list.
+    if (key === "equipment" && pageName !== "equipment") navigate({ page: "equipment", tab: "all", tool: null });
+    page?.search?.(search.value);
+  });
+  search.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && search.value !== "") {
+      event.preventDefault();
+      clearSearch();
+    }
+  });
+  cleanup.listen(window, "keydown", (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+      event.preventDefault();
+      search.focus();
+      search.select();
+    }
+  });
+
+  function clearSearch(): void {
+    search.value = "";
+    searchText[pageName === "users" ? "users" : "equipment"] = "";
+    page?.search?.("");
+    search.focus();
+  }
+
+  const signOutButton = el("button", { type: "button", class: "icon-button", title: "Sign out", "aria-label": "Sign out" }, icon("logout"));
   signOutButton.addEventListener("click", () => {
     signOutButton.disabled = true;
-    signOutButton.textContent = "Signing out...";
     void ctx.signOut();
   });
+  const account = el(
+    "div",
+    { class: "account" },
+    avatar(ctx.me.displayName, ctx.me.role, "sm"),
+    el("span", { class: "account-text" }, el("span", { class: "account-name" }, ctx.me.displayName), el("span", { class: "account-role" }, roleLabel(ctx.me.role))),
+    signOutButton,
+  );
 
+  const topbar = el("header", { class: "topbar" }, pillBar, searchBox, account);
   const errorBanner = createErrorBanner();
-  const summary = el("p", { class: "muted", role: "status" }, "Loading tools...");
-  const clearFilters = el("button", { type: "button", class: "quiet" }, "Clear search and filters");
-  const toolbar = createEquipmentToolbar((next) => {
-    filter = next;
-    render();
-  });
-  clearFilters.addEventListener("click", () => toolbar.reset());
-  setHidden(clearFilters, true);
-
-  const table = createEquipmentTable((id) => select(id, true));
-  const panel = createDetailPanel({
-    me: ctx.me,
-    repo: ctx.equipment,
-    onClose: () => {
-      const id = selectedId;
-      select(null, false);
-      if (id) table.focusRow(id);
-    },
-  });
-  cleanup.add(() => panel.destroy());
-  const usersHost = el("div");
+  const pageHost = el("div", { class: "page-host" });
 
   root.replaceChildren(
     el(
-      "header",
-      { class: "topbar" },
-      el("h1", {}, "Dashboard"),
-      el("p", { class: "muted who" }, `${ctx.me.displayName} · ${roleLabel(ctx.me.role)}`),
-      signOutButton,
-    ),
-    createOfflineBanner(cleanup),
-    errorBanner.element,
-    el(
       "div",
-      { class: "layout" },
-      el(
-        "section",
-        { class: "card", "aria-labelledby": "equipment-title" },
-        el("h2", { id: "equipment-title" }, "Equipment"),
-        toolbar.element,
-        el("div", { class: "summary-row" }, summary, clearFilters),
-        table.element,
-      ),
-      panel.element,
+      { class: "shell" },
+      sidebar,
+      el("div", { class: "workspace" }, topbar, createOfflineBanner(cleanup), errorBanner.element, pageHost),
     ),
-    usersHost,
   );
 
-  function render(): void {
-    if (!items) return;
-    const shown = applyFilter(items, filter);
-    const filtering = isFiltering(filter);
-    summary.textContent = filtering ? `Showing ${shown.length} of ${plural(items.length, "tool")}` : summaryLine(summarize(items));
-    setHidden(clearFilters, !filtering);
-    table.render(shown, selectedId, items.length === 0 ? "No tools in the inventory yet." : "No tools match. Try another search or clear the filters.");
+  // ---------- pages ----------
 
-    const selected = selectedId ? items.find((i) => i.id === selectedId) ?? null : null;
-    if (selected) selectedSeen = true;
-    if (selectedId && !selected && !selectedSeen) {
-      select(null, false);
+  const openTool = (id: string) => navigate({ page: "equipment", tab: "all", tool: id });
+
+  function createPage(name: Page): PageView {
+    switch (name) {
+      case "dashboard":
+        return createOverviewPage({ live, navigate: (r) => navigate(r) });
+      case "equipment":
+        return createEquipmentPage({ live, repo: ctx.equipment, initial: route, navigate, clearSearch });
+      case "users":
+        return createUsersPage({ live, repo: ctx.users, openTool, clearSearch });
+      case "tracking":
+        return createTrackingPage({ live, openTool });
+      case "settings":
+        return createSettingsPage({ me: ctx.me, database: ctx.database, signOut: () => void ctx.signOut() });
+    }
+  }
+
+  function applyRoute(): void {
+    route = parseRoute(location.hash);
+    for (const [name, link] of navLinks) {
+      if (name === route.page) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
+    const key = route.page === "users" ? "users" : "equipment";
+    search.placeholder = SEARCH_HINT[route.page];
+    if (search.value !== searchText[key]) search.value = searchText[key];
+
+    if (route.page === pageName && page) {
+      page.route?.(route);
       return;
     }
-    panel.show(selected, selectedId !== null && selected === null);
+    page?.destroy();
+    pageName = route.page;
+    page = createPage(route.page);
+    page.route?.(route);
+    page.search?.(searchText[key]);
+    page.element.classList.add("page", "page-enter");
+    pageHost.replaceChildren(page.element);
+    // Move focus to the new page's heading so keyboard and screen reader users land in it, unless
+    // they are typing in the search box.
+    if (document.activeElement !== search) page.element.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
+    window.scrollTo({ top: 0 });
   }
 
-  function select(id: string | null, pickedByUser: boolean): void {
-    selectedId = id;
-    selectedSeen = false;
-    writeHash(id);
-    render();
-    if (!items) panel.show(null);
-    // On a phone-sized screen the panel sits under the table, so bring it into view.
-    if (id && pickedByUser && isNarrowScreen()) {
-      panel.element.scrollIntoView({ block: "start" });
-      panel.focusTitle();
+  function renderShell(): void {
+    const items = live.equipment();
+    const counts = items ? countTabs(items) : null;
+    for (const [tab, value] of pills) {
+      // "–" while loading; "N/A" when a count can't be known (Offline), the same words as the pages.
+      const n = counts?.[tab];
+      value.textContent = n === undefined ? "–" : n === null ? "N/A" : String(n);
     }
+    const problem = shellProblem({
+      equipmentLoaded: items !== null,
+      equipmentError: live.equipmentError(),
+      usersLoaded: live.users() !== null,
+      usersError: live.usersError(),
+      connectionLost: live.connectionLost(),
+      browserOnline: navigator.onLine,
+      lookupsFailed: live.lookupsFailed(),
+    });
+    if (problem) errorBanner.show(problem.message, problem.retry ? () => live.retry() : undefined);
+    else errorBanner.hide();
   }
 
-  let stopItems: Unsubscribe | null = null;
-  function subscribe(): void {
-    stopItems?.();
-    errorBanner.hide();
-    stopItems = ctx.equipment.watchAll(
-      (next) => {
-        items = next;
-        errorBanner.hide();
-        render();
-      },
-      (error) => {
-        // A listener that failed never restarts by itself, so offer to start it again.
-        errorBanner.show(
-          isAccessRevoked(error)
-            ? "The equipment list stopped: this account may no longer have access. If your role changed, sign out and in again."
-            : `The equipment list stopped updating. ${friendlyError(error)}`,
-          subscribe,
-        );
-      },
-    );
-  }
+  cleanup.add(
+    live.subscribe(() => {
+      renderShell();
+      page?.update();
+    }),
+  );
+  cleanup.listen(window, "hashchange", applyRoute);
+  cleanup.add(() => page?.destroy());
 
-  panel.show(null);
-  subscribe();
-  cleanup.add(() => stopItems?.());
-  cleanup.listen(window, "hashchange", () => {
-    const fromHash = selectedFromHash();
-    if (fromHash !== selectedId) select(fromHash, false);
-  });
-  if (ctx.me.role === "admin") cleanup.add(mountUsers(usersHost, { repo: ctx.users, me: ctx.me }));
+  // Old #tool= links become the new address form.
+  if (location.hash.startsWith("#tool=")) history.replaceState(history.state, "", `${location.pathname}${location.search}${formatRoute(route)}`);
+  applyRoute();
+  renderShell();
 
   return () => cleanup.run();
 }

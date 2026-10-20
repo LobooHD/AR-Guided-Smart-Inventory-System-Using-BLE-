@@ -18,6 +18,9 @@ function start(root: HTMLElement, config: DashboardConfig): void {
   const { auth, db } = startFirebase(config);
   const equipment = createEquipmentRepo(db);
   const users = createUsersRepo(db);
+  const database = config.emulators
+    ? `Local test emulators (${config.emulators.host}:${config.emulators.firestorePort})`
+    : `Firebase project “${config.firebase.projectId}”`;
   let view = new Cleanup();
   let shown: UserProfile | null = null;
 
@@ -43,7 +46,7 @@ function start(root: HTMLElement, config: DashboardConfig): void {
         ]);
         break;
       case "signedIn":
-        view.add(mountApp(root, { me: state.profile, equipment, users, signOut: () => session.signOut() }));
+        view.add(mountApp(root, { me: state.profile, equipment, users, database, signOut: () => session.signOut() }));
         if (!keepsSignedIn()) view.add(startIdleTimer(window, () => void session.signOut(ACCESS_MESSAGES.idle)));
         break;
     }

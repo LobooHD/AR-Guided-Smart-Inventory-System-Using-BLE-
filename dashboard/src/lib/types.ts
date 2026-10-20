@@ -36,6 +36,7 @@ export interface Equipment {
 export interface TrackingLog {
   id: string;
   equipmentId: string;
+  userUid: string;
   userName: string;
   /** null when the stored action is not one this dashboard knows. */
   action: LogAction | null;
@@ -44,8 +45,16 @@ export interface TrackingLog {
 
 export interface ConditionNote {
   id: string;
+  authorUid: string;
   authorName: string;
   condition: Condition;
   message: string;
   createdAt: Date | null;
+}
+
+/** A storage place from locations/{id}: where a tool is kept and where the AR arrow points. */
+export interface StorageLocation {
+  id: string;
+  name: string;
+  zone: string;
 }

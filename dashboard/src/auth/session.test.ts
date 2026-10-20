@@ -6,7 +6,7 @@ import { watchSession, type SessionDeps, type SessionState } from "./session";
 
 interface Subscription {
   uid: string;
-  onData(data: Record<string, unknown> | undefined): void;
+  onData(data: Record<string, unknown> | undefined, fromCache?: boolean): void;
   onError(error: unknown): void;
   stopped: boolean;
 }
@@ -22,7 +22,7 @@ function fakeFirebase(options: { signOutFails?: boolean } = {}) {
       return () => (authCallback = null);
     },
     watchProfile(uid, onData, onError) {
-      const sub: Subscription = { uid, onData, onError, stopped: false };
+      const sub: Subscription = { uid, onData: (data, fromCache = false) => onData(data, fromCache), onError, stopped: false };
       subs.push(sub);
       return () => (sub.stopped = true);
     },
@@ -116,6 +116,29 @@ describe("watchSession", () => {
     expect(fb.subs).toHaveLength(2);
     fb.sub(1).onData(profile());
     expect(fb.last()).toMatchObject({ kind: "signedIn" });
+  });
+
+  it("never signs out as 'not set up' when the database can't be reached at start", async () => {
+    // Reproduced in the browser: with Firestore unreachable, the profile listener answers from the
+    // (empty) cache with "no such document", and an admin was signed out with "This account isn't
+    // set up in Shelfinder yet". Only the server may say a profile doesn't exist.
+    const fb = fakeFirebase();
+    fb.signIn("u1");
+    fb.sub(0).onData(undefined, true);
+    await flush();
+    expect(fb.signOuts()).toBe(0);
+    expect(fb.last()).toEqual({ kind: "profileError", message: "Can't reach the server. Check your connection and try again." });
+    // The same listener carries on: once the server answers, the dashboard opens by itself.
+    fb.sub(0).onData(profile(), false);
+    expect(fb.last()).toMatchObject({ kind: "signedIn", profile: { uid: "u1" } });
+  });
+
+  it("still signs out when the server itself says there is no profile", async () => {
+    const fb = fakeFirebase();
+    fb.signIn("u1");
+    fb.sub(0).onData(undefined, false);
+    await flush();
+    expect(fb.last()).toEqual({ kind: "signedOut", notice: ACCESS_MESSAGES.noProfile });
   });
 
   it("treats a refused profile read as no access", async () => {
