@@ -91,10 +91,20 @@ service cloud.firestore {
 
     // ---------- users ----------
 
+    // A phone number someone can dial: digits, spaces, dashes, dots, brackets and one leading "+".
+    function isPhone(value) {
+      return value is string && value.size() <= 32
+        && (value == '' || value.matches('^[+]?[ ().-]*([0-9][ ().-]*){3,20}$'));
+    }
+
     function validUser(d) {
-      return hasExactly(d, ['displayName', 'email', 'employeeId', 'role', 'active', 'createdAt'])
+      // phone is optional: profiles made before it existed (and by the phone app's tests) have none.
+      return d.keys().hasAll(['displayName', 'email', 'employeeId', 'role', 'active', 'createdAt'])
+        && d.keys().hasOnly(['displayName', 'email', 'employeeId', 'role', 'active', 'createdAt', 'phone'])
+        && (!('phone' in d) || isPhone(d.phone))
         && isFilledText(d.displayName, 80)
-        && isText(d.email, 254) && d.email.matches('^[^@ ]+@[^@ ]+$')
+        // No spaces, tabs or line breaks: the address is shown and copied on the dashboard.
+        && isText(d.email, 254) && d.email.matches('^[^@[:space:]]+@[^@[:space:]]+$')
         && isFilledText(d.employeeId, 32)
         && d.role in roles()
         && d.active is bool
@@ -102,7 +112,12 @@ service cloud.firestore {
     }
 
     match /users/{uid} {
-      allow read: if (signedIn() && request.auth.uid == uid) || isAdmin();
+      // Everyone reads their own profile. Technicians and admins read every profile (the dashboard's
+      // User Management board). Employees read employees and technicians, never an admin: a list
+      // query from an employee must ask for those two roles only, or it is refused as a whole.
+      allow read: if (signedIn() && request.auth.uid == uid)
+        || isTechnician()
+        || (isActive() && resource.data.role in ['employee', 'technician']);
       allow create: if isAdmin()
         && validUser(request.resource.data)
         && request.resource.data.createdAt == request.time;
@@ -149,6 +164,15 @@ service cloud.firestore {
         || (isBeaconId(beaconId) && getAfter(beaconPath(beaconId)).data.equipmentId == equipmentId);
     }
 
+    // A beacon a tool stops carrying must stop pointing at it in the same write (link removed, or
+    // moved to the tool that carries it now). Otherwise holding the phone to that beacon, wherever
+    // it ends up, still opens this tool. A malformed id from the console has no link to clean up.
+    function beaconReleased(equipmentId, beaconId) {
+      return !isBeaconId(beaconId)
+        || !existsAfter(beaconPath(beaconId))
+        || getAfter(beaconPath(beaconId)).data.equipmentId != equipmentId;
+    }
+
     // The equipment change must point at a brand new log, written in the same batch,
     // by the same user, for the same tool and action.
     function hasMatchingNewLog(equipmentId, action) {
@@ -160,11 +184,13 @@ service cloud.firestore {
         && log.userUid == request.auth.uid;
     }
 
-    // A new tool starts in storage, at a real place, with nobody's name on it.
+    // A new tool starts in storage, at a real place, with nobody's name on it and no history: a log
+    // written next to it (or an old log it points at) would be history that never happened.
     function isNewTool(equipmentId) {
       let d = request.resource.data;
       return d.status == 'available'
         && d.lastUserUid == null && d.lastUserName == null
+        && d.lastLogId == ''
         && stampedNow(d)
         && beaconLinked(equipmentId, d.beaconId)
         && existsAfter(locationPath(d.locationId));
@@ -215,7 +241,8 @@ service cloud.firestore {
       return isAdmin()
         && stampedNow(next)
         && changedOnly(['name', 'category', 'serialNumber', 'beaconId', 'locationId', 'updatedAt', 'updatedBy'])
-        && (next.beaconId == resource.data.beaconId || beaconLinked(equipmentId, next.beaconId))
+        && (next.beaconId == resource.data.beaconId
+            || (beaconLinked(equipmentId, next.beaconId) && beaconReleased(equipmentId, resource.data.beaconId)))
         && (next.locationId == resource.data.locationId || existsAfter(locationPath(next.locationId)));
     }
 
@@ -230,8 +257,10 @@ service cloud.firestore {
         : (request.resource.data.condition != resource.data.condition
             ? isConditionChange(equipmentId)
             : isDetailsEdit(equipmentId) && validEquipment(request.resource.data));
-      // Only tools in storage can be retired, so nobody loses track of one that is out.
-      allow delete: if isAdmin() && resource.data.status == 'available';
+      // Only tools in storage can be retired, so nobody loses track of one that is out. Its beacon
+      // link goes in the same write, so the beacon doesn't open a tool that is gone.
+      allow delete: if isAdmin() && resource.data.status == 'available'
+        && beaconReleased(equipmentId, resource.data.beaconId);
 
       match /conditionNotes/{noteId} {
         allow read: if isActive();

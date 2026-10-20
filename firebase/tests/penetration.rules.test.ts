@@ -338,12 +338,80 @@ describe("reading what you should not", () => {
     await assertFails(getDocs(query(collection(as(UID.otherEmployee), "trackingLogs"), where("userUid", "==", UID.employee))));
   });
 
-  it("technicians cannot list user accounts", async () => {
-    await assertFails(getDocs(collection(as(UID.tech), "users")));
+  it("employees cannot list or fetch admin accounts", async () => {
+    await assertFails(getDocs(collection(as(UID.employee), "users")));
+    await assertFails(getDoc(doc(as(UID.employee), `users/${UID.admin}`)));
   });
 
   it("nobody can use a collection the rules don't know about, even an admin", async () => {
     await assertFails(setDoc(doc(as(UID.admin), "settings", "global"), { debug: true }));
     await assertFails(getDoc(doc(as(UID.admin), "settings", "global")));
+  });
+});
+
+// Second audit (October 17, 2026): the beacon links, the wider users read and the phone field.
+// Each "was allowed" attack succeeded against the rules as they were before this audit.
+describe("second audit: beacon links left behind", () => {
+  it("admin cannot retire a tool and leave its beacon link pointing at it (was allowed)", async () => {
+    // Holding the phone to that beacon would open a tool that no longer exists.
+    await assertFails(deleteDoc(doc(as(UID.admin), "equipment/available-good")));
+  });
+
+  it("admin cannot swap a tool's beacon and leave the old link pointing at it (was allowed)", async () => {
+    // The old beacon, stuck on something else now, would still open the torque wrench.
+    const db = as(UID.admin);
+    const batch = writeBatch(db);
+    batch.update(doc(db, "equipment", "available-good"), { beaconId: "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:2:32", ...stamp(UID.admin) });
+    batch.set(doc(db, "beacons", "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:2:32"), { equipmentId: "available-good" });
+    await assertFails(batch.commit());
+  });
+
+  it("admin cannot clear a tool's beacon and leave the link pointing at it (was allowed)", async () => {
+    await assertFails(updateDoc(doc(as(UID.admin), "equipment/available-good"), { beaconId: "", ...stamp(UID.admin) }));
+  });
+});
+
+describe("second audit: history made up when a tool is added", () => {
+  it("admin cannot add a tool together with a made-up tracking log (was allowed)", async () => {
+    // The new tool's history would open with an "issue" that never happened.
+    const db = as(UID.admin);
+    const logRef = doc(collection(db, "trackingLogs"));
+    const batch = writeBatch(db);
+    batch.set(logRef, {
+      equipmentId: "new-tool", userUid: UID.admin, userName: NAME[UID.admin],
+      action: "issue", locationId: LOCATION, at: serverTimestamp(),
+    });
+    batch.set(doc(db, "equipment", "new-tool"), equipment({ beaconId: "", lastLogId: logRef.id, ...stamp(UID.admin) }));
+    await assertFails(batch.commit());
+  });
+
+  it("admin cannot add a tool that points at someone else's old log (was allowed)", async () => {
+    await assertFails(
+      setDoc(doc(as(UID.admin), "equipment", "new-tool"), equipment({ beaconId: "", lastLogId: EXISTING_LOG, ...stamp(UID.admin) })),
+    );
+  });
+});
+
+describe("second audit: profiles", () => {
+  it("admin cannot store an email with a line break or tab in it (was allowed)", async () => {
+    await assertFails(setDoc(doc(as(UID.admin), "users/u-new"), newProfile({ email: "new.hire@gp.test\n" })));
+    await assertFails(setDoc(doc(as(UID.admin), "users/u-new"), newProfile({ email: "new\thire@gp.test" })));
+  });
+
+  it("an employee cannot list profiles by leaving admins out with not-in", async () => {
+    // Profiles with a missing or unknown role would come back too, so the query is refused whole.
+    await assertFails(getDocs(query(collection(as(UID.employee), "users"), where("role", "not-in", ["admin"]))));
+  });
+
+  it("a switched-off account cannot list anyone's profile", async () => {
+    await assertFails(getDocs(query(collection(as(UID.disabled), "users"), where("role", "in", ["employee", "technician"]))));
+  });
+
+  it("an account without a profile cannot list profiles", async () => {
+    await assertFails(getDocs(query(collection(as(UID.noProfile), "users"), where("role", "in", ["employee", "technician"]))));
+  });
+
+  it("admin cannot store null as a phone number", async () => {
+    await assertFails(updateDoc(doc(as(UID.admin), `users/${UID.employee}`), { phone: null }));
   });
 });

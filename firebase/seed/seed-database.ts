@@ -64,6 +64,15 @@ class BatchWriter {
   }
 }
 
+/**
+ * The seeded collections that already hold documents. The seed overwrites tools, profiles (losing
+ * phone numbers) and history by fixed id, so on a real project it only runs while this is empty.
+ */
+export async function collectionsInUse(db: Firestore): Promise<string[]> {
+  const used = await Promise.all(COLLECTIONS.map(async (name) => ((await db.collection(name).limit(1).get()).empty ? null : name)));
+  return used.filter((name): name is string => name !== null);
+}
+
 /** Seeds Auth and Firestore. Returns the uid each user key got. */
 export async function seedDatabase(auth: Auth, db: Firestore, data: SeedData, options: SeedOptions): Promise<Map<string, string>> {
   if (options.wipeFirst) {

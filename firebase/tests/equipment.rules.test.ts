@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
 import { assertFails, assertSucceeds, type RulesTestEnvironment } from "@firebase/rules-unit-testing";
-import { doc, getDoc, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
+import { deleteDoc, doc, getDoc, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
 import { NAME, BEACON, UID, createEnv, equipment, issueFields, location, modular, note, resetData, returnFields, writeChange } from "./helpers";
 
 let env: RulesTestEnvironment;
@@ -143,11 +143,12 @@ describe("tool details (admin)", () => {
     await assertFails(updateDoc(doc(as(UID.admin), "equipment/available-good"), { locationId: "nowhere", ...stamp(UID.admin) }));
   });
 
-  it("lets an admin swap a tool's beacon when the beacon link is written in the same batch", async () => {
+  it("lets an admin swap a tool's beacon when the new link is written and the old one removed in the same batch", async () => {
     const db = as(UID.admin);
     const batch = writeBatch(db);
     batch.update(doc(db, "equipment", "available-good"), { beaconId: "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:2:32", ...stamp(UID.admin) });
     batch.set(doc(db, "beacons", "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:2:32"), { equipmentId: "available-good" });
+    batch.delete(doc(db, "beacons", BEACON["available-good"]));
     await assertSucceeds(batch.commit());
   });
 
@@ -155,7 +156,18 @@ describe("tool details (admin)", () => {
     await assertFails(updateDoc(doc(as(UID.admin), "equipment/available-good"), { beaconId: "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:2:32", ...stamp(UID.admin) }));
   });
 
-  it("lets an admin clear a beacon that fell off", async () => {
+  it("lets an admin clear a beacon that fell off, together with its link", async () => {
+    const db = as(UID.admin);
+    const batch = writeBatch(db);
+    batch.update(doc(db, "equipment", "available-good"), { beaconId: "", ...stamp(UID.admin) });
+    batch.delete(doc(db, "beacons", BEACON["available-good"]));
+    await assertSucceeds(batch.commit());
+  });
+
+  it("lets an admin clear a beacon whose link is already gone (data typed in the console)", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await deleteDoc(doc(modular(ctx.firestore()), "beacons", BEACON["available-good"]));
+    });
     await assertSucceeds(updateDoc(doc(as(UID.admin), "equipment/available-good"), { beaconId: "", ...stamp(UID.admin) }));
   });
 
@@ -164,6 +176,7 @@ describe("tool details (admin)", () => {
     const batch = writeBatch(db);
     batch.update(doc(db, "equipment", "available-good"), { beaconId: "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:0:65535", ...stamp(UID.admin) });
     batch.set(doc(db, "beacons", "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:0:65535"), { equipmentId: "available-good" });
+    batch.delete(doc(db, "beacons", BEACON["available-good"]));
     await assertSucceeds(batch.commit());
   });
 
@@ -233,6 +246,20 @@ describe("adding and retiring tools (admin)", () => {
     batch.delete(doc(db, "equipment", "available-good"));
     batch.delete(doc(db, "beacons", BEACON["available-good"]));
     await assertSucceeds(batch.commit());
+  });
+
+  it("retires a tool whose beacon link is already gone, or that never had a beacon", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = modular(ctx.firestore());
+      await deleteDoc(doc(db, "beacons", BEACON["available-good"]));
+      await setDoc(doc(db, "equipment", "no-beacon"), equipment({ beaconId: "" }));
+    });
+    await assertSucceeds(deleteDoc(doc(as(UID.admin), "equipment", "available-good")));
+    await assertSucceeds(deleteDoc(doc(as(UID.admin), "equipment", "no-beacon")));
+  });
+
+  it("refuses a new tool that already has history", async () => {
+    await assertFails(setDoc(doc(as(UID.admin), "equipment", "eq-multimeter"), newTool({ beaconId: "", lastLogId: "seed" })));
   });
 
   it("does not let a technician add or retire tools", async () => {

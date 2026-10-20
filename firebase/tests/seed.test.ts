@@ -7,7 +7,8 @@ import { deleteApp, initializeApp, type App } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import { doc, getDoc, serverTimestamp, updateDoc } from "firebase/firestore";
-import { seedDatabase } from "../seed/seed-database";
+import { collectionsInUse, seedDatabase } from "../seed/seed-database";
+import { resolveSeedTarget } from "../seed/target";
 import type { SeedData } from "../seed/types";
 import { validateSeed } from "../seed/validate";
 import { createEnv, modular, writeChange } from "./helpers";
@@ -102,12 +103,41 @@ describe("validating dummy-data.json", () => {
   });
 });
 
+describe("choosing where the seed writes", () => {
+  it("uses the local emulators and a demo- project by default", () => {
+    expect(resolveSeedTarget({}, [])).toEqual({
+      ok: true,
+      target: { kind: "emulator", firestoreHost: "127.0.0.1:8080", authHost: "127.0.0.1:9099", projectId: "demo-gp", reset: false },
+    });
+  });
+
+  it("keeps emulator ports someone picked, and --reset", () => {
+    const result = resolveSeedTarget({ FIRESTORE_EMULATOR_HOST: "localhost:8180", FIREBASE_AUTH_EMULATOR_HOST: "[::1]:9199" }, ["--reset"]);
+    expect(result).toMatchObject({ ok: true, target: { kind: "emulator", firestoreHost: "localhost:8180", authHost: "[::1]:9199", reset: true } });
+  });
+
+  it("refuses an empty or malformed emulator host (the Admin SDK would try Google's servers instead)", () => {
+    expect(resolveSeedTarget({ FIRESTORE_EMULATOR_HOST: "" }, [])).toMatchObject({ ok: false });
+    expect(resolveSeedTarget({ FIREBASE_AUTH_EMULATOR_HOST: "https://identitytoolkit.googleapis.com" }, [])).toMatchObject({ ok: false });
+  });
+
+  it("only goes to a real project when asked, never mixed with an emulator, never with --reset", () => {
+    expect(resolveSeedTarget({ SEED_ALLOW_PRODUCTION: "1" }, [])).toEqual({ ok: true, target: { kind: "production" } });
+    expect(resolveSeedTarget({ SEED_ALLOW_PRODUCTION: "true" }, [])).toMatchObject({ ok: true, target: { kind: "emulator" } });
+    expect(resolveSeedTarget({ SEED_ALLOW_PRODUCTION: "1", FIRESTORE_EMULATOR_HOST: "127.0.0.1:8080" }, [])).toMatchObject({ ok: false });
+    expect(resolveSeedTarget({ SEED_ALLOW_PRODUCTION: "1", FIREBASE_AUTH_EMULATOR_HOST: "127.0.0.1:9099" }, [])).toMatchObject({ ok: false });
+    expect(resolveSeedTarget({ SEED_ALLOW_PRODUCTION: "1" }, ["--reset"])).toMatchObject({ ok: false });
+    expect(resolveSeedTarget({ SEED_ALLOW_PRODUCTION: "1", SEED_RESET: "1" }, [])).toMatchObject({ ok: false });
+  });
+});
+
 // Needs the Auth emulator as well as Firestore: `npm test` starts both.
 describe.runIf(process.env.FIREBASE_AUTH_EMULATOR_HOST)("seeding the emulator", () => {
   const PROJECT = "demo-gp-rules";
   let app: App;
   let env: RulesTestEnvironment;
   let uid: Map<string, string>;
+  let emptyBefore: string[];
   const as = (key: string) => modular(env.authenticatedContext(uid.get(key)!).firestore());
   const db = () => getFirestore(app);
 
@@ -115,6 +145,7 @@ describe.runIf(process.env.FIREBASE_AUTH_EMULATOR_HOST)("seeding the emulator", 
     env = await createEnv();
     await env.clearFirestore();
     app = initializeApp({ projectId: PROJECT }, "seed-test");
+    emptyBefore = await collectionsInUse(db());
     const options = { password: "test-only-password", resetPasswords: true };
     await seedDatabase(getAuth(app), db(), dummy, options);
     // A second run must leave the same data, not duplicates.
@@ -124,6 +155,11 @@ describe.runIf(process.env.FIREBASE_AUTH_EMULATOR_HOST)("seeding the emulator", 
   afterAll(async () => {
     await env.cleanup();
     await deleteApp(app);
+  });
+
+  it("sees which collections already hold data, which is what keeps it off a project in use", async () => {
+    expect(emptyBefore).toEqual([]);
+    expect(await collectionsInUse(db())).toEqual(["users", "equipment", "trackingLogs", "beacons", "locations"]);
   });
 
   it("writes each note and log once, even when run twice", async () => {

@@ -2,8 +2,9 @@
 //
 // By default this talks to the local emulator (start it with `npm run emulators` first).
 // Pointing it at a real Firebase project needs SEED_ALLOW_PRODUCTION=1, a service account in
-// GOOGLE_APPLICATION_CREDENTIALS, and a SEED_PASSWORD you pick yourself. We never ship a
-// default password to a real project, and never reset passwords or wipe data there.
+// GOOGLE_APPLICATION_CREDENTIALS, and a SEED_PASSWORD you pick yourself, and it only runs while
+// that project is still empty: the seed overwrites tools, profiles and history by fixed id. We
+// never ship a default password to a real project, and never reset passwords or wipe data there.
 //
 // `npm run seed:reset` (or SEED_RESET=1) deletes the seeded collections first, for a clean demo.
 // Emulator only.
@@ -11,23 +12,27 @@ import { readFileSync } from "node:fs";
 import { initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
-import { seedDatabase } from "./seed-database.ts";
+import { collectionsInUse, seedDatabase } from "./seed-database.ts";
+import { resolveSeedTarget } from "./target.ts";
 import type { SeedData } from "./types.ts";
 import { validateSeed } from "./validate.ts";
-
-const toProduction = process.env.SEED_ALLOW_PRODUCTION === "1";
-
-if (!toProduction) {
-  // Setting these before initializeApp() makes the Admin SDK talk to the emulator only.
-  process.env.FIRESTORE_EMULATOR_HOST ??= "127.0.0.1:8080";
-  process.env.FIREBASE_AUTH_EMULATOR_HOST ??= "127.0.0.1:9099";
-  // Not on Google Cloud, so don't probe its metadata server (it only prints a confusing warning).
-  process.env.METADATA_SERVER_DETECTION ??= "none";
-}
 
 function fail(message: string): never {
   console.error(message);
   process.exit(1);
+}
+
+const resolved = resolveSeedTarget(process.env, process.argv);
+if (!resolved.ok) fail(resolved.problem);
+const target = resolved.target;
+const toProduction = target.kind === "production";
+
+if (target.kind === "emulator") {
+  // Setting these before initializeApp() makes the Admin SDK talk to the emulator only.
+  process.env.FIRESTORE_EMULATOR_HOST = target.firestoreHost;
+  process.env.FIREBASE_AUTH_EMULATOR_HOST = target.authHost;
+  // Not on Google Cloud, so don't probe its metadata server (it only prints a confusing warning).
+  process.env.METADATA_SERVER_DETECTION ??= "none";
 }
 
 const password = process.env.SEED_PASSWORD ?? (toProduction ? undefined : "Admin1234567");
@@ -56,11 +61,20 @@ async function main(): Promise<void> {
     );
   }
 
-  initializeApp(toProduction ? undefined : { projectId: "demo-gp" });
+  initializeApp(target.kind === "emulator" ? { projectId: target.projectId } : undefined);
+  if (toProduction) {
+    const inUse = await collectionsInUse(getFirestore());
+    if (inUse.length > 0) {
+      fail(
+        `This project already has data in ${inUse.join(", ")}, so nothing was written: the seed would overwrite ` +
+          "tools, profiles and history people rely on. It only sets up an empty project.",
+      );
+    }
+  }
   await seedDatabase(getAuth(), getFirestore(), data, {
     password: password!,
     resetPasswords: !toProduction,
-    wipeFirst: !toProduction && (process.argv.includes("--reset") || process.env.SEED_RESET === "1"),
+    wipeFirst: target.kind === "emulator" && target.reset,
   });
   console.log(`Seeded ${data.users.length} users, ${data.locations.length} places and ${data.equipment.length} tools.`);
 }

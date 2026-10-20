@@ -3,7 +3,8 @@
 // in the database and only show up as a broken demo.
 import { CONDITIONS, ROLES, type SeedData } from "./types.ts";
 
-const EMAIL = /^[^@ ]+@[^@ ]+$/;
+// No spaces, tabs or line breaks, the same as firestore.rules (validUser).
+const EMAIL = /^[^@\s]+@[^@\s]+$/;
 // iBeacon "UUID:major:minor", the same shape firestore.rules (isBeaconId) accepts.
 const BEACON_ID = /^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}(?::(?:0|[1-9]\d{0,3}|[1-5]\d{4}|6[0-4]\d{3}|65[0-4]\d{2}|655[0-2]\d|6553[0-5])){2}$/;
 

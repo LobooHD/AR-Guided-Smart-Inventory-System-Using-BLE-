@@ -9,9 +9,11 @@ import {
   doc,
   getDoc,
   getDocs,
+  query,
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
   writeBatch,
   type Firestore,
 } from "firebase/firestore";
@@ -54,8 +56,15 @@ const STAFF: Actor[] = ["technician", "admin"];
 const OPERATIONS: Operation[] = [
   // users
   { name: "read own profile", run: (db, a) => getDoc(doc(db, "users", uidOf(a))), allowed: ["noProfile", "disabled", ...ACTIVE] },
-  { name: "read another profile", run: (db) => getDoc(doc(db, "users", UID.otherEmployee)), allowed: ["admin"] },
-  { name: "list profiles", run: (db) => getDocs(collection(db, "users")), allowed: ["admin"] },
+  { name: "read another employee's profile", run: (db) => getDoc(doc(db, "users", UID.otherEmployee)), allowed: ACTIVE },
+  { name: "read a technician's profile", run: (db) => getDoc(doc(db, "users", UID.tech)), allowed: ACTIVE },
+  { name: "read an admin's profile", run: (db) => getDoc(doc(db, "users", UID.admin2)), allowed: STAFF },
+  { name: "list every profile", run: (db) => getDocs(collection(db, "users")), allowed: STAFF },
+  {
+    name: "list employee and technician profiles",
+    run: (db) => getDocs(query(collection(db, "users"), where("role", "in", ["employee", "technician"]))),
+    allowed: ACTIVE,
+  },
   { name: "create a profile", run: (db) => setDoc(doc(db, "users", "u-new"), newProfile()), allowed: ["admin"] },
   { name: "edit another profile", run: (db) => updateDoc(doc(db, "users", UID.otherEmployee), { employeeId: "E-7777" }), allowed: ["admin"] },
   { name: "delete another profile", run: (db) => deleteDoc(doc(db, "users", UID.otherEmployee)), allowed: ["admin"] },
@@ -80,7 +89,16 @@ const OPERATIONS: Operation[] = [
     run: (db, a) => updateDoc(doc(db, "equipment", "available-good"), { name: "Torque Wrench 2", updatedAt: serverTimestamp(), updatedBy: uidOf(a) }),
     allowed: ["admin"],
   },
-  { name: "retire a tool in storage", run: (db) => deleteDoc(doc(db, "equipment", "available-good")), allowed: ["admin"] },
+  {
+    name: "retire a tool in storage with its beacon link",
+    run: (db) => {
+      const batch = writeBatch(db);
+      batch.delete(doc(db, "equipment", "available-good"));
+      batch.delete(doc(db, "beacons", BEACON["available-good"]));
+      return batch.commit();
+    },
+    allowed: ["admin"],
+  },
 
   // condition notes
   { name: "read notes", run: (db) => getDocs(collection(db, "equipment/available-good/conditionNotes")), allowed: ACTIVE },

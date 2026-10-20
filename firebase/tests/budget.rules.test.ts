@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { type RulesTestEnvironment } from "@firebase/rules-unit-testing";
 import { doc, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
-import { UID, createEnv, equipment, issueFields, modular, note, resetData, returnFields, writeChange } from "./helpers";
+import { BEACON, UID, createEnv, equipment, issueFields, modular, note, resetData, returnFields, writeChange } from "./helpers";
 
 let env: RulesTestEnvironment;
 const as = (uid: string) => modular(env.authenticatedContext(uid).firestore());
@@ -37,6 +37,13 @@ const REFUSED_WRITES: Record<string, () => Promise<unknown>> = {
     updateDoc(doc(as(UID.admin), "equipment/issued-to-employee"), { ...returnFields(), ...stamp(UID.admin) }),
   "technician adds a tool": () =>
     setDoc(doc(as(UID.tech), "equipment/new-tool"), equipment({ beaconId: "", lastLogId: "", ...stamp(UID.tech) })),
+  "admin swaps a beacon and leaves the old link behind": () => {
+    const db = as(UID.admin);
+    const batch = writeBatch(db);
+    batch.update(doc(db, "equipment", "available-good"), { beaconId: "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:2:64", ...stamp(UID.admin) });
+    batch.set(doc(db, "beacons", "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:2:64"), { equipmentId: "available-good" });
+    return batch.commit();
+  },
   "technician writes a note that contradicts the tool": () =>
     setDoc(doc(as(UID.tech), "equipment/available-good/conditionNotes/n1"), note(UID.tech, { condition: "damaged" })),
 };
@@ -57,6 +64,7 @@ describe("the most expensive allowed writes still fit", () => {
       name: "Torque Wrench 1/2in", category: "Hand tool", serialNumber: "TW-12-002", beaconId: "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:2:64", ...stamp(UID.admin),
     });
     batch.set(doc(db, "beacons", "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:2:64"), { equipmentId: "available-good" });
+    batch.delete(doc(db, "beacons", BEACON["available-good"]));
     await expect(batch.commit()).resolves.toBeUndefined();
   });
 
