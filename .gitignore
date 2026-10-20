@@ -69,3 +69,13 @@ Thumbs.db
 *.tar.gz
 *.zip
 .vs/
+
+# ---------- local editor/assistant tooling ----------
+.claude/
+CLAUDE.md
+CLAUDE.local.md
+skills-lock.json
+
+# Unity XR Simulation per-machine settings
+unity/GPMaintenanceAR/Assets/XR/Temp/
+unity/GPMaintenanceAR/Assets/XR/Temp.meta
