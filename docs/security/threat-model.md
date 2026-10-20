@@ -25,7 +25,7 @@ collection against every kind of caller.
 | 4 | Tampering | Two people issue the same tool at once | Transaction re-reads status; rules reject `issued → issued` | `FirestoreEquipmentRepository`, `equipment-repo.ts` |
 | 5 | Repudiation | "I never had that wrench", or an admin changes custody and blames someone else | Append-only `trackingLogs`, server timestamps, `updatedBy` is always the caller, write-once notes, no log without a real change | rules: `stampedNow`, `hasMatchingNewLog`, `update, delete: if false` |
 | 6 | Tampering | Log or note carries made-up or oversized data | Logs copy the tool's place; notes must match the tool's condition, belong to an existing tool, and hold 1 to 500 real characters; every field has a type and size | `firestore.rules`, penetration tests "poisoning the history", "condition notes" |
-| 7 | Tampering | A beacon opens the wrong tool | `beacons/{id}` and the tool must point at each other, so one beacon can't belong to two tools | `firestore.rules` (`validBeaconLink`, `beaconLinked`) |
+| 7 | Tampering | A beacon opens the wrong tool | `beacons/{id}` and the tool must point at each other, so one beacon can't belong to two tools; changing a tool's beacon or retiring the tool must release the old link in the same write; the phone also checks the tool carries the beacon back before opening it | `firestore.rules` (`validBeaconLink`, `beaconLinked`, `beaconReleased`), `FirestoreEquipmentRepository.FindByBeaconAsync` |
 | 8 | Information disclosure | Signed-out user reads inventory | Every read needs an active profile | rules `isActive()`, access matrix |
 | 9 | Information disclosure | Employee lists everyone's history | Employees may only query their own logs | rules + tests |
 | 10 | Information disclosure | Password left on phone | Never stored; only email + flag in PlayerPrefs; password field cleared on hide | `PlayerPrefsSessionPreferences`, `LoginScreen` |
@@ -35,11 +35,11 @@ collection against every kind of caller.
 | 14 | Injection | Tool name containing HTML/script shows on dashboard | Text nodes only; `el()` refuses event-handler attributes, inline styles and script URLs; ESLint bans `innerHTML`, `document.write`, `eval`; CSP on hosting | `dashboard/src/lib/dom.ts` + tests, `eslint.config.js`, `firebase.json` |
 | 15 | Injection | Malformed beacon id used as a document path | `BeaconId.TryNormalize` (C#) and `IBeaconId.parse` (Kotlin) accept only `UUID:major:minor`; the rules check the same shape | `BeaconId.cs`, `IBeaconId.kt`, `firestore.rules`, tests |
 | 16 | Denial of service | Huge note text or log flooding | Size caps on every text field; no log without a real change | `firestore.rules` |
-| 17 | Information disclosure | Dashboard errors reveal internals | Firebase error codes are mapped to plain sentences; raw messages are never shown | `dashboard/src/lib/errors.ts` + tests |
+| 17 | Information disclosure | Dashboard errors reveal internals | Firebase error codes are mapped to plain sentences (`friendlyError` for writes, `friendlyLoadError` for reads and listeners); raw messages are never shown, on the phone either | `dashboard/src/lib/errors.ts`, `GP.Core` `FailureText` + tests |
 | 18 | Spoofing | A build meant for the emulators goes online and sends passwords to the visitor's own machine | An emulator build refuses to start on anything but localhost | `dashboard/src/config.ts` + tests |
 | 19 | Supply chain | Vulnerable or tampered dependency | Lockfiles, `npm ci`, Dependabot, `npm audit` in CI, Gradle wrapper validation | `.github/` |
 | 20 | Secret leak | `google-services.json` or service key pushed | `.gitignore` + gitleaks in CI | `.gitignore`, `ci.yml` |
-| 21 | Privacy | Over-broad permissions | The app asks for Bluetooth scan and precise location after sign-in, and for the camera only when tracking starts. Bluetooth is listen-only (never connects), only beacons with the project UUID are reported, and nothing from the scan is stored or uploaded ([ADR 0005](../adr/0005-beacons-replace-rfid.md)). The hosting `Permissions-Policy` turns off camera, microphone and location for the dashboard | `AndroidPermissionGate`, `AndroidBeaconScanner`, `AndroidManifest.xml`, `firebase.json` |
+| 21 | Privacy | Over-broad permissions | The app asks for Bluetooth scan and location (approximate and precise together, as Android 12+ requires) after sign-in, and for the camera only when tracking starts. Bluetooth is listen-only (never connects), only beacons with the project UUID are reported, and nothing from the scan is stored or uploaded ([ADR 0005](../adr/0005-beacons-replace-rfid.md)). App-data backup is off (`allowBackup=false`), so the Firebase session and saved email never leave the phone in a backup; per-sample beacon logging runs in development builds only. The hosting `Permissions-Policy` turns off camera, microphone, location, Bluetooth, serial and HID for the dashboard | `AndroidPermissionGate`, `AndroidBeaconScanner`, `AndroidManifest.xml`, `firebase.json` |
 
 ## Known gaps (accepted for now)
 
@@ -57,6 +57,19 @@ collection against every kind of caller.
   run only on a developer machine, never in the app or dashboard; the only offered "fix" is
   downgrading `firebase-tools`. Runtime and dashboard dependencies audit clean. Dependabot will
   pick up fixes.
+- **Employees can read other non-admin profiles** (email, badge number, phone), added with the
+  dashboard redesign. Neither app needs it today; drop the employee branch of the `users` read
+  rule unless an employee screen is planned.
+- **Locations in use can be deleted.** The rules can't see which tools point at a place; only the
+  console deletes places today.
+- **No cap on how many notes a technician writes**, and the rules don't require a note with a
+  condition change.
+- **Web and Android API keys are unrestricted.** Restrict the web key to the hosting domains and
+  localhost, and the Android key to the package and signing SHA-1, in the Google Cloud console.
+- **Auth settings to review in the console:** email-enumeration protection, sign-up and
+  self-delete off (accounts are made by admins), a password policy, and only the needed
+  authorized domains. Switching someone off should also disable their Auth account, which
+  revokes their tokens.
 - **GitHub Actions pinned by tag, not commit SHA.** Pin to SHAs once the workflow settles.
 
 ## Checklist for every PR that touches data

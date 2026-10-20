@@ -5,7 +5,10 @@
 
 ## Context
 
-Every screen shares one look: black background, cyan outlines. We want that look defined once.
+Every screen shares one look. At the time of this decision it was black with cyan outlines, chosen
+because it was simple for the first demo; since then it has become near-black with a lime accent (see
+[the style guide](../design/ui-style-guide.md)). The look changed, the decision below did not: we want
+that look defined once.
 
 ## Decision
 

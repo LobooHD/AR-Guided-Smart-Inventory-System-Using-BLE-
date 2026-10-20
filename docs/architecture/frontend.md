@@ -49,6 +49,14 @@ One `UIDocument`, one `ScreenRouter`. Each screen is a UXML layout plus a small 
 
 A bottom tab bar (`TabBar.uxml`) links Home, Equipment and Tracking.
 
+The Android Back button goes through `ScreenRouter.GoBack` and each screen's `OnBack`: Tracking
+steps from AR to the finder to the picker, other screens go to the previous one, and at Home or
+Login the app goes to the background. The equipment page follows the live list, so a tool issued,
+changed or removed by someone else redraws (a removed tool says so). While a save runs only the
+action buttons are disabled, never Back. Errors reach the screen through `GP.Core`'s
+`FailureText` (offline, no permission, conflict), never as raw exception text, and a listener the
+server stops (account switched off, role changed) shows its error instead of freezing the list.
+
 ### Beacons: nearby list and hold to open
 
 ```mermaid
@@ -72,7 +80,12 @@ The plugin scans for every beacon with the project UUID (`BeaconId.ProjectUuid`)
 is signed in and the app is on screen; it stops on the login screen and in the background.
 Bluetooth and location are asked for the first time Home opens after sign-in. Without them the
 app still works, just without the nearby list and hold to open
-([ADR 0005](../adr/0005-beacons-replace-rfid.md)).
+([ADR 0005](../adr/0005-beacons-replace-rfid.md)). Android 12+ only shows the location prompt
+when approximate and precise location are asked for together, so both are. With Location
+switched off Android delivers no scan results, so Home and Tracking say "Location is off"
+instead of "listening". The plugin checks Bluetooth every second: switching it off reports every
+beacon lost at once, and switching it back on restarts the scan. Frames without a real signal
+(Android's RSSI 127) are ignored, and a beacon link only opens a tool that carries that beacon.
 
 ### Remember me
 
@@ -81,7 +94,10 @@ app still works, just without the nearby list and hold to open
 - Sign in with the box ticked: store the email and the flag (never the password).
 - Next launch with the flag on and a stored Firebase session: skip login.
 - Next launch with the flag off: sign the stored session out and show login.
-- Disabled accounts are signed out on resume, because the token refresh fails.
+- On resume `SessionStartup.RecheckAsync` checks the session again: a switched-off or deleted
+  account goes to Login with "You were signed out", otherwise the fresh profile replaces the old
+  one. Issue, return and note transactions read `users/{uid}` too, so they always write the
+  current name, which the rules compare.
 
 ### AR guidance
 
@@ -120,29 +136,38 @@ unit tests; the views only draw and wire events.
 | `src/main.ts` | Checks the config, then swaps login, loading, problem and dashboard views as the session changes |
 | `src/config.ts` | Reads `.env.local`; refuses an emulator build anywhere but localhost; explains missing settings |
 | `src/firebase.ts` | Starts Firebase (email/password Auth only) and the emulator switch |
-| `src/auth/session.ts` | Who is signed in, kept live: watches the user's profile, so being switched off or demoted takes effect at once. Firebase is injected, so ordering races are unit tested |
+| `src/auth/session.ts` | Who is signed in, kept live: watches the user's profile, so being switched off or demoted takes effect at once. A missing profile only counts when the server says so; an answer from the cache shows "Can't reach the server" and recovers by itself. Firebase is injected, so ordering races are unit tested |
 | `src/auth/firebase-session.ts` | Firebase side of sign-in; "Keep me signed in" picks the persistence |
 | `src/auth/profile.ts` | Who may use the dashboard (active admin or technician) and the message when not |
 | `src/auth/idle-timer.ts` | Signs shared-computer sessions out after 30 idle minutes |
 | `src/auth/login-view.ts` | The sign-in form |
-| `src/app/app-shell.ts` | The signed-in layout: top bar, banners, table and panel side by side (stacked on phones), selected tool kept in the address (`#tool=`) |
-| `src/app/banners.ts`, `status-screens.ts` | Offline and error banners; loading and problem pages |
-| `src/equipment/equipment-repo.ts` | Live equipment, history and notes; take back, condition change with its note, add note (all transactions) |
+| `src/app/app-shell.ts` | The signed-in layout: sidebar (Dashboard, Equipment, Users, Tracking, Settings), top bar with live counts, one search box and the account, banners, and the page the address names |
+| `src/app/router.ts` | Which page is open, kept in the address (`#/equipment?tab=idle&tool=eq-1`); old `#tool=` links still work |
+| `src/app/live-data.ts` | One set of live listeners per session: tools, places, the accounts this person may see, when each borrowed tool's session started, who reported each damaged tool. Reports when the database can't be reached (answers only from the cache) and when lookups failed, and treats an empty cache-only answer as still loading |
+| `src/app/ui.ts`, `banners.ts`, `status-screens.ts` | Shared blocks (badges, avatars, empty, loading and error states); `shellProblem()` picks the one banner to show (offline, database unreachable, list stopped, lookups failed, with "Try again"); loading and problem pages |
+| `src/dashboard/overview-page.ts` | Dashboard: the six inventory numbers, tools in use with timers, tools in maintenance |
+| `src/equipment/equipment-status.ts` | **The** status rules: All, Active (borrowed), Idle (in storage and working), Maintenance (damaged), Offline (beacon offline; never guessed). Counts and search. Every page uses it |
+| `src/equipment/maintenance.ts` | Tells general notes from damage reports and repairs, finds the damage report, and when a borrowing session started, all from stored notes and logs |
+| `src/equipment/equipment-page.ts`, `equipment-badges.ts` | Equipment Management: status tabs with counts, tool cards, the detail panel |
+| `src/equipment/equipment-repo.ts` | Live equipment, places, history and notes; take back, condition change with its note, add note (all transactions) |
 | `src/equipment/equipment-policy.ts` | Which actions a person sees (mirrors the rules). Add an action here |
-| `src/equipment/equipment-filter.ts` | Search and filters |
 | `src/equipment/equipment-mapper.ts` | Firestore documents to types, defensively |
-| `src/equipment/equipment-table.ts`, `equipment-toolbar.ts` | The table and its search and filter chips |
-| `src/equipment/detail-panel.ts`, `action-form.ts` | The side panel, updated in place; confirm and note forms |
-| `src/users/*` | Live user list (admins) |
+| `src/equipment/detail-panel.ts`, `action-form.ts` | The side panel, updated in place: borrowing timer, beacon, maintenance notes, history; confirm and note forms |
+| `src/users/users-page.ts`, `user-mapper.ts`, `users-repo.ts` | User Management board (Users, then Technicians, then Admins), who has which tool with a timer each, call buttons, admins set phone numbers |
+| `src/tracking/tracking-page.ts` | Equipment Tracking: explains that finding tools happens in the phone app, and lists each tool's beacon and place. No scanning or map in the browser |
+| `src/settings/settings-page.ts` | The account, how this browser keeps the session, which database, sign out |
+| `src/lib/clock.ts` | Session timers: worked out from the stored start every second, so a refresh can't reset them |
+| `src/lib/icons.ts` | Line icons built as SVG elements (never parsed from text) |
 | `src/lib/schema.ts` | Collection names, allowed values and limits (mirror of the rules) |
 | `src/lib/dom.ts` | `el()` helper: text only through text nodes, unsafe attributes refused |
 | `src/lib/errors.ts` | Firebase errors to plain sentences |
 
 ESLint bans `innerHTML`, `document.write`, `eval` and friends so Firestore data can never become
-markup or code. Adding a screen means a `mountX(host, ctx)` that returns its cleanup, the same
-pattern as `mountUsers`.
+markup or code. Adding a page means a `createXPage(ctx)` returning `{ element, update, destroy }`,
+a case in `app-shell.ts` and a sidebar entry. Pages read from `live-data.ts` instead of opening
+their own listeners, so every page shows the same numbers.
 
 ## Design tokens
 
-Both frontends use the same token names (`--gp-color-accent` and so on). See
-[`../design/ui-style-guide.md`](../design/ui-style-guide.md).
+The phone app and the dashboard share one look: near-black background, lighter rounded cards, white
+for the selected tab, lime for the main action. Only the sizes differ (touch targets on the phone). See [`../design/ui-style-guide.md`](../design/ui-style-guide.md).

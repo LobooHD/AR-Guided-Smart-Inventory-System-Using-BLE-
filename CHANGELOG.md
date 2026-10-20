@@ -51,6 +51,9 @@ while tracking the beacon says "tool close" and "reached" next to the AR arrows.
   first: working the direction out from distances or from the signal's slope while walking;
   both failed on site because the signal jumps too much. Each reading is saved to
   `beacon-trace.csv` on the phone (development builds) for tuning.
+- Phone app: if the signal gets 8 dB weaker than its best while walking along the beacon arrow
+  (after 2 m or more), the app says the arrow led the wrong way and asks for a new turn at once.
+  The distance on screen is held steady: it only moves when the average signal changes by 2 dB.
 - Android plugin: the signal is smoothed over time (about 1 s) rather than per reading, with
   single spikes outvoted, so it no longer lags about three seconds behind a once-a-second beacon.
 - Docs: ADR 0004 and 0005, beacon setup guide (`docs/setup/ble-beacons.md`).
@@ -63,6 +66,11 @@ while tracking the beacon says "tool close" and "reached" next to the AR arrows.
 - Phone app: the AR arrow showed pink, because the arrow material the scene points at was
   missing from the project; it is restored. "Tool close" no longer stays on screen after walking
   away from a tool tracked by its beacon.
+- Phone app: while tracking a tool in storage before the marker is seen, "Tool close" stayed on screen
+  after walking away, and the green "You've reached the equipment" could too (missed beacon packets
+  while pulling the phone away, or the app pausing). Both now go as soon as the beacon stops saying
+  close. Tracking a tool by its beacon alone no longer shows the green "reached" ring floating in
+  front of the camera; the green message says it.
 - Phone app: the AR camera view stayed black. Switching the AR part off at launch cut AR
   Foundation's "is AR supported?" check short, which left it stuck so every later AR session shut
   itself down. The AR part now starts switched off in the scene, and the app runs the check itself.
@@ -72,6 +80,36 @@ while tracking the beacon says "tool close" and "reached" next to the AR arrows.
   `UserProfile` clashed with Firebase's).
 - Android plugin: R8 could strip the beacon classes from a minified Unity build; the keep rule
   now covers them.
+- Edge-case pass, 17 October ([audit, second pass](docs/security/audit-2026-10.md#second-pass-17-october-2026)):
+  - Phone app: the location prompt now appears on Android 12+ (approximate and precise are asked
+    together). Frames without a real signal no longer open a tool page. Bluetooth switched off and
+    on from quick settings restarts the scan, and Location off says so instead of "listening".
+  - Phone app: the Android Back button works. Errors say what happened (offline, no permission,
+    someone else changed it) instead of "That didn't go through". A slow save no longer locks
+    Back. The equipment page follows changes made elsewhere and says when a tool was removed. A
+    listener stopped by the server shows its error instead of freezing the list. On resume a
+    switched-off account goes to Login, and a renamed one keeps working.
+  - Phone app: half-written notes no longer follow you to the next tool, Enter can't start a
+    second sign-in, a dismissed permission dialog no longer waits forever, hand-edited beacon ids
+    ("01", lowercase) match, tools without a name show in the list, and a stale beacon link can't
+    open the wrong tool.
+  - Dashboard: admins are no longer signed out with "This account isn't set up" when the database
+    can't be reached at startup. A stored name with surrounding spaces no longer makes every
+    write fail. Saving a phone number offline fails clearly instead of hanging. A banner says when
+    the database can't be reached, and failed lookups have "Try again". Long names wrap, Arabic
+    text reads the right way round, and Arabic-Indic digits work in phone numbers.
+
+### Security
+- Database (needs `firebase deploy --only firestore`): changing a tool's beacon or retiring the
+  tool must release the old `beacons/{id}` link in the same write; new tools start with no
+  history (`lastLogId: ""`); emails can't contain tabs or line breaks.
+- Hosting (needs `firebase deploy --only hosting`): `connect-src` lists only the hosts the
+  dashboard calls, `frame-src 'none'`, `Cross-Origin-Resource-Policy`, Bluetooth, serial and HID
+  off, and `/` is `no-cache`.
+- Seed: `seed/target.ts` refuses to write to a project that already holds data, never mixes
+  emulator and cloud, and emulator mode always uses `demo-gp`.
+- Phone app: app-data backup is off, and per-sample beacon logging runs in development builds
+  only.
 
 ### Changed
 - Existing tool documents need `beaconId` instead of `nfcTagId` before an admin can edit their

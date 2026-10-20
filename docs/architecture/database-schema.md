@@ -33,6 +33,12 @@ erDiagram
 | `role` | `"admin"` \| `"technician"` \| `"employee"` | Nobody changes their own role, admins included |
 | `active` | bool | `false` locks the account out of every collection; nobody switches themselves off |
 | `createdAt` | timestamp | Server time when created; never changes |
+| `phone` | string (optional, up to 32) | Registered phone number for the dashboard's call button: digits, spaces, `-`, `.`, brackets and one leading `+`; `""` or missing means none on file. Only admins set it |
+
+Who can read profiles: everyone reads their own; technicians and admins read every profile;
+employees read employees and technicians but never an admin (a list query from an employee must
+filter `role in ["employee", "technician"]`, or the whole query is refused). Disabled accounts
+read only themselves.
 
 ### `equipment/{equipmentId}`
 One document per tool. Issued and available tools live in the same collection, which is
@@ -66,6 +72,16 @@ Write-once: nobody can edit or delete a note.
 | `condition` | `"good"` \| `"damaged"` | Must equal the tool's condition after the write |
 | `message` | string (1 to 500, not blank) | |
 | `createdAt` | timestamp | Server time |
+
+**Note kinds without a kind field.** A note whose condition differs from the note before it is
+the note that changed the condition: to `damaged` it is a **damage report**, to `good` a
+**repair**. A note that keeps the condition is a **general note** and changes nothing. That works
+because a condition change is always saved with its note in one transaction (phone and dashboard),
+so the dashboard labels old notes and the phone's notes the same way with no schema change.
+
+**Borrowing sessions** are the `issue` and `return` logs: a tool's open session started at its
+holder's latest `issue`. There is no separate sessions collection, so the phone app and the
+dashboard can't disagree about who has what.
 
 ### `beacons/{beaconId}`
 Reverse lookup so holding the phone to a tool is one document read, and so one beacon cannot
@@ -135,22 +151,31 @@ Trying every transition in turn costs more than Firestore's 1000-expression budg
 - **Beacons and tools agree.** `beacons/{id}` may only point at a tool that carries that beacon,
   and a link can only be removed once no tool uses it. A beacon id is a UUID (uppercase, with
   dashes) and two numbers from 0 to 65535 without leading zeros, or empty on the tool.
+- **No beacon left behind.** Changing or clearing a tool's `beaconId` must delete (or move) the
+  old `beacons/{id}` link in the same write, and retiring a tool must delete its link, so an old
+  beacon can never open a tool it no longer belongs to.
+- **New tools have no history.** A tool is created with `lastLogId: ""`, so it can't arrive with
+  a made-up log or borrow another tool's. Always give new tools fresh ids: a retired tool's notes
+  and logs stay as evidence and would show under a new tool with the same id.
 - **Server time and real authors.** `updatedAt`, `createdAt` and `at` are always the server's
   time; `updatedBy`, `userUid` and `authorUid` are always the caller.
 - **Nobody locks themselves out.** Users never change their own role or `active` flag, admins
   included; another admin has to do it.
 - **Sizes.** Names up to 80 characters, notes 1 to 500, categories and serials up to 60, emails
-  up to 254, badge numbers up to 32, and places within 1000 m of the marker.
+  up to 254 (no spaces, tabs or line breaks), badge numbers up to 32, and places within 1000 m
+  of the marker.
 
 ## Queries and indexes
 
 | Screen | Query | Index |
 |---|---|---|
 | All equipment | `equipment`, whole collection (sorted on the device, so a tool with a missing name still shows) | none |
-| Equipment page notes | `conditionNotes` ordered by `createdAt desc`, limit 2 (phone) or 5 (dashboard) | automatic |
+| Equipment page notes | `conditionNotes` ordered by `createdAt desc`, limit 2 (phone) or 26 (dashboard: 25 shown, one more to tell what the last one was) | automatic |
 | Phone held against a tool | `beacons/{id}` get, then `equipment/{id}` get | none |
 | Dashboard history | `trackingLogs` where `equipmentId ==` ordered by `at desc`, limit 20 | composite, in `firestore.indexes.json` |
-| Dashboard users (admins) | `users`, whole collection | none |
+| Dashboard users board (technicians, admins) | `users`, whole collection | none |
+| Borrowing session start (one per tool in use) | `trackingLogs` where `equipmentId ==` ordered by `at desc`, limit 10; the newest `issue` by the holder | same composite index |
+| Damage report (one per damaged tool) | `conditionNotes` ordered by `createdAt desc`, limit 10 | automatic |
 
 ## Seed data
 

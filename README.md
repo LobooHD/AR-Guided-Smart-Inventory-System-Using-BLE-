@@ -49,13 +49,13 @@ Unity creates `.meta` files on first open; commit them.
 
 - **Firebase**, not a local-only database, because the app and dashboard share data. Firestore's offline cache covers dead zones. [ADR 0001](docs/adr/0001-firebase-firestore-over-local-db.md)
 - **One Bluetooth beacon per tool, no RFID chips.** The phone listens for the tools' iBeacons: holding it next to a tool opens the tool's page, "Tools near you" lists what is close, and while tracking the beacon says "tool close" and "reached" next to the AR arrows. Each beacon is set up with "Run in RAM" and never burned. [ADR 0004](docs/adr/0004-ble-beacons-for-proximity.md), [ADR 0005](docs/adr/0005-beacons-replace-rfid.md)
-- **UI Toolkit** so the black and cyan theme is one file. [ADR 0003](docs/adr/0003-unity-ui-toolkit.md)
+- **UI Toolkit** so the theme is one file (`Theme.uss`), shared in look with the dashboard. [ADR 0003](docs/adr/0003-unity-ui-toolkit.md)
 
 ## Tests
 
 | Suite | Count | Runs with |
 |---|---|---|
-| Unity core logic (guidance, beacons, nearby list, remember me, permissions, search, notes) | 100 | `dotnet test unity/CoreTests` |
+| Unity core logic (guidance, beacons, nearby list, remember me, permissions, search, notes) | 126 | `dotnet test unity/CoreTests` |
 | Firestore rules and seed (penetration tests, access matrix, transitions, budget, seed data) | 297 | `cd firebase && npm test` |
 | Dashboard logic (config, session races, permissions, search, mapping, XSS guard, idle sign-out) | 72 | `cd dashboard && npm test` |
 | Android plugin (iBeacon ids, signal smoothing, proximity, beacon tracking) | 33 | `./gradlew :nativebridge:testDebugUnitTest` |

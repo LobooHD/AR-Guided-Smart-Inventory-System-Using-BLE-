@@ -52,5 +52,13 @@ something rules cannot do (sending email, scheduled reports, aggregations), we a
 
 - Deploy rules: `npx firebase deploy --only firestore` from `firebase/` (after tests pass).
 - Deploy dashboard: `npm run build` in `dashboard/`, then `npx firebase deploy --only hosting`.
-  `firebase.json` adds a strict Content-Security-Policy and HSTS.
+  `firebase.json` adds a strict Content-Security-Policy and HSTS. `connect-src` lists only the
+  hosts the built dashboard calls (Firestore, Identity Toolkit, Secure Token); adding App Check,
+  reCAPTCHA, Storage or Analytics means widening it. `/` and `/index.html` are `no-cache` so a
+  browser never keeps an old page pointing at asset files a new release removed.
+- Seeding a real project: `seed/target.ts` decides where the seed writes. Emulator mode always
+  uses project `demo-gp` (an emulator variable left unset falls back to the default port, an
+  empty or malformed one is refused). `SEED_ALLOW_PRODUCTION=1` refuses `--reset` and any
+  emulator variable, and stops unless users, equipment, trackingLogs, beacons and locations are all empty, so it can only
+  fill a brand-new project, never overwrite one in use.
 - Firestore indexes are in `firestore.indexes.json` and deploy with the rules.

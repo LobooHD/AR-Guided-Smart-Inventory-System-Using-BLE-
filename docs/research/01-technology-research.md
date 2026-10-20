@@ -1,5 +1,10 @@
 # Technology research
 
+> **Snapshot of 2 October 2026.** The tag decision in sections 2, 3, 6 and 10 (RFID/NFC chips) was
+> reversed on 8 October by [ADR 0005](../adr/0005-beacons-replace-rfid.md): every tool now carries a
+> Bluetooth beacon and there are no chips. `NfcReaderBridge` and `ITagReader` no longer exist. The rest
+> (AR, database, versions) still applies. Kept as the record of what was looked at before coding started.
+
 Stage 1 of the project. This is what we looked into before writing any code, what we
 picked, and why. Every pick here has a matching ADR in [`../adr`](../adr) if you want the
 long version with the trade-off tables.
@@ -115,7 +120,7 @@ that are cleaner in Kotlin. So:
 ## 7. UI framework inside Unity
 
 **Unity UI Toolkit** (UXML + USS) over the older uGUI Canvas, because USS has variables:
-the black and cyan theme lives in one file (`Theme.uss`) and every screen reuses it. AR
+the theme lives in one file (`Theme.uss`) and every screen reuses it. AR
 arrows are 3D objects in the scene, not UI, so they do not fight with UI Toolkit.
 See [ADR 0003](../adr/0003-unity-ui-toolkit.md).
 
