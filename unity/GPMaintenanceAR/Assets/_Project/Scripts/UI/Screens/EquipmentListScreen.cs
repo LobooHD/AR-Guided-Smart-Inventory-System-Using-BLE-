@@ -2,26 +2,34 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using GP.Core.Domain;
+using GP.Core.Services;
 using GP.UI.Components;
 using UnityEngine.UIElements;
 
 namespace GP.UI.Screens
 {
     /// <summary>
-    /// The "All equipment" tab. Issued and available tools share one list; the chips only
-    /// narrow what is shown, they never hide a tool by default.
+    /// The Equipment tab. Five status tabs with live counts (All, Active, Idle, Maintenance,
+    /// Offline), the same rules as the dashboard (EquipmentTabs). All is the default and hides nothing.
     /// </summary>
     public sealed class EquipmentListScreen : ScreenController
     {
-        private enum Filter { All, Available, Issued }
+        private static readonly Dictionary<StatusTab, string> Help = new Dictionary<StatusTab, string>
+        {
+            [StatusTab.All] = "Every tool, whatever its state.",
+            [StatusTab.Active] = "Tools someone has borrowed right now.",
+            [StatusTab.Idle] = "In storage and working: ready to borrow.",
+            [StatusTab.Maintenance] = "Reported damaged. Can't be borrowed until repaired.",
+            [StatusTab.Offline] = "Tools whose beacon was last reported offline.",
+        };
 
         private readonly ScreenServices _services;
         private readonly VisualTreeAsset _rowLayout;
         private EquipmentListBinder _binder;
         private TextField _search;
-        private Label _empty;
-        private readonly Dictionary<Filter, Button> _chips = new Dictionary<Filter, Button>();
-        private Filter _filter = Filter.All;
+        private Label _empty, _help;
+        private readonly Dictionary<StatusTab, Button> _chips = new Dictionary<StatusTab, Button>();
+        private StatusTab _tab = StatusTab.All;
         private IReadOnlyList<Equipment> _all = Array.Empty<Equipment>();
         private bool _loaded;
         private IDisposable _watch;
@@ -38,15 +46,15 @@ namespace GP.UI.Screens
                 item => Router.Navigate(ScreenId.EquipmentDetail, item.Id));
             _search = Q<TextField>("search");
             _empty = Q<Label>("empty");
+            _help = Q<Label>("tab-help");
             _search.RegisterValueChangedCallback(_ => Refresh());
 
-            _chips[Filter.All] = Q<Button>("filter-all");
-            _chips[Filter.Available] = Q<Button>("filter-available");
-            _chips[Filter.Issued] = Q<Button>("filter-issued");
-            foreach (var pair in _chips)
+            foreach (var tab in EquipmentTabs.Order)
             {
-                var filter = pair.Key;
-                pair.Value.clicked += () => SetFilter(filter);
+                var chip = Q<Button>($"filter-{tab.ToString().ToLowerInvariant()}");
+                if (chip == null) continue;
+                _chips[tab] = chip;
+                chip.clicked += () => SetTab(tab);
             }
 
             TabBar.Bind(Root, Router, ScreenId.EquipmentList);
@@ -56,16 +64,17 @@ namespace GP.UI.Screens
         {
             _loaded = false;
             ShowMessage("Loading...");
+            UpdateChips();
             _watch = _services.Equipment.WatchAll(items =>
             {
                 _all = items;
                 _loaded = true;
                 Refresh();
-            }, _ =>
+            }, e =>
             {
                 // The label is hidden while the list has rows, so show it, or the error is invisible.
                 _binder.Show(Array.Empty<Equipment>());
-                ShowMessage("Couldn't load equipment. Check your connection.");
+                ShowMessage(FailureText.ForLoad(e, "Couldn't load equipment. Check your connection."));
             });
         }
 
@@ -75,21 +84,32 @@ namespace GP.UI.Screens
             _watch = null;
         }
 
-        private void SetFilter(Filter filter)
+        private void SetTab(StatusTab tab)
         {
-            _filter = filter;
-            foreach (var pair in _chips) pair.Value.EnableInClassList("gp-chip--selected", pair.Key == filter);
+            _tab = tab;
             Refresh();
+        }
+
+        private void UpdateChips()
+        {
+            foreach (var pair in _chips)
+            {
+                pair.Value.EnableInClassList("gp-chip--selected", pair.Key == _tab);
+                pair.Value.text = _loaded ? EquipmentTabs.LabelWithCount(_all, pair.Key) : EquipmentTabs.Label(pair.Key);
+            }
+            _help.text = Help[_tab];
         }
 
         private void Refresh()
         {
+            UpdateChips();
             if (!_loaded) return;
             var term = _search.value ?? string.Empty;
-            var shown = _all.Where(MatchesFilter).Where(e => EquipmentSearch.Matches(e, term)).ToList();
+            var shown = _all.Where(e => EquipmentTabs.InTab(e, _tab)).Where(e => EquipmentSearch.Matches(e, term)).ToList();
 
             _binder.Show(shown);
             if (shown.Count > 0) ShowMessage(null);
+            else if (_tab == StatusTab.Offline) ShowMessage("The app finds beacons on the spot and doesn't record sightings, so it can't say a beacon is offline.");
             else ShowMessage(_all.Count == 0 ? "No tools in the inventory yet." : "No equipment matches.");
         }
 
@@ -98,12 +118,5 @@ namespace GP.UI.Screens
             _empty.text = message ?? string.Empty;
             SetVisible(_empty, !string.IsNullOrEmpty(message));
         }
-
-        private bool MatchesFilter(Equipment item) => _filter switch
-        {
-            Filter.Available => item.Status == EquipmentStatus.Available,
-            Filter.Issued => item.Status == EquipmentStatus.Issued,
-            _ => true,
-        };
     }
 }

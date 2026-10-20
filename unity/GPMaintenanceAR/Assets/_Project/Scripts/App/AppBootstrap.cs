@@ -28,7 +28,9 @@ namespace GP.App
         private IBeaconScanner _beacons;
         private BeaconCoordinator _beaconCoordinator;
         private ScreenServices _services;
+        private ScreenRouter _router;
         private bool _askedForBeacons;
+        private bool _recheckingSession;
 
         private async void Start()
         {
@@ -58,6 +60,7 @@ namespace GP.App
                 _services = services;
                 router = BuildRouter(services);
                 router.Navigated += OnNavigated;
+                _router = router;
 
                 _beaconCoordinator = new BeaconCoordinator(_beacons, services, router);
             }
@@ -93,6 +96,8 @@ namespace GP.App
         {
             var host = document.rootVisualElement;
             host.style.flexGrow = 1;
+            // Screens stay clear of the camera cut-out and the gesture bar.
+            GP.UI.Components.SafeArea.Apply(host);
             var router = new ScreenRouter(host);
 
             var tracking = new TrackingScreen(services, layouts.equipmentRow)
@@ -161,10 +166,51 @@ namespace GP.App
                 _beacons.Stop();
                 _services.Nearby.Clear();
             }
-            else if (_services.CurrentUser != null && _beacons.HasPermission)
+            else if (_services.CurrentUser != null)
             {
-                _beacons.Start(BeaconId.ProjectUuid);
+                if (_beacons.HasPermission) _beacons.Start(BeaconId.ProjectUuid);
+                RecheckSession();
             }
+        }
+
+        // While the app was in the background an admin may have switched the account off or changed
+        // the person's role or name. Without this the app carried on as before until a write was
+        // refused, and every screen kept the old role's buttons.
+        private async void RecheckSession()
+        {
+            if (_recheckingSession || _router == null) return;
+            _recheckingSession = true;
+            var before = _services.CurrentUser;
+            try
+            {
+                var fresh = await _services.Session.RecheckAsync(before);
+                // Someone signed out (or in) by hand meanwhile: that answer is out of date.
+                if (!ReferenceEquals(_services.CurrentUser, before) || before == null) return;
+                if (fresh != null)
+                {
+                    _services.CurrentUser = fresh;
+                    return;
+                }
+                _services.CurrentUser = null;
+                _router.Navigate(ScreenId.Login, SignedOutNotice.Instance, clearHistory: true);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"GP: session check failed ({e.GetType().Name}); keeping the session.");
+            }
+            finally
+            {
+                _recheckingSession = false;
+            }
+        }
+
+        // The phone's Back button (and back gesture) arrives as Escape. Back steps through the
+        // screens; on Home and Login it leaves the app, like any other Android app. Without this
+        // Back did nothing anywhere.
+        private void Update()
+        {
+            if (_router == null || !Input.GetKeyDown(KeyCode.Escape)) return;
+            if (!_router.GoBack()) AndroidApp.MoveToBackground();
         }
 
         private void OnDestroy()

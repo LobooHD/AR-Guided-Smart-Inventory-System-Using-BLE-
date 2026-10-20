@@ -54,15 +54,24 @@ namespace GP.Infrastructure.Android
             var callbacks = new PermissionCallbacks();
             callbacks.PermissionGranted += _ => Answer(true);
             callbacks.PermissionDenied += _ => Answer(false);
-            callbacks.PermissionRequestDismissed += _ => Answer(false);
+            // A dismissed dialog (rotating the phone, back) ends the whole request, whether Android reports
+            // it once or once per permission. Counting it as one answer left the app waiting for the rest
+            // forever, so beacons never started that run.
+            callbacks.PermissionRequestDismissed += _ => Finish(false);
             Permission.RequestUserPermissions(missing, callbacks);
 
             void Answer(bool granted)
             {
-                if (waiting == 0) return;
+                if (waiting <= 0) return;
                 allGranted &= granted;
                 if (--waiting > 0) return;
-                var result = allGranted;
+                Finish(allGranted);
+            }
+
+            void Finish(bool result)
+            {
+                if (waiting < 0) return;
+                waiting = -1;
                 MainThreadDispatcher.Post(() => onDone?.Invoke(result));
             }
         }

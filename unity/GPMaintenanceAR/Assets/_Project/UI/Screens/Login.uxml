@@ -4,7 +4,7 @@
         <ui:Label text="Login" class="gp-title" />
         <ui:Label text="Sign in with your company account" class="gp-label--muted" />
         <ui:VisualElement class="gp-card">
-            <ui:TextField name="email" label="Email" keyboard-type="EmailAddress" max-length="120" class="gp-input" />
+            <ui:TextField name="email" label="Email" keyboard-type="EmailAddress" max-length="254" class="gp-input" />
             <ui:VisualElement class="gp-row">
                 <ui:TextField name="password" label="Password" password="true" max-length="128" class="gp-input gp-grow" />
                 <ui:Button name="show-password" text="Show" class="gp-button gp-button--inline" />

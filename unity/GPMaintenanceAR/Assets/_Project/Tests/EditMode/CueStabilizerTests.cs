@@ -48,6 +48,25 @@ namespace GP.Core.Tests
         }
 
         [Test]
+        public void PushOrClearDropsTheCueWhenThereIsNoAnswer()
+        {
+            var stabilizer = new CueStabilizer(8);
+            stabilizer.PushOrClear(GuidanceCue.Reached);
+            Assert.AreEqual(GuidanceCue.None, stabilizer.PushOrClear(GuidanceCue.None));
+            Assert.AreEqual(GuidanceCue.None, stabilizer.Current);
+        }
+
+        [Test]
+        public void PushOrClearStillIgnoresFlicker()
+        {
+            var stabilizer = new CueStabilizer(3);
+            stabilizer.PushOrClear(GuidanceCue.Reached);
+            Assert.AreEqual(GuidanceCue.Reached, stabilizer.PushOrClear(GuidanceCue.ToolClose));
+            Assert.AreEqual(GuidanceCue.Reached, stabilizer.PushOrClear(GuidanceCue.ToolClose));
+            Assert.AreEqual(GuidanceCue.ToolClose, stabilizer.PushOrClear(GuidanceCue.ToolClose));
+        }
+
+        [Test]
         public void ResetStartsOver()
         {
             var stabilizer = new CueStabilizer(5);

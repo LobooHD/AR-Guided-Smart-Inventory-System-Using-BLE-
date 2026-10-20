@@ -22,11 +22,16 @@ namespace GP.Infrastructure.Android
         private readonly Dictionary<string, (BeaconProximity Proximity, int Rssi)> _last =
             new Dictionary<string, (BeaconProximity, int)>();
         private AndroidJavaObject _bridge;
+        private bool _bridgeFailed;
 
         public event Action<string, BeaconProximity, int> BeaconUpdated;
 
-        public bool IsSupported => Bridge?.Call<bool>("isSupported") ?? false;
-        public bool IsEnabled => Bridge?.Call<bool>("isEnabled") ?? false;
+        public bool IsSupported => Ask("isSupported", false);
+        public bool IsEnabled => Ask("isEnabled", false);
+
+        // "On" if the plugin can't say (an older AAR without the method): better a missed hint than a
+        // false "Location is off".
+        public bool IsLocationOn => Ask("isLocationEnabled", true);
 
         public bool HasPermission
         {
@@ -41,13 +46,37 @@ namespace GP.Infrastructure.Android
         {
             get
             {
-                if (Application.platform != RuntimePlatform.Android) return null;
+                if (Application.platform != RuntimePlatform.Android || _bridgeFailed) return null;
                 if (_bridge != null) return _bridge;
 
-                using var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
-                var activity = player.GetStatic<AndroidJavaObject>("currentActivity");
-                _bridge = new AndroidJavaObject(BridgeClass, activity, new Listener(OnUpdate, OnLost, OnFailed));
+                try
+                {
+                    using var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
+                    var activity = player.GetStatic<AndroidJavaObject>("currentActivity");
+                    _bridge = new AndroidJavaObject(BridgeClass, activity, new Listener(OnUpdate, OnLost, OnFailed));
+                }
+                catch (Exception e)
+                {
+                    // A build without the gp-native AAR. These properties are read while screens open,
+                    // so throwing here broke navigation; carry on without beacons instead, and only try once.
+                    _bridgeFailed = true;
+                    Debug.LogWarning($"Beacon plugin not available ({e.GetType().Name}); the app carries on without beacons.");
+                }
                 return _bridge;
+            }
+        }
+
+        private bool Ask(string method, bool fallback)
+        {
+            var bridge = Bridge;
+            if (bridge == null) return fallback;
+            try
+            {
+                return bridge.Call<bool>(method);
+            }
+            catch (AndroidJavaException)
+            {
+                return fallback;
             }
         }
 

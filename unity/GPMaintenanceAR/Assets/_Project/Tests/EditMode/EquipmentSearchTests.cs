@@ -27,6 +27,21 @@ namespace GP.Core.Tests
             Assert.IsTrue(EquipmentSearch.Matches(Wrench, term));
         }
 
+        [TestCase("eq-1")]
+        [TestCase(":1:1")]
+        [TestCase("9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:1:1")]
+        public void FindsByIdOrByBeaconWithAColon(string term)
+        {
+            Assert.IsTrue(EquipmentSearch.Matches(Wrench, term));
+        }
+
+        [TestCase("9dd3")]
+        [TestCase("4F61")]
+        public void PlainWordsDontMatchTheSharedBeaconUuid(string term)
+        {
+            Assert.IsFalse(EquipmentSearch.Matches(Wrench, term));
+        }
+
         [TestCase("hammer")]
         [TestCase("wrench hammer")]
         public void EveryWordHasToMatch(string term)

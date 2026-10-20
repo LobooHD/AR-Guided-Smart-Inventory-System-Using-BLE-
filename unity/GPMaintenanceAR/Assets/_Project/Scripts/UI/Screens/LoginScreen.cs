@@ -13,6 +13,7 @@ namespace GP.UI.Screens
         private Toggle _remember;
         private Label _error;
         private Button _signIn;
+        private bool _busy;
 
         public LoginScreen(ScreenServices services) => _services = services;
 
@@ -43,7 +44,9 @@ namespace GP.UI.Screens
             _remember.value = !string.IsNullOrEmpty(_email.value);
             _password.value = string.Empty;
             SetPasswordShown(false);
-            ShowError(null);
+            ShowError(argument is SignedOutNotice
+                ? "You were signed out: your session ended or the account was switched off. Sign in again, or ask your admin."
+                : null);
         }
 
         public override void OnHide()
@@ -61,6 +64,9 @@ namespace GP.UI.Screens
 
         private async void SignIn()
         {
+            // Return in the password box still works while the button is greyed out; without this a
+            // second sign-in started while the first was running.
+            if (_busy) return;
             var email = _email.value?.Trim() ?? string.Empty;
             if (email.Length == 0 || string.IsNullOrEmpty(_password.value))
             {
@@ -68,6 +74,7 @@ namespace GP.UI.Screens
                 return;
             }
 
+            _busy = true;
             _signIn.SetEnabled(false);
             ShowError(null);
             try
@@ -85,6 +92,7 @@ namespace GP.UI.Screens
             }
             finally
             {
+                _busy = false;
                 _signIn.SetEnabled(true);
             }
         }

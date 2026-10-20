@@ -2,26 +2,49 @@
     <ui:Style src="../Theme/Theme.uss" />
     <ui:Template name="TabBar" src="TabBar.uxml" />
     <ui:VisualElement name="home" class="gp-screen">
-        <ui:VisualElement class="gp-row">
+        <ui:VisualElement class="gp-row" style="margin-bottom: 36px; flex-shrink: 0;">
             <ui:VisualElement class="gp-grow">
-                <ui:Label name="greeting" text="Hello" class="gp-title" />
+                <ui:Label name="greeting" text="Hello" class="gp-title" style="margin-bottom: 4px;" />
                 <ui:Label name="role" class="gp-label--muted" />
             </ui:VisualElement>
-            <ui:Button name="sign-out" text="Sign out" class="gp-button" />
+            <ui:Button name="sign-out" text="Sign out" class="gp-button" style="font-size: 28px; min-height: 80px;" />
         </ui:VisualElement>
-        <ui:VisualElement class="gp-grow">
-            <ui:VisualElement class="gp-card">
-                <ui:Label text="Tools near you" class="gp-label" />
-                <ui:Label name="scan-hint" text="Hold your phone next to a tool to open it." class="gp-label--muted" />
-                <ui:VisualElement name="nearby" class="gp-list" />
-            </ui:VisualElement>
-            <ui:VisualElement class="gp-card gp-row">
-                <ui:VisualElement class="gp-grow">
-                    <ui:Label text="Equipment" class="gp-label" />
-                    <ui:Label name="summary" text="Loading..." class="gp-label--muted" />
+        <ui:ScrollView class="gp-grow" touch-scroll-type="Clamped">
+            <ui:VisualElement class="gp-section">
+                <ui:Label text="INVENTORY" class="gp-section-title" />
+                <ui:VisualElement class="gp-metrics" style="margin-bottom: 0;">
+                    <ui:VisualElement class="gp-metric">
+                        <ui:Label name="count-all" text="–" class="gp-metric-value" />
+                        <ui:Label text="Total" class="gp-metric-label" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="gp-metric gp-metric--active">
+                        <ui:Label name="count-active" text="–" class="gp-metric-value" />
+                        <ui:Label text="Active" class="gp-metric-label" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="gp-metric gp-metric--idle">
+                        <ui:Label name="count-idle" text="–" class="gp-metric-value" />
+                        <ui:Label text="Idle" class="gp-metric-label" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="gp-metric gp-metric--maintenance gp-metric--last">
+                        <ui:Label name="count-maintenance" text="–" class="gp-metric-value" />
+                        <ui:Label text="Maintenance" class="gp-metric-label" />
+                    </ui:VisualElement>
                 </ui:VisualElement>
+                <ui:Label name="summary" class="gp-label--error gp-hidden" style="margin-top: 12px;" />
             </ui:VisualElement>
-        </ui:VisualElement>
+            <ui:VisualElement name="my-equipment" class="gp-section gp-hidden">
+                <ui:Label name="my-title" text="MY ACTIVE EQUIPMENT" class="gp-section-title" />
+                <ui:VisualElement name="my-list" />
+            </ui:VisualElement>
+            <ui:VisualElement name="nearby-section" class="gp-section">
+                <ui:Label text="NEAR YOU" class="gp-section-title" />
+                <ui:VisualElement name="scan-state" class="gp-state">
+                    <ui:VisualElement class="gp-state-dot" />
+                    <ui:Label name="scan-hint" text="Hold your phone next to a tool to open it." class="gp-label--muted gp-grow" />
+                </ui:VisualElement>
+                <ui:VisualElement name="nearby" />
+            </ui:VisualElement>
+        </ui:ScrollView>
         <ui:Instance template="TabBar" />
     </ui:VisualElement>
 </ui:UXML>

@@ -2,34 +2,78 @@
     <ui:Style src="../Theme/Theme.uss" />
     <ui:Template name="TabBar" src="TabBar.uxml" />
     <ui:VisualElement name="tracking" class="gp-screen gp-screen--transparent">
+
+        <!-- 1. Pick a tool: search, live beacon signal per tool. -->
         <ui:VisualElement name="picker" class="gp-grow">
-            <ui:Label text="Track equipment" class="gp-title" />
-            <ui:Label text="Pick a tool to find. The arrow leads to its shelf, or to its beacon if someone has it." class="gp-label--muted" />
-            <ui:Label name="picker-message" class="gp-label--error gp-hidden" />
-            <ui:ListView name="picker-list" fixed-item-height="120" class="gp-list" style="background-color: #000000;" />
+            <ui:Label text="Find equipment" class="gp-title" style="margin-bottom: 4px;" />
+            <ui:Label text="Pick a tool to see its live beacon signal, then follow the AR arrows to it." class="gp-label--muted" style="margin-bottom: 24px;" />
+            <ui:VisualElement name="picker-scan" class="gp-state">
+                <ui:VisualElement class="gp-state-dot" />
+                <ui:Label name="picker-scan-text" class="gp-label--muted gp-grow" />
+            </ui:VisualElement>
+            <ui:TextField name="picker-search" label="Search" max-length="60" class="gp-input" />
+            <ui:Label name="picker-message" class="gp-label--error gp-hidden" style="margin-bottom: 12px;" />
+            <ui:ListView name="picker-list" fixed-item-height="136" selection-type="None" class="gp-list" />
         </ui:VisualElement>
+
+        <!-- 2. Tracking one tool: who/where it is, its live beacon signal, then Find with AR. -->
+        <ui:VisualElement name="finder" class="gp-grow gp-hidden">
+            <ui:ScrollView class="gp-grow" touch-scroll-type="Clamped">
+                <ui:Label text="TRACKING" class="gp-section-title" />
+                <ui:VisualElement class="gp-card">
+                    <ui:Label name="finder-name" class="gp-finder-name" />
+                    <ui:Label name="finder-id" class="gp-label--muted" style="margin-top: 4px;" />
+                    <ui:VisualElement class="gp-finder-badges">
+                        <ui:Label name="finder-status" class="gp-badge" />
+                        <ui:Label name="finder-condition" class="gp-badge" />
+                    </ui:VisualElement>
+                    <ui:Label name="finder-location" class="gp-label--muted" style="margin-top: 12px;" />
+                </ui:VisualElement>
+                <ui:VisualElement name="finder-signal" class="gp-card gp-signal">
+                    <ui:Label text="BEACON SIGNAL" class="gp-section-title" />
+                    <ui:Label name="signal-proximity" text="–" class="gp-signal-proximity" />
+                    <ui:Label name="signal-distance" text="–" class="gp-signal-distance" />
+                    <ui:VisualElement name="signal-track" class="gp-meter-track">
+                        <ui:VisualElement name="signal-fill" class="gp-meter-fill" />
+                    </ui:VisualElement>
+                    <ui:Label name="signal-rssi" class="gp-signal-rssi" />
+                </ui:VisualElement>
+                <ui:VisualElement name="finder-scan" class="gp-state">
+                    <ui:VisualElement class="gp-state-dot" />
+                    <ui:Label name="finder-scan-text" class="gp-label--muted gp-grow" />
+                </ui:VisualElement>
+                <ui:Label name="finder-guidance" class="gp-label--muted" />
+                <ui:Label name="finder-message" class="gp-label--error gp-hidden" style="margin-top: 12px;" />
+            </ui:ScrollView>
+            <ui:VisualElement class="gp-actions">
+                <ui:Button name="find-ar" text="Find with AR" class="gp-button gp-button--primary gp-button--large" />
+                <ui:Button name="stop-finder" text="Stop tracking" class="gp-button" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <!-- 3. AR guidance: the camera shows through; arrows and cues on top. -->
         <ui:VisualElement name="guidance" class="gp-grow gp-hidden">
-            <ui:VisualElement class="gp-card">
-                <ui:Label name="tool-name" class="gp-label" />
-                <ui:VisualElement class="gp-row">
+            <ui:VisualElement class="gp-card" style="background-color: rgba(9, 9, 10, 0.8);">
+                <ui:Label name="tool-name" class="gp-label" style="-unity-font-style: bold;" />
+                <ui:VisualElement class="gp-row" style="margin-top: 8px; margin-left: -16px;">
                     <ui:Label name="tool-status" class="gp-badge" />
                     <ui:Label name="tool-condition" class="gp-badge" />
                 </ui:VisualElement>
                 <ui:Label name="tool-location" class="gp-label--muted" />
             </ui:VisualElement>
             <ui:VisualElement class="gp-grow" style="justify-content: center; align-items: center;">
-                <ui:VisualElement name="beacon-meter" class="gp-card gp-hidden" style="width: 80%; align-items: center; background-color: rgba(0, 0, 0, 0.6);">
+                <ui:VisualElement name="beacon-meter" class="gp-card gp-hidden" style="width: 80%; align-items: center; background-color: rgba(9, 9, 10, 0.72);">
                     <ui:Label text="Signal from the tool" class="gp-label--muted" />
                     <ui:Label name="meter-distance" text="–" class="gp-title" style="font-size: 96px; -unity-text-align: middle-center;" />
-                    <ui:VisualElement name="meter-track" style="width: 100%; height: 28px; margin-top: 16px; border-width: 2px; border-color: #00E5FF; border-radius: 14px; overflow: hidden;">
-                        <ui:VisualElement name="meter-fill" style="width: 0%; height: 100%; background-color: #00E5FF;" />
+                    <ui:VisualElement name="meter-track" class="gp-meter-track">
+                        <ui:VisualElement name="meter-fill" class="gp-meter-fill" />
                     </ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>
             <ui:Label name="marker-hint" text="Point the camera at the marker by the storage door." class="gp-label--muted" />
             <ui:Label name="cue" class="gp-cue" />
             <ui:Label name="signal" class="gp-label--muted" style="-unity-text-align: middle-center;" />
-            <ui:Button name="stop" text="Stop tracking" class="gp-button" />
+            <ui:Button name="stop" text="Stop AR" class="gp-button" />
         </ui:VisualElement>
         <ui:Instance template="TabBar" />
     </ui:VisualElement>

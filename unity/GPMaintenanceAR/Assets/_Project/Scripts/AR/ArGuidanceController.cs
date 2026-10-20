@@ -104,8 +104,9 @@ namespace GP.AR
 
             if (!markerOrigin.HasOrigin)
             {
-                // No marker yet, so no arrow and no distance; the beacon alone can still say "tool close" or "reached".
-                var beaconOnly = _stabilizer.Push(BeaconCue.Blend(GuidanceCue.None, beacon));
+                // No marker yet, so no arrow and no distance; the beacon alone can still say "tool close" or
+                // "reached". It is the only source here, so once it stops saying close the cue goes too.
+                var beaconOnly = _stabilizer.PushOrClear(BeaconCue.Blend(GuidanceCue.None, beacon));
                 if (beaconOnly != _lastCue) Report(beaconOnly, null);
                 return;
             }
@@ -133,23 +134,21 @@ namespace GP.AR
             if (_search.AddedSample) LogBeaconSample(cam.position, reading);
 
             var direction = GuidanceCue.None;
-            var target = cam.position + cam.forward;
-            if (_search.Target.HasValue)
+            var target = _search.Target;
+            if (target.HasValue)
             {
-                target = _search.Target.Value;
-                var toTarget = target - cam.position;
+                var toTarget = target.Value - cam.position;
                 direction = _resolver.ResolveDirection(cam.forward.x, cam.forward.z, toTarget.x, toTarget.z);
             }
 
             // No direction yet and the beacon not close: say so, instead of keeping an old cue on screen
             // (the stabilizer holds the last cue through empty frames, which suits AR but not this).
-            var raw = BeaconCue.Blend(direction, beacon);
-            if (raw == GuidanceCue.None) _stabilizer.Reset();
-            var cue = raw == GuidanceCue.None ? GuidanceCue.None : _stabilizer.Push(raw);
+            var cue = _stabilizer.PushOrClear(BeaconCue.Blend(direction, beacon));
             // Without an estimate there is nowhere to point, so no arrow (an arrow straight ahead
             // would look like a direction); the text still says "tool close" or "reached".
-            if (cue == GuidanceCue.Reached) arrowView.Show(cue, target);
-            else if (_search.Target.HasValue) arrowView.ShowPointing(target, cue == GuidanceCue.ToolClose);
+            // "Reached" shows no ring either: the ring marks a stored spot on the floor, and a tool found
+            // by its beacon has none, so it only floated in front of the camera. The green message says it.
+            if (cue != GuidanceCue.Reached && target.HasValue) arrowView.ShowPointing(target.Value, cue == GuidanceCue.ToolClose);
             else arrowView.Hide();
             if (cue != _lastCue) Report(cue, null);
         }
@@ -160,6 +159,8 @@ namespace GP.AR
             var result = _search.LastResult;
             BeaconTrace.Add(Time.timeAsDouble, phone, _search.LastHeading, reading?.SmoothedRssi, reading?.Proximity.ToString(),
                 _search.State.ToString(), _search.Coverage, result?.HeadingDegrees, result?.AmplitudeDb);
+            // Release builds log to the phone too; up to seven lines a second there is only noise.
+            if (!Debug.isDebugBuild) return;
             Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, null, "{0}", $"GP: beacon sample phone=({phone.x:0.00},{phone.z:0.00}) " +
                       $"heading={_search.LastHeading:0} rssi={reading?.SmoothedRssi} {reading?.Proximity} state={_search.State} " +
                       $"coverage={_search.Coverage:0} " +

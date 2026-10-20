@@ -2,7 +2,7 @@
     <ui:Style src="../Theme/Theme.uss" />
     <ui:VisualElement name="equipment-detail" class="gp-screen">
         <ui:Button name="back" text="Back" class="gp-button" style="align-self: flex-start;" />
-        <ui:ScrollView class="gp-grow">
+        <ui:ScrollView class="gp-grow" touch-scroll-type="Clamped">
             <ui:Label name="name" class="gp-title" />
             <ui:VisualElement class="gp-card">
                 <ui:VisualElement class="gp-row">
@@ -19,13 +19,14 @@
                 <ui:Label name="serial" class="gp-label--muted" />
             </ui:VisualElement>
             <ui:VisualElement class="gp-card">
-                <ui:Label text="Technician notes" class="gp-label" />
+                <ui:Label text="Maintenance notes" class="gp-label" style="-unity-font-style: bold; margin-bottom: 12px;" />
                 <ui:VisualElement name="notes" />
                 <ui:Label name="no-notes" text="No notes yet." class="gp-label--muted gp-hidden" />
             </ui:VisualElement>
             <ui:VisualElement name="note-editor" class="gp-card gp-hidden">
-                <ui:Label text="Add a condition note" class="gp-label" />
-                <ui:Toggle name="note-damaged" label="Mark as damaged" class="gp-toggle" />
+                <ui:Label text="Add a maintenance note" class="gp-label" style="-unity-font-style: bold;" />
+                <ui:Label text="Tick to report damage (the tool moves to Maintenance). Untick on a damaged tool to mark it repaired. Leave it as it is for a general note." class="gp-label--muted" />
+                <ui:Toggle name="note-damaged" label="Tool is damaged" class="gp-toggle" />
                 <ui:TextField name="note-message" multiline="true" max-length="500" class="gp-input" />
                 <ui:Button name="note-save" text="Save note" class="gp-button" />
             </ui:VisualElement>

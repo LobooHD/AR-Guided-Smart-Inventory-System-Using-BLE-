@@ -19,7 +19,15 @@ namespace GP.Core.Tests
                 SignInCalls++;
                 return Task.FromResult(CurrentUser = new UserProfile("u", "User", email, "E", UserRole.Employee, true));
             }
-            public Task<UserProfile> RestoreSessionAsync() => Task.FromResult(CurrentUser = Stored);
+            public bool DeadSession;
+            public bool Offline;
+            public Task<UserProfile> RestoreSessionAsync()
+            {
+                // Like FirebaseAuthService: a refused token signs out; no signal keeps the session.
+                if (DeadSession) SignedOut = true;
+                if (DeadSession || Offline) return Task.FromResult<UserProfile>(null);
+                return Task.FromResult(CurrentUser = Stored);
+            }
             public void SignOut() => SignedOut = true;
         }
 
@@ -112,5 +120,50 @@ namespace GP.Core.Tests
             prefs.Remember("u@gp.test");
             Assert.IsNull(await new SessionStartup(new FakeAuth(), prefs).TryResumeAsync());
         }
-    }
+
+        [Test]
+        public async Task RecheckHandsBackTheFreshProfile()
+        {
+            var renamed = new UserProfile("u", "Renamed User", "u@gp.test", "E", UserRole.Technician, true);
+            var startup = new SessionStartup(new FakeAuth { Stored = renamed }, new FakePrefs());
+
+            Assert.AreSame(renamed, await startup.RecheckAsync(Active));
+        }
+
+        [Test]
+        public async Task RecheckEndsASessionTheServerRefused()
+        {
+            // An admin switched the account off or deleted it while the app was in the background.
+            var startup = new SessionStartup(new FakeAuth { Stored = Active, DeadSession = true }, new FakePrefs());
+
+            Assert.IsNull(await startup.RecheckAsync(Active));
+        }
+
+        [Test]
+        public async Task RecheckSignsOutAnAccountSwitchedOff()
+        {
+            var auth = new FakeAuth { Stored = new UserProfile("u", "User", "u@gp.test", "E", UserRole.Employee, false) };
+            var startup = new SessionStartup(auth, new FakePrefs());
+
+            Assert.IsNull(await startup.RecheckAsync(Active));
+            Assert.IsTrue(auth.SignedOut);
+        }
+
+        [Test]
+        public async Task RecheckKeepsTheSessionWithoutSignal()
+        {
+            var auth = new FakeAuth { Stored = Active, Offline = true };
+            var startup = new SessionStartup(auth, new FakePrefs());
+
+            Assert.AreSame(Active, await startup.RecheckAsync(Active));
+            Assert.IsFalse(auth.SignedOut);
+        }
+
+        [Test]
+        public async Task RecheckWithNobodySignedInShowsLogin()
+        {
+            Assert.IsNull(await new SessionStartup(new FakeAuth { Stored = Active }, new FakePrefs()).RecheckAsync(null));
+            Assert.IsNull(await new SessionStartup(new FakeAuth(), new FakePrefs()).RecheckAsync(Active));
+        }
+}
 }

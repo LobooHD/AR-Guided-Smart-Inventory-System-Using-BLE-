@@ -2,22 +2,27 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using GP.Core.Domain;
+using GP.Core.Services;
 using GP.UI.Components;
 using UnityEngine.UIElements;
 
 namespace GP.UI.Screens
 {
+    /// <summary>
+    /// Home: who you are, the inventory numbers (same rules as the Equipment tabs and the
+    /// dashboard), the tools you have out (only when you have some), and the tools whose beacons are
+    /// heard nearby. When the phone can't read beacons, that section is one line saying why.
+    /// </summary>
     public sealed class HomeScreen : ScreenController
     {
         private readonly ScreenServices _services;
-        private Label _greeting;
-        private Label _role;
-        private Label _summary;
-        private Label _scanHint;
-        private VisualElement _nearby;
+        private Label _greeting, _role, _summary, _scanHint, _myTitle;
+        private VisualElement _scanState, _nearby, _myEquipment, _myList;
+        private readonly Dictionary<StatusTab, Label> _counts = new Dictionary<StatusTab, Label>();
         private IDisposable _watch;
         private IReadOnlyList<Equipment> _items = Array.Empty<Equipment>();
         private string _shownNearby;
+        private IVisualElementScheduledItem _scanCheck;
 
         // Enough to cover one shelf; the full list is in the Equipment tab.
         private const int NearbyShown = 5;
@@ -29,10 +34,25 @@ namespace GP.UI.Screens
             _greeting = Q<Label>("greeting");
             _role = Q<Label>("role");
             _summary = Q<Label>("summary");
+            _scanState = Q<VisualElement>("scan-state");
             _scanHint = Q<Label>("scan-hint");
             _nearby = Q<VisualElement>("nearby");
+            _myEquipment = Q<VisualElement>("my-equipment");
+            _myTitle = Q<Label>("my-title");
+            _myList = Q<VisualElement>("my-list");
+            foreach (var tab in new[] { StatusTab.All, StatusTab.Active, StatusTab.Idle, StatusTab.Maintenance })
+            {
+                var label = Q<Label>($"count-{tab.ToString().ToLowerInvariant()}");
+                if (label != null) _counts[tab] = label;
+            }
             Q<Button>("sign-out").clicked += SignOut;
             TabBar.Bind(Root, Router, ScreenId.Home);
+
+            // Bluetooth and Location can be switched off and on from the quick settings without the app
+            // pausing and without any beacon reading to say so, so the scan line is also checked every
+            // second while Home is open (it only redraws when something changed).
+            _scanCheck = Root.schedule.Execute(ShowNearby).Every(1000);
+            _scanCheck.Pause();
         }
 
         public override void OnShow(object argument)
@@ -40,45 +60,69 @@ namespace GP.UI.Screens
             var user = _services.CurrentUser;
             _greeting.text = user == null ? "Hello" : $"Hello, {user.DisplayName}";
             _role.text = user == null ? string.Empty : $"{user.Role} · {user.EmployeeId}";
-            // Checked every time Home opens, because people switch Bluetooth off and on in Settings.
-            _scanHint.text = ScanHint();
             _shownNearby = null;
             _services.Nearby.Changed += ShowNearby;
+            ShowNearby();
+            _scanCheck.Resume();
 
-            _summary.text = "Loading...";
+            ShowError(null);
+            SetVisible(_myEquipment, false);
+            foreach (var label in _counts.Values) label.text = "–";
             _watch = _services.Equipment.WatchAll(
                 items =>
                 {
-                    var issued = items.Count(i => i.Status == EquipmentStatus.Issued);
-                    var damaged = items.Count(i => i.Condition == EquipmentCondition.Damaged);
-                    // Without a signed-in user "mine" would count every tool nobody holds (null == null).
-                    var mine = user == null ? 0 : items.Count(i => i.HolderUid == user.Uid);
-                    _summary.text = $"{items.Count} tools · {issued} in use · {damaged} damaged · {mine} with you";
+                    ShowError(null);
+                    // Same rules as the Equipment tabs and the dashboard (EquipmentTabs).
+                    foreach (var pair in _counts) pair.Value.text = (EquipmentTabs.Count(items, pair.Key) ?? 0).ToString();
                     _items = items;
+                    ShowMine(user);
+                    _shownNearby = null;
                     ShowNearby();
                 },
-                _ => _summary.text = "Couldn't load equipment. Check your connection.");
+                e =>
+                {
+                    // Don't leave old numbers up as if they were current.
+                    foreach (var label in _counts.Values) label.text = "–";
+                    ShowError(FailureText.ForLoad(e, "Couldn't load equipment. Check your connection."));
+                });
         }
 
         public override void OnHide()
         {
+            _scanCheck.Pause();
             _services.Nearby.Changed -= ShowNearby;
             _watch?.Dispose();
             _watch = null;
         }
 
-        private string ScanHint()
+        private void ShowError(string message)
         {
-            var beacons = _services.Beacons;
-            if (beacons == null || !beacons.IsSupported) return "This device has no Bluetooth LE. Find tools in the Equipment tab.";
-            if (!beacons.IsEnabled) return "Bluetooth is off. Turn it on in the phone's Settings to find tools near you.";
-            if (!beacons.HasPermission) return "Allow Bluetooth and location for GP in the phone's Settings to find tools near you.";
-            return "Hold your phone next to a tool to open it.";
+            _summary.text = message ?? string.Empty;
+            SetVisible(_summary, !string.IsNullOrEmpty(message));
+        }
+
+        // Only shown when the signed-in person actually has tools out.
+        private void ShowMine(UserProfile user)
+        {
+            // Without a signed-in user "mine" would match every tool nobody holds (null == null).
+            var mine = user == null ? new List<Equipment>() : _items.Where(i => i.IsIssued && i.HolderUid == user.Uid).OrderBy(i => i.Name).ToList();
+            SetVisible(_myEquipment, mine.Count > 0);
+            _myList.Clear();
+            if (mine.Count == 0) return;
+            _myTitle.text = $"MY ACTIVE EQUIPMENT · {mine.Count}";
+            foreach (var item in mine)
+            {
+                var status = new Label(EquipmentTabs.IsDamaged(item) ? "In use · damaged" : "In use");
+                status.AddToClassList("gp-badge");
+                status.AddToClassList(EquipmentTabs.IsDamaged(item) ? "gp-badge--damaged" : "gp-badge--issued");
+                _myList.Add(Row(item, item.Id, status, "gp-row-dot--issued"));
+            }
         }
 
         // Only beacons that belong to a tool are listed; a beacon nobody registered means nothing here.
         private void ShowNearby()
         {
+            var canScan = ScanState.CanScan(_services.Beacons);
             var byBeacon = new Dictionary<string, Equipment>();
             foreach (var item in _items)
             {
@@ -86,38 +130,58 @@ namespace GP.UI.Screens
             }
 
             var rows = new List<(Equipment Item, string Distance)>();
-            foreach (var reading in _services.Nearby.Nearest(int.MaxValue))
+            if (canScan)
             {
-                if (!byBeacon.TryGetValue(reading.BeaconId, out var item)) continue;
-                rows.Add((item, BeaconText.Short(reading)));
-                if (rows.Count == NearbyShown) break;
+                foreach (var reading in _services.Nearby.Nearest(int.MaxValue))
+                {
+                    if (!byBeacon.TryGetValue(reading.BeaconId, out var item)) continue;
+                    rows.Add((item, BeaconText.Short(reading)));
+                    if (rows.Count == NearbyShown) break;
+                }
             }
 
             // Readings arrive several times a second; only redraw when what the user sees changes.
-            var shown = string.Join("|", rows.Select(r => $"{r.Item.Id}:{r.Item.Name}:{r.Distance}"));
+            var shown = $"{ScanState.Describe(_services.Beacons, rows.Count).Text}|" + string.Join("|", rows.Select(r => $"{r.Item.Id}:{r.Item.Name}:{r.Distance}"));
             if (shown == _shownNearby) return;
             _shownNearby = shown;
 
+            // Checked on every change, because people switch Bluetooth off and on in Settings.
+            ScanState.Show(_scanState, _scanHint, _services.Beacons, rows.Count);
+            if (canScan && rows.Count == 0) _scanHint.text += ". Hold your phone next to a tool to open it.";
+
             _nearby.Clear();
-            foreach (var row in rows) _nearby.Add(Row(row.Item, row.Distance));
-            if (_nearby.childCount == 0)
+            foreach (var row in rows)
             {
-                _nearby.Add(new Label("No tools picked up nearby yet.") { name = "nearby-empty" });
-                _nearby[0].AddToClassList("gp-label--muted");
+                var distance = new Label(row.Distance);
+                distance.AddToClassList("gp-badge");
+                distance.AddToClassList("gp-badge--available");
+                _nearby.Add(Row(row.Item, row.Item.Id, distance, DotClass(row.Item)));
             }
+            SetVisible(_nearby, rows.Count > 0);
         }
 
-        private VisualElement Row(Equipment item, string distanceText)
+        private static string DotClass(Equipment item) =>
+            EquipmentTabs.IsInUse(item) ? "gp-row-dot--issued" : EquipmentTabs.IsAvailable(item) ? "gp-row-dot--available" : "gp-row-dot--damaged";
+
+        private VisualElement Row(Equipment item, string detail, Label trailing, string dotClass)
         {
             var row = new VisualElement();
             row.AddToClassList("gp-list-row");
+            var dot = new VisualElement();
+            dot.AddToClassList("gp-row-dot");
+            if (dotClass != null) dot.AddToClassList(dotClass);
+            var text = new VisualElement();
+            text.AddToClassList("gp-grow");
+            text.style.overflow = Overflow.Hidden;
             var name = new Label(item.Name);
             name.AddToClassList("gp-label");
-            name.AddToClassList("gp-grow");
-            var distance = new Label(distanceText);
-            distance.AddToClassList("gp-label--muted");
-            row.Add(name);
-            row.Add(distance);
+            var sub = new Label(detail);
+            sub.AddToClassList("gp-label--muted");
+            text.Add(name);
+            text.Add(sub);
+            row.Add(dot);
+            row.Add(text);
+            row.Add(trailing);
             var id = item.Id;
             row.RegisterCallback<ClickEvent>(_ => Router.Navigate(ScreenId.EquipmentDetail, id));
             return row;

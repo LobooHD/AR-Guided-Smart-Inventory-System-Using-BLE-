@@ -14,8 +14,8 @@ namespace GP.AR
         private static readonly int FlowId = Shader.PropertyToID("_FlowStrength");
 
         // The theme's accent and success colours (Theme.uss).
-        private static readonly Color Cyan = new Color(0f, 0.898f, 1f);
-        private static readonly Color Green = new Color(0f, 0.902f, 0.463f);
+        private static readonly Color Lime = new Color(0.839f, 0.953f, 0.416f); // the theme's accent, #D6F36A
+        private static readonly Color Green = new Color(0.455f, 0.863f, 0.584f); // the theme's success colour, #74DC95
 
         [SerializeField] private Transform arrow;
         [SerializeField] private GameObject reachedRing;
@@ -85,7 +85,7 @@ namespace GP.AR
         private void Awake()
         {
             _arrowRest = arrow.localPosition;
-            Dress(arrow, ArrowMeshes.Arrow(), Cyan, runningLight: true);
+            Dress(arrow, ArrowMeshes.Arrow(), Lime, runningLight: true);
             Dress(reachedRing.transform, ArrowMeshes.Ring(), Green, runningLight: false);
             if (reachedPin != null)
             {

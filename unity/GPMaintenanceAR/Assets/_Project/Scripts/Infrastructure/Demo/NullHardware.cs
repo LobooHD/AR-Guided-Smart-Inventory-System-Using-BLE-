@@ -13,6 +13,7 @@ namespace GP.Infrastructure.Demo
         public bool IsSupported => false;
         public bool IsEnabled => false;
         public bool HasPermission => false;
+        public bool IsLocationOn => false;
         public event Action<string, BeaconProximity, int> BeaconUpdated { add { } remove { } }
         public void RequestPermissions(Action<bool> onDone) => onDone?.Invoke(false);
         public void Start(string projectUuid) { }

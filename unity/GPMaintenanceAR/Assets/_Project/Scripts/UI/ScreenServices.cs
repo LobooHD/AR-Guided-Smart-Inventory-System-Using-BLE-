@@ -44,4 +44,26 @@ namespace GP.UI
 
         private UnknownBeacon() { }
     }
+
+    /// <summary>
+    /// Navigation argument for the equipment page when the phone was held against a beacon but the
+    /// tool couldn't be looked up (no signal, nothing cached yet), so the hold isn't silently ignored.
+    /// </summary>
+    public sealed class BeaconLookupFailed
+    {
+        public BeaconLookupFailed(string message) => Message = message;
+
+        public string Message { get; }
+    }
+
+    /// <summary>
+    /// Navigation argument for the login screen when the app signed the person out by itself (the
+    /// account was switched off or the session ended), so the screen says why.
+    /// </summary>
+    public sealed class SignedOutNotice
+    {
+        public static readonly SignedOutNotice Instance = new SignedOutNotice();
+
+        private SignedOutNotice() { }
+    }
 }

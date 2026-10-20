@@ -17,6 +17,13 @@ namespace GP.Core.Services
         bool HasPermission { get; }
 
         /// <summary>
+        /// True while the phone's Location setting is on. Android only hands scan results to the app
+        /// while it is (the app doesn't declare "never for location"), so with it off nothing is heard
+        /// even though Bluetooth is on and allowed.
+        /// </summary>
+        bool IsLocationOn { get; }
+
+        /// <summary>
         /// Raised on the main thread with the normalized beacon id (see <see cref="Domain.BeaconId"/>),
         /// how near it is and its smoothed signal strength (dBm), whenever either changes.
         /// <see cref="BeaconProximity.Unknown"/> means it went quiet.

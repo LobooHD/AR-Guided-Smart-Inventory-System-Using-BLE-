@@ -21,7 +21,10 @@ namespace GP.Core.Domain
             Name = name ?? string.Empty;
             Category = category ?? string.Empty;
             SerialNumber = serialNumber ?? string.Empty;
-            BeaconId = beaconId ?? string.Empty;
+            // The scanner always reports the one normalized shape. The rules make the apps store that
+            // shape too, but a tool edited by hand in the Firebase console can carry a lowercase UUID or
+            // "01" for 1, which would never match a reading.
+            BeaconId = Domain.BeaconId.TryNormalize(beaconId, out var normalizedBeacon) ? normalizedBeacon : beaconId ?? string.Empty;
             LocationId = locationId ?? string.Empty;
             Status = status;
             Condition = condition;
@@ -50,5 +53,18 @@ namespace GP.Core.Domain
         public DateTime? UpdatedAt { get; }
 
         public bool IsIssued => Status == EquipmentStatus.Issued;
+
+        /// <summary>
+        /// True when <paramref name="other"/> shows the same tool in the same state, so an open page
+        /// has nothing to redraw. Compares every field a screen shows, not only the time, because a
+        /// change still on its way to the server has no time yet.
+        /// </summary>
+        public bool HasSameContent(Equipment other) =>
+            other != null && other.Id == Id && other.Name == Name && other.Category == Category
+            && other.SerialNumber == SerialNumber && other.BeaconId == BeaconId && other.LocationId == LocationId
+            && other.Status == Status && other.Condition == Condition
+            && other.HolderUid == HolderUid && other.HolderName == HolderName
+            && other.LastUserUid == LastUserUid && other.LastUserName == LastUserName
+            && other.UpdatedAt == UpdatedAt;
     }
 }

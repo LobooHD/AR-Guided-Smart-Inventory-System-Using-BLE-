@@ -28,6 +28,12 @@ namespace GP.UI
         /// <summary>Stop listeners and timers here so hidden screens cost nothing.</summary>
         public virtual void OnHide() { }
 
+        /// <summary>
+        /// The phone's Back button, asked before the router goes back a screen. Return true when the
+        /// screen handled it itself (for example a step inside the screen).
+        /// </summary>
+        public virtual bool OnBack() => false;
+
         protected T Q<T>(string name) where T : VisualElement => Root.Q<T>(name);
 
         protected static void SetVisible(VisualElement element, bool visible) =>

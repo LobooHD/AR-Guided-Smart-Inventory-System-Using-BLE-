@@ -47,6 +47,18 @@ namespace GP.Core.Navigation
             return Current;
         }
 
+        /// <summary>
+        /// Like <see cref="Push"/>, but a frame with no answer clears the cue instead of keeping it.
+        /// For cues that come from the tool's beacon alone: there "no answer" means the beacon stopped
+        /// saying the tool is close, so keeping the old cue would leave "You've reached the equipment"
+        /// or "Tool close" on screen after the user walked away.
+        /// </summary>
+        public GuidanceCue PushOrClear(GuidanceCue next)
+        {
+            if (next == GuidanceCue.None) Reset();
+            return Push(next);
+        }
+
         public void Reset()
         {
             Current = GuidanceCue.None;

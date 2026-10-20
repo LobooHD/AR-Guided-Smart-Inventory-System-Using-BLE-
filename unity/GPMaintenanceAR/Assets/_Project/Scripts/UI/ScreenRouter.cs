@@ -54,6 +54,20 @@ namespace GP.UI
             return true;
         }
 
+        /// <summary>
+        /// The phone's Back button: the open screen's own step back, else the previous screen, else
+        /// the Home tab. False on Home and Login, where Back should leave the app.
+        /// </summary>
+        public bool GoBack()
+        {
+            if (!_current.HasValue) return false;
+            if (_registry[_current.Value].controller.OnBack()) return true;
+            if (Back()) return true;
+            if (_current == ScreenId.Home || _current == ScreenId.Login) return false;
+            Navigate(ScreenId.Home, clearHistory: true);
+            return true;
+        }
+
         private void Show(ScreenId id, object argument)
         {
             if (!_registry.TryGetValue(id, out var entry))

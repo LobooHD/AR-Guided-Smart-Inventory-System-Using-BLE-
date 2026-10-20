@@ -53,7 +53,9 @@ namespace GP.App
                 if (item == null)
                 {
                     // Not logging the beacon id on purpose: logs end up in bug reports.
-                    _router.Navigate(ScreenId.EquipmentDetail, UnknownBeacon.Instance);
+                    // Once on screen is enough; holding it there again only stacked copies behind Back.
+                    if (!_router.IsShowing(ScreenId.EquipmentDetail, UnknownBeacon.Instance))
+                        _router.Navigate(ScreenId.EquipmentDetail, UnknownBeacon.Instance);
                     return;
                 }
                 if (_router.IsShowing(ScreenId.EquipmentDetail, item.Id)) return;
@@ -62,6 +64,10 @@ namespace GP.App
             catch (Exception e)
             {
                 Debug.LogWarning($"Beacon lookup failed: {e.GetType().Name}");
+                // The person held the phone to a tool on purpose; say why nothing opened.
+                if (_services.CurrentUser == null || _router.Current == ScreenId.Login) return;
+                _router.Navigate(ScreenId.EquipmentDetail, new BeaconLookupFailed(
+                    FailureText.ForLoad(e, "Couldn't look up this tool. Check your connection, then hold the phone to it again.")));
             }
         }
     }

@@ -1,3 +1,4 @@
+using System;
 using System.Threading.Tasks;
 using GP.Core.Domain;
 
@@ -46,6 +47,38 @@ namespace GP.Core.Services
             }
 
             return user;
+        }
+
+        /// <summary>
+        /// Checks a running session again, for when the app comes back to the front: meanwhile an
+        /// admin may have switched the account off, deleted it, or changed the person's role or name.
+        /// Returns the fresh profile; <paramref name="current"/> when it can't be checked right now
+        /// (no signal); null when the session is over and the login screen should show.
+        /// </summary>
+        public async Task<UserProfile> RecheckAsync(UserProfile current)
+        {
+            if (current == null || !_auth.HasStoredSession) return null;
+
+            UserProfile fresh;
+            try
+            {
+                fresh = await _auth.RestoreSessionAsync();
+            }
+            catch (Exception)
+            {
+                // Not knowing is no reason to throw someone out mid-task; the rules still check every write.
+                return _auth.HasStoredSession ? current : null;
+            }
+
+            // The auth service signs out a session that is truly dead (token refused, profile gone).
+            if (!_auth.HasStoredSession) return null;
+            if (fresh == null) return current;
+            if (!fresh.Active)
+            {
+                _auth.SignOut();
+                return null;
+            }
+            return fresh;
         }
 
         public async Task<UserProfile> SignInAsync(string email, string password, bool rememberMe)

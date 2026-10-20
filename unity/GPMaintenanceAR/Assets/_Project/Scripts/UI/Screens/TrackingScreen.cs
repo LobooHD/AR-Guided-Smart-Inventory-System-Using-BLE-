@@ -3,22 +3,40 @@ using System.Linq;
 using GP.Core.Domain;
 using GP.Core.Navigation;
 using GP.Core.Policies;
+using GP.Core.Services;
 using GP.UI.Components;
 using UnityEngine.UIElements;
 
 namespace GP.UI.Screens
 {
     /// <summary>
-    /// Pick a tool, then follow it. A tool in storage gets the AR arrows to its storage spot (the
-    /// screen background is transparent so the camera shows through). A tool someone has, or one
-    /// without a spot, is found by its beacon alone: how near it is and a rough distance. The
-    /// beacon also gives the distance in AR mode while the marker hasn't been seen.
+    /// Finding a tool, in three steps.
+    /// 1. Picker: search the trackable tools; each row shows its beacon's live signal, if heard.
+    /// 2. Finder: one tool's details and its beacon's real signal (proximity, estimated distance,
+    ///    dBm), the phone's Bluetooth state, and Find with AR. The camera stays off here.
+    /// 3. AR guidance: a tool in storage gets the AR arrows to its storage spot (the screen is
+    ///    transparent so the camera shows through). A tool someone has, or one without a spot, is
+    ///    found by its beacon alone. Stop AR goes back to the finder.
+    /// Nothing is made up: with no reading, the screen says the beacon isn't heard.
     /// </summary>
     public sealed class TrackingScreen : ScreenController
     {
         private readonly ScreenServices _services;
         private readonly VisualTreeAsset _rowLayout;
-        private VisualElement _picker, _guidance;
+        private VisualElement _picker, _finder, _guidance;
+        private VisualElement _pickerScan, _finderScan, _signalFill;
+        private Label _pickerScanText, _finderScanText, _finderName, _finderId, _finderStatus, _finderCondition,
+            _finderLocation, _finderGuidance, _finderMessage, _signalProximity, _signalDistance, _signalRssi;
+        private TextField _pickerSearch;
+        private Button _findAr;
+        private System.Collections.Generic.IReadOnlyList<Equipment> _trackable = Array.Empty<Equipment>();
+        private bool _rowsDirty;
+        private bool _couldScan;
+
+        // The tool the finder shows (kept while AR runs, so Stop AR goes back to it).
+        private Equipment _selected;
+        private StorageLocation _selectedLocation;
+        private int _finderToken;
         private Label _toolName, _toolStatus, _toolCondition, _toolLocation, _markerHint, _cue, _signal, _pickerMessage, _meterDistance;
         private VisualElement _meter, _meterFill;
         private EquipmentListBinder _binder;
@@ -67,12 +85,62 @@ namespace GP.UI.Screens
             _meterDistance = Q<Label>("meter-distance");
             _meterFill = Q<VisualElement>("meter-fill");
 
-            _binder = new EquipmentListBinder(Q<ListView>("picker-list"), _rowLayout, item => StartGuidance(item.Id));
+            _finder = Q<VisualElement>("finder");
+            _pickerScan = Q<VisualElement>("picker-scan");
+            _pickerScanText = Q<Label>("picker-scan-text");
+            _pickerSearch = Q<TextField>("picker-search");
+            _finderScan = Q<VisualElement>("finder-scan");
+            _finderScanText = Q<Label>("finder-scan-text");
+            _finderName = Q<Label>("finder-name");
+            _finderId = Q<Label>("finder-id");
+            _finderStatus = Q<Label>("finder-status");
+            _finderCondition = Q<Label>("finder-condition");
+            _finderLocation = Q<Label>("finder-location");
+            _finderGuidance = Q<Label>("finder-guidance");
+            _finderMessage = Q<Label>("finder-message");
+            _signalProximity = Q<Label>("signal-proximity");
+            _signalDistance = Q<Label>("signal-distance");
+            _signalRssi = Q<Label>("signal-rssi");
+            _signalFill = Q<VisualElement>("signal-fill");
+            _findAr = Q<Button>("find-ar");
+
+            _binder = new EquipmentListBinder(Q<ListView>("picker-list"), _rowLayout, item => OpenFinder(item.Id), PickerSignal);
+            _pickerSearch.RegisterValueChangedCallback(_ => ShowTrackable());
+            _findAr.clicked += () =>
+            {
+                if (_selected != null) StartGuidance(_selected.Id);
+            };
+            Q<Button>("stop-finder").clicked += () =>
+            {
+                _selected = null;
+                ShowPicker();
+            };
+            // Stop AR: camera off, back to the finder (or the picker if the tool is gone).
             Q<Button>("stop").clicked += () =>
             {
                 EndGuidance();
-                ShowPicker();
+                if (_selected != null) ShowFinder();
+                else ShowPicker();
             };
+            // Beacon readings arrive several times a second; redraw the picker rows at most twice a second.
+            // The scan line is checked every time too: Bluetooth and Location can be switched off and on
+            // from the quick settings with no reading to say so.
+            Root.schedule.Execute(() =>
+            {
+                if (Router.Current != ScreenId.Tracking) return;
+                var canScan = ScanState.CanScan(_services.Beacons);
+                if (!_picker.ClassListContains("gp-hidden"))
+                {
+                    if (_rowsDirty || canScan != _couldScan) _binder.Refresh();
+                    ShowScanState(_pickerScan, _pickerScanText);
+                }
+                else if (!_finder.ClassListContains("gp-hidden") && canScan != _couldScan)
+                {
+                    UpdateFinderSignal();
+                }
+                _rowsDirty = false;
+                _couldScan = canScan;
+            }).Every(500);
             TabBar.Bind(Root, Router, ScreenId.Tracking);
 
             _services.Guidance.CueChanged += OnCue;
@@ -83,30 +151,220 @@ namespace GP.UI.Screens
 
         public override void OnShow(object argument)
         {
+            // "Find with AR" on a tool's page already chose AR, so go straight to it.
             if (argument is string equipmentId) StartGuidance(equipmentId);
             else ShowPicker();
+        }
+
+        // The phone's Back button steps back inside the screen first: AR to the finder, the finder to
+        // the picker, the same as the Stop buttons. Only the picker leaves the screen.
+        public override bool OnBack()
+        {
+            if (!_guidance.ClassListContains("gp-hidden"))
+            {
+                EndGuidance();
+                if (_selected != null) ShowFinder();
+                else ShowPicker();
+                return true;
+            }
+            if (!_finder.ClassListContains("gp-hidden"))
+            {
+                _selected = null;
+                ShowPicker();
+                return true;
+            }
+            return false;
         }
 
         public override void OnHide()
         {
             _watch?.Dispose();
             _watch = null;
+            _finderToken++;
             EndGuidance();
         }
 
         private void ShowPicker(string message = null)
         {
+            _finderToken++;
+            SetCameraBackground(false);
             SetVisible(_picker, true);
+            SetVisible(_finder, false);
             SetVisible(_guidance, false);
             ShowPickerMessage(message);
+            ShowScanState(_pickerScan, _pickerScanText);
             _watch ??= _services.Equipment.WatchAll(
                 items =>
                 {
-                    var trackable = items.Where(EquipmentPolicy.CanTrack).ToList();
-                    _binder.Show(trackable);
-                    if (trackable.Count == 0) ShowPickerMessage("No tools can be tracked yet. Tools need a beacon or a storage spot.");
+                    _trackable = items.Where(EquipmentPolicy.CanTrack).OrderBy(i => i.Name).ToList();
+                    ShowTrackable();
+                    // Keep the finder's tool up to date (returned, damaged, renamed...).
+                    if (_selected != null)
+                    {
+                        var fresh = items.FirstOrDefault(i => i.Id == _selected.Id);
+                        var inFinder = !_finder.ClassListContains("gp-hidden");
+                        if (fresh == null)
+                        {
+                            // Removed while the finder showed it: its old details and Find with AR would
+                            // lead to a tool that is no longer in the inventory.
+                            _selected = null;
+                            if (inFinder) ShowPicker("That tool was removed from the inventory.");
+                            return;
+                        }
+                        _selected = fresh;
+                        if (inFinder) ShowFinderDetails();
+                    }
                 },
-                _ => ShowPickerMessage("Couldn't load equipment. Check your connection."));
+                e => ShowPickerMessage(FailureText.ForLoad(e, "Couldn't load equipment. Check your connection.")));
+        }
+
+        private void ShowTrackable()
+        {
+            var term = _pickerSearch.value ?? string.Empty;
+            var shown = _trackable.Where(e => EquipmentSearch.Matches(e, term)).ToList();
+            _binder.Show(shown);
+            if (_trackable.Count == 0) ShowPickerMessage("No tools can be tracked yet. Tools need a beacon or a storage spot.");
+            else if (shown.Count == 0) ShowPickerMessage("No tools match.");
+            else if (_pickerMessage.text == "No tools match." || _pickerMessage.text.StartsWith("No tools can be tracked", StringComparison.Ordinal)) ShowPickerMessage(null);
+        }
+
+        // The picker's right-hand column: the tool's beacon as heard right now.
+        private void PickerSignal(Label label, Equipment item)
+        {
+            if (string.IsNullOrEmpty(item.BeaconId)) Badges.SetText(label, "No beacon", Badges.Tone.Muted);
+            else if (!ScanState.CanScan(_services.Beacons)) Badges.SetText(label, "Beacon", Badges.Tone.Muted);
+            else
+            {
+                var reading = _services.Nearby.ReadingOf(item.BeaconId);
+                if (!reading.HasValue) Badges.SetText(label, "Not heard", Badges.Tone.Muted);
+                else Badges.SetText(label, BeaconText.Short(reading.Value),
+                    reading.Value.Proximity == BeaconProximity.Far ? Badges.Tone.Warning : Badges.Tone.Good);
+            }
+        }
+
+        private void ShowScanState(VisualElement row, Label text)
+        {
+            var heard = _services.Nearby.Nearest(int.MaxValue).Count(r => _trackable.Any(t => t.BeaconId == r.BeaconId));
+            ScanState.Show(row, text, _services.Beacons, heard);
+        }
+
+        // ---------- the finder ----------
+
+        private async void OpenFinder(string equipmentId)
+        {
+            var token = ++_finderToken;
+            ShowFinderMessage(null);
+            try
+            {
+                var item = await _services.Equipment.GetAsync(equipmentId);
+                if (token != _finderToken) return;
+                if (item == null)
+                {
+                    ShowPicker("That tool was removed from the inventory.");
+                    return;
+                }
+                var location = EquipmentPolicy.CanGuideWithArrows(item) ? await _services.Equipment.GetLocationAsync(item.LocationId) : null;
+                if (token != _finderToken) return;
+                _selected = item;
+                _selectedLocation = location;
+                ShowFinder();
+            }
+            catch (Exception)
+            {
+                if (token == _finderToken) ShowPicker("Couldn't load that tool. Check your connection.");
+            }
+        }
+
+        private void ShowFinder()
+        {
+            SetCameraBackground(false);
+            SetVisible(_picker, false);
+            SetVisible(_guidance, false);
+            SetVisible(_finder, true);
+            ShowFinderDetails();
+        }
+
+        private void ShowFinderDetails()
+        {
+            var item = _selected;
+            if (item == null) return;
+            _finderName.text = item.Name;
+            _finderId.text = string.IsNullOrEmpty(item.SerialNumber) ? item.Id : $"{item.Id} · Serial {item.SerialNumber}";
+            Badges.SetStatus(_finderStatus, item);
+            Badges.SetCondition(_finderCondition, item.Condition);
+            _finderLocation.text = item.IsIssued
+                ? $"With {item.HolderName ?? "someone"}"
+                : _selectedLocation != null ? $"Stored at {_selectedLocation.Name} · {_selectedLocation.Zone}" : "No storage spot set";
+
+            var canTrack = EquipmentPolicy.CanTrack(item);
+            SetVisible(_findAr, canTrack);
+            _finderGuidance.text = !canTrack
+                ? "This tool has no beacon and no storage spot, so it can't be found with AR. Ask your admin to add one."
+                : _selectedLocation != null && !item.IsIssued
+                    ? "Find with AR turns the camera on: point it at the marker by the storage door, then follow the arrows to the shelf."
+                    : "Find with AR turns the camera on and points an arrow to where the beacon's signal comes from. Hold the phone up and turn slowly once all the way round.";
+            UpdateFinderSignal();
+        }
+
+        // The tool's beacon as the phone hears it right now. No reading means "not heard", never a guess.
+        private void UpdateFinderSignal()
+        {
+            if (_selected == null) return;
+            ShowScanState(_finderScan, _finderScanText);
+            var beaconId = _selected.BeaconId;
+            BeaconReading? reading = null;
+            if (!string.IsNullOrEmpty(beaconId) && ScanState.CanScan(_services.Beacons)) reading = _services.Nearby.ReadingOf(beaconId);
+
+            string proximity, rssi;
+            var proximityClass = "gp-prox--far";
+            if (string.IsNullOrEmpty(beaconId))
+            {
+                proximity = "No beacon";
+                rssi = "This tool has no beacon, so there's no signal to show.";
+            }
+            else if (!ScanState.CanScan(_services.Beacons))
+            {
+                proximity = "Can't read beacons";
+                rssi = "Turn on Bluetooth and allow it for Shelfinder to see this tool's signal.";
+            }
+            else if (!reading.HasValue)
+            {
+                proximity = "Not heard";
+                rssi = "No signal from this tool's beacon right now. It may be out of range: walk around slowly.";
+            }
+            else
+            {
+                var r = reading.Value;
+                proximity = r.Proximity switch
+                {
+                    BeaconProximity.Immediate => "Right here",
+                    BeaconProximity.Close => "Close",
+                    BeaconProximity.Near => "Nearby",
+                    _ => "Far",
+                };
+                proximityClass = r.Proximity switch
+                {
+                    BeaconProximity.Immediate => "gp-prox--immediate",
+                    BeaconProximity.Close => "gp-prox--close",
+                    BeaconProximity.Near => "gp-prox--near",
+                    _ => "gp-prox--far",
+                };
+                rssi = $"{r.SmoothedRssi} dBm · distance estimated from signal strength";
+            }
+
+            _signalProximity.text = proximity;
+            foreach (var c in new[] { "gp-prox--immediate", "gp-prox--close", "gp-prox--near", "gp-prox--far" })
+                _signalProximity.EnableInClassList(c, c == proximityClass);
+            _signalDistance.text = BeaconText.Meter(reading);
+            var strength = reading.HasValue ? BeaconDistance.Strength(reading.Value.SmoothedRssi) : 0f;
+            _signalFill.style.width = Length.Percent(strength * 100f);
+            _signalRssi.text = rssi;
+        }
+
+        private void ShowFinderMessage(string message)
+        {
+            _finderMessage.text = message ?? string.Empty;
+            SetVisible(_finderMessage, !string.IsNullOrEmpty(message));
         }
 
         private void ShowPickerMessage(string message)
@@ -134,14 +392,18 @@ namespace GP.UI.Screens
                     ShowPicker($"{item.Name} has no beacon and no storage spot yet. Ask your admin to add one.");
                     return;
                 }
+                _selected = item;
+                SetCameraBackground(true);
+                SetVisible(_finder, false);
 
                 var location = EquipmentPolicy.CanGuideWithArrows(item)
                     ? await _services.Equipment.GetLocationAsync(item.LocationId)
                     : null;
                 if (session != _session) return;
+                _selectedLocation = location;
 
                 _toolName.text = item.Name;
-                Badges.SetStatus(_toolStatus, item.Status);
+                Badges.SetStatus(_toolStatus, item);
                 Badges.SetCondition(_toolCondition, item.Condition);
                 _trackedBeaconId = item.BeaconId;
                 _arDistance = null;
@@ -261,6 +523,8 @@ namespace GP.UI.Screens
 
         private void OnBeaconReading()
         {
+            _rowsDirty = true;
+            if (!_finder.ClassListContains("gp-hidden")) UpdateFinderSignal();
             if (string.IsNullOrEmpty(_trackedBeaconId)) return;
             if (_beaconOnly && !_beaconArrow)
             {
