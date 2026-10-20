@@ -8,7 +8,7 @@ package com.gp.nativebridge.ble
  * [beaconId] is always `UUID:major:minor`, see [IBeaconId].
  */
 interface BeaconListener {
-    /** [proximity] is one of `FAR`, `NEAR`, `CLOSE`. */
+    /** [proximity] is one of `FAR`, `NEAR`, `CLOSE`, `IMMEDIATE`. */
     fun onBeaconUpdate(beaconId: String, smoothedRssi: Int, proximity: String)
 
     /** The beacon hasn't been heard for a few seconds (out of range, or its battery is flat). */

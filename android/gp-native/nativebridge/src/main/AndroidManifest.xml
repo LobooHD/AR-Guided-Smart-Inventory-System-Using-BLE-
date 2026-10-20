@@ -9,6 +9,9 @@
          advertisements, and how near a tool is really is location. -->
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Android 12 and newer ignore a request for precise location unless approximate location is
+         asked for in the same request, so both are declared and requested together. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- Android 11 and older use the old Bluetooth permissions instead of BLUETOOTH_SCAN. -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
@@ -16,4 +19,9 @@
     <!-- Not required, so the store still lists the app on phones without Bluetooth LE;
          the app shows a message instead of the beacon features. -->
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+
+    <!-- The Firebase sign-in and the remembered email live in the app's private storage. Keep them
+         out of Android's backups, so they don't come back on another phone or from a backup file.
+         Merged into the Unity app's manifest, which doesn't set it. -->
+    <application android:allowBackup="false" />
 </manifest>

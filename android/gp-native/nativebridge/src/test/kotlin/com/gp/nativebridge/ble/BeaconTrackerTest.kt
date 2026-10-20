@@ -96,4 +96,28 @@ class BeaconTrackerTest {
         assertNull(t.onSighting(wrench, -60, 100))
         assertEquals(emptyList<IBeaconId>(), t.takeLost(60_000))
     }
+
+    @Test
+    fun ignoresFramesWithoutARealSignal() {
+        // Android reports 127 when a frame has no RSSI. Taken as a reading, one such frame on a fresh
+        // beacon counted as "held against the tool" and opened its page from across the room.
+        val t = tracker()
+        assertNull(t.onSighting(wrench, 127, 0))
+        assertNull(t.onSighting(wrench, 0, 10))
+        assertNull(t.onSighting(wrench, -128, 20))
+        assertEquals(BeaconReading(wrench, -90, Proximity.FAR), t.onSighting(wrench, -90, 30))
+    }
+
+    @Test
+    fun bluetoothGoingOffLosesEveryBeaconAtOnce() {
+        val t = tracker()
+        t.onSighting(wrench, -60, 0)
+        t.onSighting(drill, -70, 0)
+        assertEquals(listOf(wrench, drill), t.takeAll())
+        // Each is reported once, and again only after it is heard again.
+        assertEquals(emptyList<IBeaconId>(), t.takeAll())
+        assertEquals(emptyList<IBeaconId>(), t.takeLost(10_000))
+        t.onSighting(wrench, -60, 11_000)
+        assertEquals(listOf(wrench), t.takeAll())
+    }
 }

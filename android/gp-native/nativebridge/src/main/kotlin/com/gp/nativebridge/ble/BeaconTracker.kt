@@ -42,12 +42,26 @@ class BeaconTracker(
     @Synchronized
     fun onSighting(beacon: IBeaconId, rssi: Int, atMs: Long): BeaconReading? {
         if (beacon.uuid != uuid) return null
+        // Android reports 127 for a frame with no RSSI, and nothing at or above 0 dBm is a real
+        // reading. Taken as one, a single such frame counted as "held against the tool".
+        if (rssi !in MIN_RSSI..MAX_RSSI) return null
         val state = states[beacon] ?: if (states.size < maxBeacons) State(smootherFactory()).also { states[beacon] = it } else return null
         val smoothed = state.smoother.add(rssi, atMs)
         val proximity = classifier.classify(smoothed, state.proximity)
         state.proximity = proximity
         state.lastSeenMs = atMs
         return BeaconReading(beacon, Math.round(smoothed).toInt(), proximity)
+    }
+
+    /**
+     * Every beacon heard so far, now lost at once (Bluetooth went off, so none will be heard), each
+     * reported once until seen again. Waiting for [takeLost] would leave them "near" for seconds.
+     */
+    @Synchronized
+    fun takeAll(): List<IBeaconId> {
+        val heard = states.filter { (_, s) -> s.proximity != null }
+        for (state in heard.values) state.proximity = null
+        return heard.keys.sortedBy { it.toString() }
     }
 
     /**
@@ -60,5 +74,10 @@ class BeaconTracker(
         val lost = states.filter { (_, s) -> s.proximity != null && nowMs - s.lastSeenMs > lostAfterMs }
         for (state in lost.values) state.proximity = null
         return lost.keys.sortedBy { it.toString() }
+    }
+
+    private companion object {
+        const val MIN_RSSI = -127
+        const val MAX_RSSI = -1
     }
 }
