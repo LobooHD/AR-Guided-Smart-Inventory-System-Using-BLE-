@@ -62,6 +62,7 @@ namespace GP.AR
         private Vector3? _direction;
         private Vector3 _foundAt;
         private bool _turnHasResult;
+        private bool _walkStarted;
 
         public BeaconSearch State { get; private set; } = BeaconSearch.NeedTurn;
 
@@ -93,6 +94,7 @@ namespace GP.AR
             _lastSweepAddAt = double.MinValue;
             _direction = null;
             _turnHasResult = false;
+            _walkStarted = false;
             LastResult = null;
             Target = null;
             Coverage = 0f;
@@ -126,7 +128,16 @@ namespace GP.AR
                 return State != before;
             }
 
-            if (_direction.HasValue && reading.HasValue
+            // The walk check starts once the user has left the turn's spot. Started at the turn, it
+            // kept the peak from facing the beacon mid-turn as its "best", and walking on (phone now
+            // pointing ahead, a few dB lower) read as the wrong way: a false alarm on 21 October.
+            if (_direction.HasValue && reading.HasValue && !_walkStarted && walked >= StillTurningMetres)
+            {
+                _walkCheck.Start(phonePosition.x, phonePosition.z, reading.Value.SmoothedRssi);
+                _walkStarted = true;
+            }
+
+            if (_walkStarted && reading.HasValue
                 && _walkCheck.IsWrongWay(phonePosition.x, phonePosition.z, reading.Value.SmoothedRssi))
             {
                 // The signal got clearly weaker along the arrow: it was pointing the wrong way.
@@ -145,6 +156,7 @@ namespace GP.AR
                 _sweep.Reset();
                 _walkCheck.Reset();
                 _turnHasResult = false;
+                _walkStarted = false;
             }
 
             // Readings go into the sweep while the user turns: before any direction, while finishing
@@ -162,6 +174,7 @@ namespace GP.AR
                         // A fresh turn: readings from the walk here would only blur it.
                         _sweep.Reset();
                         _turnHasResult = false;
+                        _walkStarted = false;
                     }
                     if (_sweep.Add(LastHeading, reading.Value.SmoothedRssi, now)) _lastSweepAddAt = now;
                 }
@@ -188,7 +201,6 @@ namespace GP.AR
                     {
                         _turnHasResult = true;
                         _foundAt = phonePosition;
-                        if (reading.HasValue) _walkCheck.Start(phonePosition.x, phonePosition.z, reading.Value.SmoothedRssi);
                     }
                     var beaconHeading = LastResult.Value.HeadingDegrees - PeakOffsetDegrees;
                     var rad = beaconHeading * Mathf.Deg2Rad;
@@ -217,6 +229,7 @@ namespace GP.AR
             _fix.Reset();
             _walkCheck.Reset();
             _turnHasResult = false;
+            _walkStarted = false;
             Target = null;
         }
 
