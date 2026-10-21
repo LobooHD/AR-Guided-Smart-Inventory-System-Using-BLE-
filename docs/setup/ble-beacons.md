@@ -88,3 +88,41 @@ page and means "reached"). Walls, shelves and metal tools change that, so measur
 ## Changing a battery
 
 Taking the coin cell out wipes the settings. Do step 1 and step 2 again with the same minor.
+
+## What the chip can and can't do (IN100 datasheet v1.3, config notes v1.04)
+
+Read in October 2026; these shape the plan.
+
+- **Burning is permanent.** The settings live in 512 bytes of one-time memory. "Run in RAM"
+  is the only reversible way, which is why this guide never uses Burn. Burning also needs
+  3.3 V on the chip's VDDQ pin, which the USB adapter supplies; the coin cell can't.
+- **Battery life depends on the advertising interval.** The chip draws 13.8 mA while sending
+  at +5 dBm and 0.6 µA asleep. A beacon sends about 1.5 ms per advert on three channels, so at
+  100 ms the average is roughly 0.25 mA: about five weeks on a 220 mAh coin cell. At 500 ms
+  it is months, at 1 s most of a year. Use 100 ms for tests and demos; for daily use, 300 to
+  500 ms is the trade-off between battery and how fast the arrow reacts.
+- **Transmit power is adjustable up to +5 dBm.** More power means more range, not better
+  direction, and it moves the "held against it" line further out. Leave it as it is.
+- **The antenna is on the board.** The chip wants a 50 Ω antenna covering 2.35 to 2.55 GHz;
+  DFRobot's schematic shows one printed on the PCB (labelled E1), omni-directional. It can't be
+  swapped, and a bigger one wouldn't help: a phone can't tell direction from signal strength
+  however strong the signal is.
+- **It can send a Constant Tone Extension (CTE).** That is the Bluetooth 5.1 direction-finding
+  feature: a fixed receiver with several antennas (a "locator" board) can measure the angle
+  the signal arrives from. A phone can't; its single antenna is why the app needs the turn.
+  So locators are a possible future setup for a fixed workshop, without new beacons.
+- **Sensors and triggers.** The chip can wake and advertise on a sensor or pin event rather
+  than all the time. Not used now; a motion-triggered "tool picked up" is a possible later use.
+
+## Where this goes next
+
+The turn-based arrow is at its limit: about 15 to 20 degrees per turn after calibration, the
+rest being the room's reflections, and two turns crossing to pin the tool within a metre. Two
+ways to do better, both needing hardware:
+
+1. **UWB tags on the tools** (preferred). Ultra-wideband gives distance to about 10 cm and a
+   direction with no turning, using the UWB radio in recent phones (the Galaxy S23 Ultra has
+   one). New tags, but no fixed installation, and the beacon code stays for other phones.
+2. **Bluetooth locators in the room** using the beacons' CTE. No new tags, but antenna-array
+   boards fixed in each room, power and network for them, and a server to turn angles into
+   positions.
