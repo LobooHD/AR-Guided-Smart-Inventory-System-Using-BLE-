@@ -516,6 +516,7 @@ namespace GP.UI.Screens
         private static string SearchText(BeaconSearch search) => search switch
         {
             BeaconSearch.Found => "Hold the phone up and look ahead",
+            BeaconSearch.Located => "Tool located. Follow the arrow",
             BeaconSearch.WrongWay => "The signal got weaker. Stop and turn slowly once all the way round",
             BeaconSearch.TooWeak => "Too far away to aim. Walk to where the tool might be, then turn slowly once more",
             _ => "Hold the phone in front of you and turn slowly once all the way round",

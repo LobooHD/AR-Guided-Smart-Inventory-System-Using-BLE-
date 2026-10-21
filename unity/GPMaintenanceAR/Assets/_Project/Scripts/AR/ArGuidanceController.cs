@@ -163,8 +163,9 @@ namespace GP.AR
             if (!Debug.isDebugBuild) return;
             Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, null, "{0}", $"GP: beacon sample phone=({phone.x:0.00},{phone.z:0.00}) " +
                       $"heading={_search.LastHeading:0} rssi={reading?.SmoothedRssi} {reading?.Proximity} state={_search.State} " +
-                      $"coverage={_search.Coverage:0} " +
-                      (result.HasValue ? $"beacon at {result.Value.HeadingDegrees:0} deg, {result.Value.AmplitudeDb:0.0} dB" : "beacon at ?"));
+                      $"coverage={_search.Coverage:0} turns={_search.TurnsUsed} " +
+                      (result.HasValue ? $"beacon at {result.Value.HeadingDegrees:0} deg, {result.Value.AmplitudeDb:0.0} dB" : "beacon at ?") +
+                      (_search.Target.HasValue ? $" target=({_search.Target.Value.x:0.00},{_search.Target.Value.z:0.00})" : ""));
         }
 
         private void Report(GuidanceCue cue, float? distance)

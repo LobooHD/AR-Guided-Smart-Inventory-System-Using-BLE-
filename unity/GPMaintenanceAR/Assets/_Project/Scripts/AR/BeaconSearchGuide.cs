@@ -6,11 +6,13 @@ using UnityEngine;
 namespace GP.AR
 {
     /// <summary>
-    /// Finds which way a tool is by its beacon: the user turns slowly once on the spot, and
+    /// Finds where a tool is by its beacon. The user turns slowly on the spot, and
     /// <see cref="BeaconSweep"/> works out the heading where the signal is strongest (the user's
     /// body blocks it from behind). The heading comes from AR world tracking, so the arrow keeps
-    /// pointing the same way in the room as the user walks. After walking a few metres the
-    /// direction is out of date, so the user is asked to turn again.
+    /// pointing the same way in the room as the user walks. A second turn from somewhere else
+    /// crosses the first (<see cref="BeaconFix"/>), which pins the beacon to a spot; from then on
+    /// the arrow points at that spot with no more turns. Until then, after walking a few metres the
+    /// direction is out of date and the user is asked to turn again.
     /// </summary>
     internal sealed class BeaconSearchGuide
     {
@@ -29,16 +31,33 @@ namespace GP.AR
         // all face forward, which only blurs the turn's result.
         private const float StillTurningMetres = 0.75f;
 
+        // Moving less than this over the last few seconds counts as standing still, so a new turn
+        // can start anywhere once the beacon is located.
+        private const float StandingStillMetres = 0.5f;
+        private const double StandingStillSeconds = 3.0;
+
+        // A pause this long between readings into the sweep means a new turn is starting.
+        private const double NewTurnAfterSeconds = 3.0;
+
+        // Standing on the located spot with a signal this weak means the spot was wrong (1 m reads
+        // about -66 dBm, see BeaconDistance).
+        private const float AtSpotMetres = 0.75f;
+        private const int WeakAtSpotRssi = -72;
+
         private readonly BeaconSweep _sweep = new BeaconSweep();
+        private readonly BeaconFix _fix = new BeaconFix();
         private readonly BeaconWalkCheck _walkCheck = new BeaconWalkCheck();
         private readonly Queue<(double Time, float Heading)> _headings = new Queue<(double, float)>();
+        private readonly Queue<(double Time, Vector3 Position)> _positions = new Queue<(double, Vector3)>();
         private double _lastSampleAt = double.MinValue;
+        private double _lastSweepAddAt = double.MinValue;
         private Vector3? _direction;
         private Vector3 _foundAt;
+        private bool _turnHasResult;
 
         public BeaconSearch State { get; private set; } = BeaconSearch.NeedTurn;
 
-        /// <summary>A point a little way off in the beacon's direction, at the phone's height; null until found.</summary>
+        /// <summary>Where the arrow points: the located spot, or a point a little way off in the beacon's direction; null until found.</summary>
         public Vector3? Target { get; private set; }
 
         /// <summary>The latest fit, for the log.</summary>
@@ -52,13 +71,20 @@ namespace GP.AR
 
         public float Coverage { get; private set; }
 
+        /// <summary>How many turns the located spot rests on, for the log.</summary>
+        public int TurnsUsed => _fix.Count;
+
         public void Reset()
         {
             _sweep.Reset();
+            _fix.Reset();
             _walkCheck.Reset();
             _headings.Clear();
+            _positions.Clear();
             _lastSampleAt = double.MinValue;
+            _lastSweepAddAt = double.MinValue;
             _direction = null;
+            _turnHasResult = false;
             LastResult = null;
             Target = null;
             Coverage = 0f;
@@ -74,47 +100,71 @@ namespace GP.AR
             var heading = Mathf.Atan2(phoneForward.x, phoneForward.z) * Mathf.Rad2Deg;
             _headings.Enqueue((now, heading));
             while (_headings.Count > 0 && now - _headings.Peek().Time > SignalLagSeconds * 3) _headings.Dequeue();
+            _positions.Enqueue((now, phonePosition));
+            while (_positions.Count > 1 && now - _positions.Peek().Time > StandingStillSeconds) _positions.Dequeue();
+            var standingStill = Vector3.Distance(_positions.Peek().Position, phonePosition) < StandingStillMetres;
 
+            var located = _fix.Position;
             var walked = _direction.HasValue ? Vector3.Distance(phonePosition, _foundAt) : 0f;
-            if (_direction.HasValue && reading.HasValue
-                && walked > BeaconWalkCheck.TurnAgainAfterMetres(reading.Value.SmoothedRssi))
+
+            if (located.HasValue && reading.HasValue
+                && Vector3.Distance(phonePosition, SpotAt(located.Value, phonePosition.y)) < AtSpotMetres
+                && reading.Value.SmoothedRssi < WeakAtSpotRssi)
             {
-                // Walked on: the old direction is stale (sooner the closer the beacon is, as its
-                // direction swings faster). Ask for a new turn from here.
-                _direction = null;
-                _sweep.Reset();
-                _walkCheck.Reset();
+                // Standing where the turns said the tool is, but the signal says otherwise: the
+                // turns crossed in the wrong place. Start over from here.
+                StartOver();
+                State = BeaconSearch.NeedTurn;
+                return State != before;
             }
 
             if (_direction.HasValue && reading.HasValue
                 && _walkCheck.IsWrongWay(phonePosition.x, phonePosition.z, reading.Value.SmoothedRssi))
             {
                 // The signal got clearly weaker along the arrow: it was pointing the wrong way.
-                _direction = null;
-                _sweep.Reset();
-                _walkCheck.Reset();
-                Target = null;
+                StartOver();
                 State = BeaconSearch.WrongWay;
                 return State != before;
             }
 
-            var turning = !_direction.HasValue || walked < StillTurningMetres;
+            if (!located.HasValue && _direction.HasValue && reading.HasValue
+                && walked > BeaconWalkCheck.TurnAgainAfterMetres(reading.Value.SmoothedRssi))
+            {
+                // Walked on with only one turn's direction: it is stale (sooner the closer the beacon
+                // is, as its direction swings faster). Ask for a new turn from here; it will cross the
+                // last one.
+                _direction = null;
+                _sweep.Reset();
+                _walkCheck.Reset();
+                _turnHasResult = false;
+            }
+
+            // Readings go into the sweep while the user turns: before any direction, while finishing
+            // the turn that gave one, or standing still anywhere once the beacon is located.
+            var turning = !_direction.HasValue || walked < StillTurningMetres || (located.HasValue && standingStill);
             if (reading.HasValue && reading.Value.SmoothedRssi < 0 && now - _lastSampleAt >= MinSampleInterval)
             {
                 LastHeading = HeadingAt(now - SignalLagSeconds, heading);
-                // Every reading goes in the log; only those from the turn go into the sweep.
-                if (!turning || _sweep.Add(LastHeading, reading.Value.SmoothedRssi, now))
+                if (turning)
                 {
-                    _lastSampleAt = now;
-                    AddedSample = true;
+                    if (now - _lastSweepAddAt > NewTurnAfterSeconds)
+                    {
+                        // A fresh turn: readings from the walk here would only blur it.
+                        _sweep.Reset();
+                        _turnHasResult = false;
+                    }
+                    if (_sweep.Add(LastHeading, reading.Value.SmoothedRssi, now)) _lastSweepAddAt = now;
                 }
+                // Every reading goes in the log, whether or not it went into the sweep.
+                _lastSampleAt = now;
+                AddedSample = true;
             }
 
             if (turning)
             {
                 Coverage = _sweep.Coverage(now);
                 LastResult = _sweep.Result(now);
-                if (LastResult.HasValue && !LastResult.Value.IsTrusted && !_direction.HasValue)
+                if (LastResult.HasValue && !LastResult.Value.IsTrusted && !_direction.HasValue && !located.HasValue)
                 {
                     // Too far for the turn to mean anything: no arrow rather than a wrong one.
                     State = BeaconSearch.TooWeak;
@@ -123,23 +173,43 @@ namespace GP.AR
                 }
                 if (LastResult.HasValue && LastResult.Value.IsTrusted)
                 {
-                    // The first direction from a turn fixes where the walk starts from.
-                    if (!_direction.HasValue)
+                    // The first direction from a turn fixes where that turn was made.
+                    if (!_turnHasResult)
                     {
+                        _turnHasResult = true;
                         _foundAt = phonePosition;
                         if (reading.HasValue) _walkCheck.Start(phonePosition.x, phonePosition.z, reading.Value.SmoothedRssi);
                     }
                     var rad = LastResult.Value.HeadingDegrees * Mathf.Deg2Rad;
                     _direction = new Vector3(Mathf.Sin(rad), 0f, Mathf.Cos(rad));
+                    // Each refinement replaces this turn's line; a turn from elsewhere adds a second line.
+                    _fix.Add(_foundAt.x, _foundAt.z, LastResult.Value.HeadingDegrees);
+                    located = _fix.Position;
                 }
             }
 
-            // After a wrong way, keep saying so until the new turn gives a direction.
-            if (_direction.HasValue) State = BeaconSearch.Found;
+            if (located.HasValue) State = BeaconSearch.Located;
+            else if (_direction.HasValue) State = BeaconSearch.Found;
+            // After a wrong way or a too-weak turn, keep saying so until a new turn gives a direction.
             else if (State != BeaconSearch.WrongWay && State != BeaconSearch.TooWeak) State = BeaconSearch.NeedTurn;
-            Target = _direction.HasValue ? phonePosition + _direction.Value * LookAhead : (Vector3?)null;
+
+            if (located.HasValue) Target = SpotAt(located.Value, phonePosition.y);
+            else if (_direction.HasValue) Target = phonePosition + _direction.Value * LookAhead;
+            else Target = null;
             return State != before;
         }
+
+        private void StartOver()
+        {
+            _direction = null;
+            _sweep.Reset();
+            _fix.Reset();
+            _walkCheck.Reset();
+            _turnHasResult = false;
+            Target = null;
+        }
+
+        private static Vector3 SpotAt((float X, float Z) spot, float height) => new Vector3(spot.X, height, spot.Z);
 
         // Where the phone was facing at `time`, from the recent history (the newest one if none is old enough).
         private float HeadingAt(double time, float fallback)

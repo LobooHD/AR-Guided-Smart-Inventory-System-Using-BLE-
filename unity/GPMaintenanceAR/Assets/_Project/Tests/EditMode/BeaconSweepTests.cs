@@ -65,8 +65,10 @@ namespace GP.Core.Tests
         public void WaitsUntilMostOfTheCircleIsCovered()
         {
             var half = Turn(100f, toDegrees: 180);
-            Assert.Less(half.Coverage(24), 300);
+            Assert.Less(half.Coverage(24), 270);
             Assert.IsNull(half.Result(24));
+            // Three quarters of the way round is enough.
+            Assert.IsNotNull(Turn(100f, toDegrees: 285).Result(24));
         }
 
         [Test]

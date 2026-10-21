@@ -54,6 +54,10 @@ while tracking the beacon says "tool close" and "reached" next to the AR arrows.
 - Phone app: if the signal gets 8 dB weaker than its best while walking along the beacon arrow
   (after 2 m or more), the app says the arrow led the wrong way and asks for a new turn at once.
   The distance on screen is held steady: it only moves when the average signal changes by 2 dB.
+- Phone app: two turns from different spots cross to pin the tool's spot (`BeaconFix`). Once
+  located, the arrow points at that spot from anywhere with no more turns, and a turn made
+  standing still anywhere sharpens it. A turn now gives a direction after three quarters of a
+  circle instead of nearly a full one.
 - Android plugin: the signal is smoothed over time (about 1 s) rather than per reading, with
   single spikes outvoted, so it no longer lags about three seconds behind a once-a-second beacon.
 - Docs: ADR 0004 and 0005, beacon setup guide (`docs/setup/ble-beacons.md`).

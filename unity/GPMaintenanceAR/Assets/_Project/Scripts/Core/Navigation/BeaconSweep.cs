@@ -12,6 +12,9 @@ namespace GP.Core.Navigation
         /// <summary>There is a direction in which the beacon is.</summary>
         Found,
 
+        /// <summary>Two turns crossed: the beacon's spot is known, and the arrow points at it without more turns.</summary>
+        Located,
+
         /// <summary>The signal got weaker along the arrow, so the direction was wrong: turn once more.</summary>
         WrongWay,
 
@@ -89,7 +92,9 @@ namespace GP.Core.Navigation
         /// <param name="minAmplitudeDb">A wave flatter than this is too weak to point anywhere.</param>
         /// <param name="minSamples">At least this many readings.</param>
         /// <param name="minConfidence">How many times its own uncertainty the wave must be.</param>
-        public BeaconSweep(double windowSeconds = 25, float minCoverageDegrees = 300, float minAmplitudeDb = 1.5f,
+        // Three quarters of a circle is enough to place the wave's peak; the arrow then shows while
+        // the user finishes the turn, and the rest of the turn refines it.
+        public BeaconSweep(double windowSeconds = 25, float minCoverageDegrees = 270, float minAmplitudeDb = 1.5f,
             int minSamples = 8, float minConfidence = 3f)
         {
             _windowSeconds = windowSeconds;
