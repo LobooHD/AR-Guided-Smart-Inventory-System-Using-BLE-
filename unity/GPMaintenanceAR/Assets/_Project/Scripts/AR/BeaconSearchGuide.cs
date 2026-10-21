@@ -148,8 +148,10 @@ namespace GP.AR
             }
 
             // Readings go into the sweep while the user turns: before any direction, while finishing
-            // the turn that gave one, or standing still anywhere once the beacon is located.
-            var turning = !_direction.HasValue || walked < StillTurningMetres || (located.HasValue && standingStill);
+            // the turn that gave one, or whenever they stop and turn again somewhere else. (My run on
+            // 21 October: the second turn, 1.5 m along the arrow, was ignored because the first
+            // direction hadn't expired yet, so the two never crossed.)
+            var turning = !_direction.HasValue || walked < StillTurningMetres || standingStill;
             if (reading.HasValue && reading.Value.SmoothedRssi < 0 && now - _lastSampleAt >= MinSampleInterval)
             {
                 LastHeading = HeadingAt(now - SignalLagSeconds, heading);
