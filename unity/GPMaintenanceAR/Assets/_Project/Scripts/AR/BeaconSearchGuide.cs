@@ -20,8 +20,16 @@ namespace GP.AR
         private const float LookAhead = 2f;
 
         // The plugin's smoothing makes the signal arrive about this late, so each reading is paired
-        // with where the phone was facing this long ago.
-        private const double SignalLagSeconds = 1.0;
+        // with where the phone was facing this long ago. Measured on 21 October from seven turns
+        // (five clockwise, two anticlockwise) that each started facing the beacon: 0.5 s gave the
+        // smallest spread between the two directions of turning.
+        private const double SignalLagSeconds = 0.5;
+
+        // The same seven turns all put the signal's peak this far to the right of the beacon, whichever
+        // way the user turned, so it isn't timing: the phone sits to the right of the body's centre
+        // (and its antenna in one corner), so the body shades it unevenly. Measured on a Galaxy S23
+        // Ultra held in the right hand at chest height; another phone or hold may need re-measuring.
+        private const float PeakOffsetDegrees = 45f;
 
         // At most one reading per this many seconds, so a slow turn isn't dominated by one heading.
         private const double MinSampleInterval = 0.15;
@@ -180,10 +188,11 @@ namespace GP.AR
                         _foundAt = phonePosition;
                         if (reading.HasValue) _walkCheck.Start(phonePosition.x, phonePosition.z, reading.Value.SmoothedRssi);
                     }
-                    var rad = LastResult.Value.HeadingDegrees * Mathf.Deg2Rad;
+                    var beaconHeading = LastResult.Value.HeadingDegrees - PeakOffsetDegrees;
+                    var rad = beaconHeading * Mathf.Deg2Rad;
                     _direction = new Vector3(Mathf.Sin(rad), 0f, Mathf.Cos(rad));
                     // Each refinement replaces this turn's line; a turn from elsewhere adds a second line.
-                    _fix.Add(_foundAt.x, _foundAt.z, LastResult.Value.HeadingDegrees);
+                    _fix.Add(_foundAt.x, _foundAt.z, beaconHeading);
                     located = _fix.Position;
                 }
             }
