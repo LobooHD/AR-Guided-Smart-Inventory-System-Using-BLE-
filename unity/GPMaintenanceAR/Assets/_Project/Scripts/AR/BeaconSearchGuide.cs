@@ -66,6 +66,16 @@ namespace GP.AR
         private bool _turnHasResult;
         private bool _walkStarted;
 
+        // A walk along the arrow during which the signal clearly rose is proof the arrow was about
+        // right: a later turn that points well away from that walk is the one that's wrong.
+        private const float ConfirmWalkMetres = 2f;
+        private const float ConfirmRiseDb = 5f;
+        private const float ContradictsWalkDegrees = 60f;
+        private Vector3 _walkFrom;
+        private float _walkFromRssi;
+        private bool _walkConfirmed;
+        private Vector3 _confirmedDirection;
+
         public BeaconSearch State { get; private set; } = BeaconSearch.NeedTurn;
 
         /// <summary>Where the arrow points: the located spot, or a point a little way off in the beacon's direction; null until found.</summary>
@@ -97,6 +107,7 @@ namespace GP.AR
             _direction = null;
             _turnHasResult = false;
             _walkStarted = false;
+            _walkConfirmed = false;
             LastResult = null;
             Target = null;
             Coverage = 0f;
@@ -137,6 +148,20 @@ namespace GP.AR
             {
                 _walkCheck.Start(phonePosition.x, phonePosition.z, reading.Value.SmoothedRssi);
                 _walkStarted = true;
+                _walkFrom = phonePosition;
+                _walkFromRssi = reading.Value.SmoothedRssi;
+                _walkConfirmed = false;
+            }
+
+            if (_walkStarted && reading.HasValue && !_walkConfirmed)
+            {
+                var along = phonePosition - _walkFrom;
+                along.y = 0f;
+                if (along.magnitude >= ConfirmWalkMetres && reading.Value.SmoothedRssi - _walkFromRssi >= ConfirmRiseDb)
+                {
+                    _walkConfirmed = true;
+                    _confirmedDirection = along.normalized;
+                }
             }
 
             if (_walkStarted && reading.HasValue
@@ -206,9 +231,23 @@ namespace GP.AR
                     }
                     var beaconHeading = LastResult.Value.HeadingDegrees - PeakOffsetDegrees;
                     var rad = beaconHeading * Mathf.Deg2Rad;
-                    _direction = new Vector3(Mathf.Sin(rad), 0f, Mathf.Cos(rad));
+                    var turnDirection = new Vector3(Mathf.Sin(rad), 0f, Mathf.Cos(rad));
                     // Each refinement replaces this turn's line; a turn from elsewhere adds a second line.
                     _fix.Add(_foundAt.x, _foundAt.z, beaconHeading);
+                    if (!_fix.Position.HasValue && _walkConfirmed && _fix.Count >= 2
+                        && Vector3.Angle(turnDirection, _confirmedDirection) > ContradictsWalkDegrees)
+                    {
+                        // This turn points well away from a walk the signal confirmed, and doesn't
+                        // cross the earlier line either: the turn is the odd one out (a turn 2 m from
+                        // the beacon on 21 October pointed 46 degrees off after a confirmed walk).
+                        // Keep going the way the walk proved.
+                        _fix.RemoveLast();
+                        _direction = _confirmedDirection;
+                    }
+                    else
+                    {
+                        _direction = turnDirection;
+                    }
                     located = _fix.Position;
                 }
             }
@@ -232,6 +271,7 @@ namespace GP.AR
             _walkCheck.Reset();
             _turnHasResult = false;
             _walkStarted = false;
+            _walkConfirmed = false;
             Target = null;
         }
 

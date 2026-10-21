@@ -50,7 +50,7 @@ namespace GP.Core.Tests
         {
             var sweep = new BeaconSweep();
             var i = 0;
-            for (var h = 0f; h < 360; h += 15, i++) sweep.Add(h, Rssi(h, 100f) - 13, i);
+            for (var h = 0f; h < 360; h += 15, i++) sweep.Add(h, Rssi(h, 100f) - 10, i);
             Assert.IsFalse(sweep.Result(24).Value.IsTrusted);
         }
 

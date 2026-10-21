@@ -41,9 +41,10 @@ namespace GP.Core.Navigation
         /// <summary>
         /// Below this average signal a turn's direction is not worth showing. From the walks so far:
         /// turns at -77 to -79 dBm were within 15 degrees, at -84 to -88 dBm 55 and 106 degrees off,
-        /// because far away the echoes off the walls are as strong as the signal itself.
+        /// because far away the echoes off the walls are as strong as the signal itself. A turn at
+        /// -80 dBm on 21 October pointed 100 degrees off, so the line is drawn a little nearer.
         /// </summary>
-        public const float WeakestTrusted = -82f;
+        public const float WeakestTrusted = -79f;
 
         public bool IsTrusted => MeanRssi >= WeakestTrusted;
 

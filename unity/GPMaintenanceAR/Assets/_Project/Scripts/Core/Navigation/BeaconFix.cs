@@ -67,6 +67,14 @@ namespace GP.Core.Navigation
             Position = Solve();
         }
 
+        /// <summary>Takes back the last turn added, when it turned out to contradict a walk that was going the right way.</summary>
+        public void RemoveLast()
+        {
+            if (_bearings.Count == 0) return;
+            _bearings.RemoveAt(_bearings.Count - 1);
+            Position = Solve();
+        }
+
         private (float X, float Z)? Solve()
         {
             if (_bearings.Count < 2) return null;

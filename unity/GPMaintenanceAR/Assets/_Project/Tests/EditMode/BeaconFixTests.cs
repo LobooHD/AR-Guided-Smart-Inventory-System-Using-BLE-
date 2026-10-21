@@ -77,6 +77,24 @@ namespace GP.Core.Tests
         }
 
         [Test]
+        public void TheLastTurnCanBeTakenBack()
+        {
+            var fix = new BeaconFix();
+            fix.Add(0, 0, Towards(0, 0, 3, 4));
+            fix.Add(4, 0, Towards(4, 0, 3, 4));
+            // A third turn looking away from the beacon: the crossing would be behind it.
+            fix.Add(0, 8, 350);
+            Assert.IsNull(fix.Position);
+            fix.RemoveLast();
+            Assert.AreEqual(2, fix.Count);
+            Assert.AreEqual(3f, fix.Position.Value.X, 0.01f);
+            fix.RemoveLast();
+            fix.RemoveLast();
+            fix.RemoveLast();
+            Assert.AreEqual(0, fix.Count);
+        }
+
+        [Test]
         public void ResetForgetsEverything()
         {
             var fix = new BeaconFix();
