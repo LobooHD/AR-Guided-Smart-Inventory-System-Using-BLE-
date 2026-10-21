@@ -58,10 +58,11 @@ while tracking the beacon says "tool close" and "reached" next to the AR arrows.
   located, the arrow points at that spot from anywhere with no more turns, and a turn made
   standing still anywhere sharpens it. A turn now gives a direction after three quarters of a
   circle instead of nearly a full one.
-- Phone app: direction calibrated from seven turns made facing the beacon (21 October). The
-  signal's peak sits a fixed 45° to the right of the beacon whichever way the user turns (the
-  phone is held to the right of the body's centre), so that is now taken off; the signal delay
-  is 0.5 s rather than 1 s.
+- Phone app: direction calibrated from 25 turns made facing the beacon (21 October, two rooms,
+  both directions of turning, 10 to 34 s per turn). The signal's peak sits a fixed 42° to the
+  right of the beacon whichever way the user turns (the phone is held to the right of the
+  body's centre), so that is now taken off; the signal delay is 0.9 s rather than 1 s. What is
+  left is about 19° of scatter per turn, from the room, which crossing two turns averages down.
 - Android plugin: the signal is smoothed over time (about 1 s) rather than per reading, with
   single spikes outvoted, so it no longer lags about three seconds behind a once-a-second beacon.
 - Docs: ADR 0004 and 0005, beacon setup guide (`docs/setup/ble-beacons.md`).

@@ -20,16 +20,18 @@ namespace GP.AR
         private const float LookAhead = 2f;
 
         // The plugin's smoothing makes the signal arrive about this late, so each reading is paired
-        // with where the phone was facing this long ago. Measured on 21 October from seven turns
-        // (five clockwise, two anticlockwise) that each started facing the beacon: 0.5 s gave the
-        // smallest spread between the two directions of turning.
-        private const double SignalLagSeconds = 0.5;
+        // with where the phone was facing this long ago. Measured on 21 October from 25 turns that
+        // each started facing the beacon (15 clockwise, 10 anticlockwise, 10 to 34 s per turn): the
+        // clockwise peaks sat 16 degrees further right than the anticlockwise ones, which at the
+        // usual 20 degrees a second is 0.4 s on top of the plugin's own 0.5 s.
+        private const double SignalLagSeconds = 0.9;
 
-        // The same seven turns all put the signal's peak this far to the right of the beacon, whichever
-        // way the user turned, so it isn't timing: the phone sits to the right of the body's centre
-        // (and its antenna in one corner), so the body shades it unevenly. Measured on a Galaxy S23
-        // Ultra held in the right hand at chest height; another phone or hold may need re-measuring.
-        private const float PeakOffsetDegrees = 45f;
+        // The same turns all put the signal's peak this far to the right of the beacon whichever way
+        // the user turned, so it isn't timing: the phone sits to the right of the body's centre (and
+        // its antenna in one corner), so the body shades it unevenly. Scatter around it is about 19
+        // degrees per turn, from the room. Measured on a Galaxy S23 Ultra held in the right hand at
+        // chest height; another phone or hold may need re-measuring.
+        private const float PeakOffsetDegrees = 42f;
 
         // At most one reading per this many seconds, so a slow turn isn't dominated by one heading.
         private const double MinSampleInterval = 0.15;
