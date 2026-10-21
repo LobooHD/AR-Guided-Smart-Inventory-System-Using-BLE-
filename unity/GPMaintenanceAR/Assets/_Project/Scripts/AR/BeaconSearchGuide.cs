@@ -225,6 +225,8 @@ namespace GP.AR
                     // Too far for the turn to mean anything: no arrow rather than a wrong one.
                     State = BeaconSearch.TooWeak;
                     Target = null;
+                    // This turn is spent; the next one (hopefully nearer) is judged on its own.
+                    if (Coverage >= TurnCompleteDegrees) _sweep.Reset();
                     return State != before;
                 }
                 if (LastResult.HasValue && LastResult.Value.IsTrusted)
