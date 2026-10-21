@@ -14,7 +14,9 @@ namespace GP.AR
     /// </summary>
     internal static class BeaconTrace
     {
-        private const long MaxBytes = 1_000_000;
+        // About 450 tracking walks. When full, the file is kept once more as beacon-trace-old.csv
+        // (replacing any earlier one) and a fresh file starts, so about twice this is on the phone.
+        private const long MaxBytes = 5_000_000;
         private const string Header = "time,phoneX,phoneZ,heading,rssi,proximity,state,coverage,beaconHeading,amplitudeDb";
 
         private static string Path => System.IO.Path.Combine(Application.persistentDataPath, "beacon-trace.csv");
@@ -38,8 +40,13 @@ namespace GP.AR
             try
             {
                 var file = new FileInfo(Path);
-                // Start a fresh file rather than letting it grow without end.
-                if (file.Exists && file.Length > MaxBytes) file.Delete();
+                // Start a fresh file rather than letting it grow without end, keeping the last one.
+                if (file.Exists && file.Length > MaxBytes)
+                {
+                    var old = System.IO.Path.Combine(Application.persistentDataPath, "beacon-trace-old.csv");
+                    if (File.Exists(old)) File.Delete(old);
+                    file.MoveTo(old);
+                }
                 if (!File.Exists(Path)) File.WriteAllText(Path, Header + Environment.NewLine);
                 File.AppendAllText(Path, line + Environment.NewLine);
             }

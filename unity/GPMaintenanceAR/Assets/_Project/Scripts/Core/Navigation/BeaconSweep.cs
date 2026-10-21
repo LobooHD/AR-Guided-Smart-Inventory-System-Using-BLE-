@@ -95,7 +95,8 @@ namespace GP.Core.Navigation
         /// <param name="minConfidence">How many times its own uncertainty the wave must be.</param>
         // Three quarters of a circle is enough to place the wave's peak; the arrow then shows while
         // the user finishes the turn, and the rest of the turn refines it.
-        public BeaconSweep(double windowSeconds = 25, float minCoverageDegrees = 270, float minAmplitudeDb = 1.5f,
+        // The window must hold a whole slow turn: my slowest on 21 October took 34 s.
+        public BeaconSweep(double windowSeconds = 40, float minCoverageDegrees = 270, float minAmplitudeDb = 1.5f,
             int minSamples = 8, float minConfidence = 3f)
         {
             _windowSeconds = windowSeconds;

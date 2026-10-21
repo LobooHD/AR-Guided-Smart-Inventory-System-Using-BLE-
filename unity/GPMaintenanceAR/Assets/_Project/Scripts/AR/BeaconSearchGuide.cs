@@ -49,6 +49,12 @@ namespace GP.AR
         // A pause this long between readings into the sweep means a new turn is starting.
         private const double NewTurnAfterSeconds = 3.0;
 
+        // Once a turn has covered this much, its direction is final and the sweep starts afresh for
+        // the next turn. Left running, the fit kept swinging through 60 degrees as a second turn's
+        // readings mixed with the first's (21 October), and a half-formed value crossed the other
+        // line 3 m from the beacon.
+        private const float TurnCompleteDegrees = 350f;
+
         // Standing on the located spot with a signal this weak means the spot was wrong (1 m reads
         // about -66 dBm, see BeaconDistance).
         private const float AtSpotMetres = 0.75f;
@@ -249,6 +255,13 @@ namespace GP.AR
                         _direction = turnDirection;
                     }
                     located = _fix.Position;
+
+                    if (Coverage >= TurnCompleteDegrees)
+                    {
+                        // This turn is done: keep its line, and let the next turn start clean.
+                        _sweep.Reset();
+                        _turnHasResult = false;
+                    }
                 }
             }
 
