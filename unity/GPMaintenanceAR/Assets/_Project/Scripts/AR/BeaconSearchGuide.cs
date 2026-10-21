@@ -171,7 +171,7 @@ namespace GP.AR
             }
 
             if (_walkStarted && reading.HasValue
-                && _walkCheck.IsWrongWay(phonePosition.x, phonePosition.z, reading.Value.SmoothedRssi))
+                && _walkCheck.IsWrongWay(phonePosition.x, phonePosition.z, reading.Value.SmoothedRssi, now))
             {
                 // The signal got clearly weaker along the arrow: it was pointing the wrong way.
                 StartOver();

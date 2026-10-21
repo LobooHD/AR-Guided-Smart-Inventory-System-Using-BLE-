@@ -127,6 +127,11 @@ namespace GP.AR
         // say "reached"; the beacon's own close and held-against-it steps do that.
         private void UpdateBeaconOnly(BeaconProximity beacon)
         {
+            // While AR has lost its bearings (camera on the floor, a fast turn) the phone's position
+            // is fiction: on 21 October two spots 3 m apart both read as "at the beacon". Hold the
+            // search until tracking is back rather than feed it those positions.
+            if (UnityEngine.XR.ARFoundation.ARSession.state != UnityEngine.XR.ARFoundation.ARSessionState.SessionTracking) return;
+
             var cam = arCamera.transform;
             var reading = _nearby?.ReadingOf(_targetBeaconId);
             if (_search.Update(cam.position, cam.forward, reading, Time.timeAsDouble))
