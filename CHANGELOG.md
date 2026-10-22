@@ -63,6 +63,13 @@ while tracking the beacon says "tool close" and "reached" next to the AR arrows.
   right of the beacon whichever way the user turns (the phone is held to the right of the
   body's centre), so that is now taken off; the signal delay is 0.9 s rather than 1 s. What is
   left is about 19° of scatter per turn, from the room, which crossing two turns averages down.
+- Phone app: the hold offset is now learned rather than fixed (`HoldOffsetLearner`). Held with
+  both hands in front of the chest it was about 8°, not 42°, and a worker can't be told how to
+  hold the phone. Each time the user reaches a tool, every turn made on the way is scored
+  against where the tool really was and the correction moves a little; it is saved on the phone.
+  Also: a jump of over 1 m in the phone's position (AR re-placing its map after losing
+  tracking, which happened in six of nine walks on 22 October) now restarts the search, and the
+  trace records the AR tracking state.
 - Android plugin: the signal is smoothed over time (about 1 s) rather than per reading, with
   single spikes outvoted, so it no longer lags about three seconds behind a once-a-second beacon.
 - Docs: ADR 0004 and 0005, beacon setup guide (`docs/setup/ble-beacons.md`).

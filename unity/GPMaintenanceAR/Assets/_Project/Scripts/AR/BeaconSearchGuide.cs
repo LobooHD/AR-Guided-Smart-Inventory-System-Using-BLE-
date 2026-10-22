@@ -26,12 +26,29 @@ namespace GP.AR
         // usual 20 degrees a second is 0.4 s on top of the plugin's own 0.5 s.
         private const double SignalLagSeconds = 0.9;
 
-        // The same turns all put the signal's peak this far to the right of the beacon whichever way
-        // the user turned, so it isn't timing: the phone sits to the right of the body's centre (and
-        // its antenna in one corner), so the body shades it unevenly. Scatter around it is about 19
-        // degrees per turn, from the room. Measured on a Galaxy S23 Ultra held in the right hand at
-        // chest height; another phone or hold may need re-measuring.
-        private const float PeakOffsetDegrees = 42f;
+        // The same turns all put the signal's peak to the right of the beacon whichever way the user
+        // turned, so it isn't timing: the phone sits to one side of the body's centre (and its
+        // antenna in one corner), so the body shades it unevenly. How far depends on the hold: 42
+        // degrees in the right hand, about 8 with both hands in front of the chest (22 October).
+        // Workers can't be told how to hold a phone, so the offset is learned: each time the user
+        // reaches the tool, every turn made on the way is scored against where the tool really was.
+        private readonly HoldOffsetLearner _hold;
+        private readonly List<(Vector3 At, float RawPeak)> _turnsThisWalk = new List<(Vector3, float)>();
+        private const float LessonMinMetres = 1.5f;
+        private bool _reached;
+
+        public BeaconSearchGuide(HoldOffsetLearner hold = null)
+        {
+            _hold = hold ?? new HoldOffsetLearner();
+        }
+
+        /// <summary>The correction taken off each turn's peak (degrees), for the log and for saving.</summary>
+        public float HoldOffsetDegrees => _hold.OffsetDegrees;
+
+        public float HoldOffsetWeight => _hold.Weight;
+
+        /// <summary>True on the frame the user reached the tool and the turns of this walk taught the offset something.</summary>
+        public bool LearnedThisFrame { get; private set; }
 
         // At most one reading per this many seconds, so a slow turn isn't dominated by one heading.
         private const double MinSampleInterval = 0.15;
@@ -121,6 +138,8 @@ namespace GP.AR
             _lastSweepAddAt = double.MinValue;
             _lastPosition = null;
             MapJumps = 0;
+            _turnsThisWalk.Clear();
+            _reached = false;
             _direction = null;
             _turnHasResult = false;
             _walkStarted = false;
@@ -136,6 +155,7 @@ namespace GP.AR
         {
             var before = State;
             AddedSample = false;
+            LearnedThisFrame = false;
 
             var jumped = _lastPosition.HasValue && Vector3.Distance(_lastPosition.Value, phonePosition) > MapJumpMetres;
             _lastPosition = phonePosition;
@@ -144,9 +164,19 @@ namespace GP.AR
                 StartOver();
                 _headings.Clear();
                 _positions.Clear();
+                // The turns so far were placed in a map that no longer exists; they can't teach anything.
+                _turnsThisWalk.Clear();
                 MapJumps++;
                 State = BeaconSearch.NeedTurn;
                 return State != before;
+            }
+
+            if (!_reached && reading.HasValue && reading.Value.Proximity == BeaconProximity.Immediate)
+            {
+                // The tool is right here, so now every turn of this walk can be marked against the
+                // truth. A walk counts as one lesson however many turns it had.
+                _reached = true;
+                LearnFrom(phonePosition);
             }
 
             var heading = Mathf.Atan2(phoneForward.x, phoneForward.z) * Mathf.Rad2Deg;
@@ -260,7 +290,7 @@ namespace GP.AR
                         _turnHasResult = true;
                         _foundAt = phonePosition;
                     }
-                    var beaconHeading = LastResult.Value.HeadingDegrees - PeakOffsetDegrees;
+                    var beaconHeading = LastResult.Value.HeadingDegrees - _hold.OffsetDegrees;
                     var rad = beaconHeading * Mathf.Deg2Rad;
                     var turnDirection = new Vector3(Mathf.Sin(rad), 0f, Mathf.Cos(rad));
                     // Each refinement replaces this turn's line; a turn from elsewhere adds a second line.
@@ -284,6 +314,7 @@ namespace GP.AR
                     if (Coverage >= TurnCompleteDegrees)
                     {
                         // This turn is done: keep its line, and let the next turn start clean.
+                        _turnsThisWalk.Add((_foundAt, LastResult.Value.HeadingDegrees));
                         _sweep.Reset();
                         _turnHasResult = false;
                     }
@@ -311,6 +342,24 @@ namespace GP.AR
             _walkStarted = false;
             _walkConfirmed = false;
             Target = null;
+        }
+
+        // Scores each turn of this walk against the tool's true spot and teaches the hold offset.
+        private void LearnFrom(Vector3 toolAt)
+        {
+            var lessons = new List<float>();
+            foreach (var (at, rawPeak) in _turnsThisWalk)
+            {
+                var dx = toolAt.x - at.x;
+                var dz = toolAt.z - at.z;
+                // A turn made right next to the tool has no meaningful direction to score.
+                if (Mathf.Sqrt(dx * dx + dz * dz) < LessonMinMetres) continue;
+                var truth = Mathf.Atan2(dx, dz) * Mathf.Rad2Deg;
+                lessons.Add(Mathf.DeltaAngle(truth, rawPeak));
+            }
+            if (lessons.Count == 0) return;
+            foreach (var error in lessons) _hold.Observe(error, 1f / lessons.Count);
+            LearnedThisFrame = true;
         }
 
         private static Vector3 SpotAt((float X, float Z) spot, float height) => new Vector3(spot.X, height, spot.Z);

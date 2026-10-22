@@ -35,8 +35,12 @@ namespace GP.AR
         public event Action<bool> OriginChanged;
         public event Action<BeaconSearch> BeaconSearchChanged;
 
-        private readonly BeaconSearchGuide _search = new BeaconSearchGuide();
+        private BeaconSearchGuide _search;
         private bool _beaconOnly;
+
+        // The learned hold offset outlives the app: see BeaconSearchGuide and HoldOffsetLearner.
+        private const string HoldOffsetKey = "gp.beacon.holdOffsetDegrees";
+        private const string HoldWeightKey = "gp.beacon.holdOffsetWeight";
 
         /// <summary>Called once by the app at start-up. Without it guidance runs on AR alone.</summary>
         public void UseNearbyBeacons(NearbyBeacons nearby) => _nearby = nearby;
@@ -84,6 +88,9 @@ namespace GP.AR
         {
             _resolver = new DirectionResolver(_settings);
             _stabilizer = new CueStabilizer(_settings.FramesToConfirmChange);
+            _search = new BeaconSearchGuide(new HoldOffsetLearner(
+                PlayerPrefs.GetFloat(HoldOffsetKey, HoldOffsetLearner.DefaultOffsetDegrees),
+                PlayerPrefs.GetFloat(HoldWeightKey, 0f)));
             markerOrigin.OriginChanged += has => OriginChanged?.Invoke(has);
             // In the phone's log (development builds), so a camera that won't start can be traced.
             UnityEngine.XR.ARFoundation.ARSession.stateChanged += e => Debug.Log($"GP: AR session {e.state}");
@@ -137,6 +144,13 @@ namespace GP.AR
             if (_search.Update(cam.position, cam.forward, reading, Time.timeAsDouble))
                 BeaconSearchChanged?.Invoke(_search.State);
             if (_search.AddedSample) LogBeaconSample(cam.position, reading);
+            if (_search.LearnedThisFrame)
+            {
+                PlayerPrefs.SetFloat(HoldOffsetKey, _search.HoldOffsetDegrees);
+                PlayerPrefs.SetFloat(HoldWeightKey, _search.HoldOffsetWeight);
+                PlayerPrefs.Save();
+                Debug.Log($"GP: hold offset learned: {_search.HoldOffsetDegrees:0.0} deg (weight {_search.HoldOffsetWeight:0.0})");
+            }
 
             var direction = GuidanceCue.None;
             var target = _search.Target;
@@ -172,7 +186,7 @@ namespace GP.AR
             if (!Debug.isDebugBuild) return;
             Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, null, "{0}", $"GP: beacon sample phone=({phone.x:0.00},{phone.z:0.00}) " +
                       $"heading={_search.LastHeading:0} rssi={reading?.SmoothedRssi} {reading?.Proximity} state={_search.State} " +
-                      $"coverage={_search.Coverage:0} turns={_search.TurnsUsed} " +
+                      $"coverage={_search.Coverage:0} turns={_search.TurnsUsed} offset={_search.HoldOffsetDegrees:0} " +
                       (result.HasValue ? $"beacon at {result.Value.HeadingDegrees:0} deg, {result.Value.AmplitudeDb:0.0} dB" : "beacon at ?") +
                       (_search.Target.HasValue ? $" target=({_search.Target.Value.x:0.00},{_search.Target.Value.z:0.00})" : ""));
         }
