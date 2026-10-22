@@ -12,12 +12,14 @@ import { createEquipmentRepo } from "./equipment/equipment-repo";
 import { startFirebase } from "./firebase";
 import { Cleanup } from "./lib/dom";
 import type { UserProfile } from "./lib/types";
+import { createPositionsRepo } from "./tracking/positions-repo";
 import { createUsersRepo } from "./users/users-repo";
 
 function start(root: HTMLElement, config: DashboardConfig): void {
   const { auth, db } = startFirebase(config);
   const equipment = createEquipmentRepo(db);
   const users = createUsersRepo(db);
+  const positions = createPositionsRepo(db);
   const database = config.emulators
     ? `Local test emulators (${config.emulators.host}:${config.emulators.firestorePort})`
     : `Firebase project “${config.firebase.projectId}”`;
@@ -46,7 +48,7 @@ function start(root: HTMLElement, config: DashboardConfig): void {
         ]);
         break;
       case "signedIn":
-        view.add(mountApp(root, { me: state.profile, equipment, users, database, signOut: () => session.signOut() }));
+        view.add(mountApp(root, { me: state.profile, equipment, users, positions, database, signOut: () => session.signOut() }));
         if (!keepsSignedIn()) view.add(startIdleTimer(window, () => void session.signOut(ACCESS_MESSAGES.idle)));
         break;
     }

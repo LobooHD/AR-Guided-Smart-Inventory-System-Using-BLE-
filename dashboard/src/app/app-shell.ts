@@ -9,6 +9,7 @@ import { icon, type IconName } from "../lib/icons";
 import { LIMITS } from "../lib/schema";
 import type { Unsubscribe, UserProfile } from "../lib/types";
 import { createSettingsPage } from "../settings/settings-page";
+import type { PositionsRepo } from "../tracking/positions-repo";
 import { createTrackingPage } from "../tracking/tracking-page";
 import type { UsersRepo } from "../users/users-repo";
 import { createUsersPage } from "../users/users-page";
@@ -22,6 +23,8 @@ export interface AppContext {
   me: UserProfile;
   equipment: EquipmentRepo;
   users: UsersRepo;
+  /** Where the fixed receivers put the tools; absent in tests. */
+  positions?: PositionsRepo;
   /** Which database this is, for the Settings page. */
   database: string;
   signOut(): Promise<void>;
@@ -60,7 +63,7 @@ const SEARCH_HINT: Record<Page, string> = {
 
 export function mountApp(root: HTMLElement, ctx: AppContext): Unsubscribe {
   const cleanup = new Cleanup();
-  const live = createLiveData(ctx.me, { equipment: ctx.equipment, users: ctx.users });
+  const live = createLiveData(ctx.me, { equipment: ctx.equipment, users: ctx.users, positions: ctx.positions });
   cleanup.add(() => live.destroy());
 
   let route = parseRoute(location.hash);

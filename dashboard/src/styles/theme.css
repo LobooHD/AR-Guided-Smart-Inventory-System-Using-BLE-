@@ -525,3 +525,23 @@ a.icon-button:active { transform: scale(0.95); }
   .spinner { animation-duration: 1.6s; }
 }
 @keyframes fade-in { from { opacity: 0; } }
+
+/* ---------- Room plans (Equipment Tracking): where the receivers put the tools ---------- */
+.plans { display: grid; gap: var(--space-md); grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.plan-card { display: flex; flex-direction: column; gap: var(--space-sm); }
+.plan-card h3 { margin: 0; font-size: 0.95rem; }
+.room-plan { width: 100%; height: auto; max-height: 420px; display: block; }
+.plan-floor { fill: var(--surface); stroke: var(--border-strong); stroke-width: 1.5; }
+.plan-grid { stroke: var(--border); stroke-width: 1; }
+.plan-receiver { fill: var(--raised); stroke: var(--text-3); stroke-width: 1; }
+.plan-label { fill: var(--text); font-size: 12px; font-family: inherit; pointer-events: none; }
+.plan-label-receiver { fill: var(--text-3); font-size: 10px; }
+.plan-dot { fill: var(--accent); stroke: var(--accent-ink); stroke-width: 1.5; }
+.plan-halo { fill: color-mix(in srgb, var(--accent) 16%, transparent); }
+.plan-tool[role="button"] { cursor: pointer; }
+.plan-tool:focus-visible { outline: none; }
+.plan-tool:focus-visible .plan-dot { stroke: var(--text); stroke-width: 3; }
+.plan-tool.is-stale .plan-dot { fill: var(--text-3); stroke: var(--surface); }
+.plan-tool.is-stale .plan-halo { fill: color-mix(in srgb, var(--text-3) 12%, transparent); }
+.plan-tool.is-stale .plan-label { fill: var(--text-3); }
+.stale { color: var(--text-3); }

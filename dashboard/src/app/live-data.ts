@@ -6,7 +6,8 @@ import type { EquipmentRepo } from "../equipment/equipment-repo";
 import { latestDamageReport, sessionStart } from "../equipment/maintenance";
 import { isDamaged, isInUse } from "../equipment/equipment-status";
 import { PAGE_SIZES } from "../lib/schema";
-import type { ConditionNote, Equipment, StorageLocation, Unsubscribe, UserProfile } from "../lib/types";
+import type { ConditionNote, Equipment, RoomPlan, StorageLocation, ToolPosition, Unsubscribe, UserProfile } from "../lib/types";
+import type { PositionsRepo } from "../tracking/positions-repo";
 import type { UserRow } from "../users/user-mapper";
 import type { UsersRepo } from "../users/users-repo";
 
@@ -30,6 +31,11 @@ export interface LiveData {
   /** The damage report that put a damaged tool in maintenance (null: not among the recent notes). */
   damageReport(item: Equipment): Lookup<ConditionNote | null>;
   userByUid(uid: string): UserRow | undefined;
+  /** Where the fixed receivers last placed each tool, by beacon id (null until the first answer; empty without receivers). */
+  positions(): Map<string, ToolPosition> | null;
+  positionsError(): unknown;
+  /** The room plans the positions are drawn on, by room id. */
+  rooms(): Map<string, RoomPlan> | null;
   retry(): void;
   /** Called (batched) after any change. */
   subscribe(listener: () => void): Unsubscribe;
@@ -67,9 +73,14 @@ class KeyedListeners {
   }
 }
 
-export function createLiveData(me: UserProfile, repos: { equipment: EquipmentRepo; users: UsersRepo }): LiveData {
+export function createLiveData(me: UserProfile, repos: { equipment: EquipmentRepo; users: UsersRepo; positions?: PositionsRepo }): LiveData {
   let equipment: Equipment[] | null = null;
   let equipmentError: unknown = null;
+  let positions: Map<string, ToolPosition> | null = null;
+  let positionsError: unknown = null;
+  let rooms: Map<string, RoomPlan> | null = null;
+  let stopPositions: Unsubscribe | null = null;
+  let stopRooms: Unsubscribe | null = null;
   let connectionLost = false;
   let locations: Map<string, StorageLocation> | null = null;
   let users: UserRow[] | null = null;
@@ -189,6 +200,36 @@ export function createLiveData(me: UserProfile, repos: { equipment: EquipmentRep
         changed();
       },
     );
+    // Positions only exist where receivers are installed (ADR 0006); without the repo there are none.
+    stopPositions?.();
+    stopRooms?.();
+    positionsError = null;
+    stopPositions = repos.positions?.watchPositions(
+      (found) => {
+        positions = found;
+        positionsError = null;
+        changed();
+      },
+      (error) => {
+        positionsError = error;
+        changed();
+      },
+    ) ?? null;
+    stopRooms = repos.positions?.watchRooms(
+      (found) => {
+        rooms = found;
+        changed();
+      },
+      () => {
+        // Without plans the positions are still listed, just not drawn.
+        rooms = new Map();
+        changed();
+      },
+    ) ?? null;
+    if (!repos.positions) {
+      positions = new Map();
+      rooms = new Map();
+    }
   }
 
   start();
@@ -205,6 +246,9 @@ export function createLiveData(me: UserProfile, repos: { equipment: EquipmentRep
     sessionStart: (item) => sessions.get(sessionKey(item)) ?? { state: "loading" },
     damageReport: (item) => damage.get(item.id) ?? { state: "loading" },
     userByUid: (uid) => usersByUid.get(uid),
+    positions: () => positions,
+    positionsError: () => positionsError,
+    rooms: () => rooms,
     retry: () => {
       // A failed listener never restarts by itself: start the main ones again, and every lookup that failed.
       start();
@@ -221,6 +265,8 @@ export function createLiveData(me: UserProfile, repos: { equipment: EquipmentRep
       stopEquipment?.();
       stopLocations?.();
       stopUsers?.();
+      stopPositions?.();
+      stopRooms?.();
       sessionListeners.stopAll();
       damageListeners.stopAll();
       listeners.clear();

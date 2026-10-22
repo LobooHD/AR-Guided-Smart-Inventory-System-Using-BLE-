@@ -9,6 +9,8 @@ export const COLLECTIONS = {
   trackingLogs: "trackingLogs",
   beacons: "beacons",
   locations: "locations",
+  toolPositions: "toolPositions",
+  rooms: "rooms",
 } as const;
 
 export const ROLES = ["admin", "technician", "employee"] as const;

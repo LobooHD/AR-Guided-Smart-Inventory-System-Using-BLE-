@@ -7,6 +7,7 @@ let env: RulesTestEnvironment;
 const as = (uid: string) => modular(env.authenticatedContext(uid).firestore());
 const beacon = BEACON["available-good"];
 const position = { room: "workshop", x: 2.5, z: 4, confidence: 0.8, receivers: 4, at: serverTimestamp() };
+const room = { name: "Workshop", bounds: { minX: 0, maxX: 6, minZ: 0, maxZ: 8 }, receivers: [{ id: "r1", x: 0, z: 0 }], updatedAt: serverTimestamp() };
 
 beforeAll(async () => { env = await createEnv(); });
 beforeEach(async () => {
@@ -14,6 +15,7 @@ beforeEach(async () => {
   // The locating service writes with a service account, which the rules never see.
   await env.withSecurityRulesDisabled(async (ctx) => {
     await setDoc(doc(modular(ctx.firestore()), `toolPositions/${beacon}`), position);
+    await setDoc(doc(modular(ctx.firestore()), "rooms/workshop"), room);
   });
 });
 afterAll(async () => { await env.cleanup(); });
@@ -27,6 +29,13 @@ describe("tool positions", () => {
   it("blocks signed-out visitors and disabled accounts", async () => {
     await assertFails(getDoc(doc(modular(env.unauthenticatedContext().firestore()), `toolPositions/${beacon}`)));
     await assertFails(getDoc(doc(as(UID.disabled), `toolPositions/${beacon}`)));
+  });
+
+  it("lets any active user read a room's plan, and nobody write one", async () => {
+    await assertSucceeds(getDoc(doc(as(UID.employee), "rooms/workshop")));
+    await assertFails(getDoc(doc(as(UID.disabled), "rooms/workshop")));
+    await assertFails(setDoc(doc(as(UID.admin), "rooms/yard"), room));
+    await assertFails(updateDoc(doc(as(UID.admin), "rooms/workshop"), { name: "Shed" }));
   });
 
   it("lets nobody write a position from a phone or the dashboard, not even an admin", async () => {

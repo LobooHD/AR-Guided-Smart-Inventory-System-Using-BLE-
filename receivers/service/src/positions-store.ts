@@ -4,12 +4,17 @@
 
 import { initializeApp } from "firebase-admin/app";
 import { FieldValue, getFirestore, type Firestore } from "firebase-admin/firestore";
+import type { Room } from "./room.ts";
 import type { Tracked } from "./track.ts";
 
 const MovedEnoughMetres = 0.3;
 const RefreshMs = 60_000;
 
-export type PositionsStore = { publish(positions: Tracked[], now: number): Promise<void> };
+export type PositionsStore = {
+  publish(positions: Tracked[], now: number): Promise<void>;
+  /** The rooms' plans (box and receiver spots, never the keys), so the dashboard can draw them. */
+  publishRooms(rooms: Room[]): Promise<void>;
+};
 
 export function firestorePositions(): PositionsStore {
   initializeApp();
@@ -40,6 +45,19 @@ export function positionsStore(db: Firestore): PositionsStore {
         count++;
       }
       if (count > 0) await batch.commit();
+    },
+
+    async publishRooms(rooms) {
+      const batch = db.batch();
+      for (const room of rooms) {
+        batch.set(db.collection("rooms").doc(room.id), {
+          name: room.name,
+          bounds: room.bounds,
+          receivers: room.receivers.map((r) => ({ id: r.id, x: r.x, z: r.z })),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      }
+      await batch.commit();
     },
   };
 }

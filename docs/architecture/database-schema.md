@@ -109,6 +109,20 @@ Written only by the locating service (Admin SDK, service account); the rules let
 and nobody write. Written when a tool moved 30 cm or a minute passed, so a still tool costs one
 write a minute.
 
+### `rooms/{roomId}`
+
+The plan of a room with receivers, written by the locating service when it starts (from its
+`rooms.json`, minus the receivers' keys), so the dashboard can draw the tools on it.
+
+| Field | Type | Notes |
+|---|---|---|
+| `name` | string | |
+| `bounds` | map | `minX`, `maxX`, `minZ`, `maxZ` in metres |
+| `receivers` | array | `{ id, x, z }` per receiver |
+| `updatedAt` | timestamp | |
+
+Readable by active users, writable by nobody but the service.
+
 ### `locations/{locationId}`
 Where a tool is kept, in metres from the AR image marker at the storage area entrance.
 This is what the AR arrows point at.

@@ -32,7 +32,8 @@ if (!dryRun && !process.env.GOOGLE_APPLICATION_CREDENTIALS) {
   console.error("Set GOOGLE_APPLICATION_CREDENTIALS to the service account file, or DRY_RUN=1 to run without Firestore.");
   process.exit(1);
 }
-const store: PositionsStore = dryRun ? { async publish() {} } : firestorePositions();
+const store: PositionsStore = dryRun ? { async publish() {}, async publishRooms() {} } : firestorePositions();
+store.publishRooms(rooms).catch((e) => console.error(`Couldn't write the room plans: ${e instanceof Error ? e.message : e}`));
 
 const tracker = new Tracker(rooms);
 const lastReport = new Map<string, number>();

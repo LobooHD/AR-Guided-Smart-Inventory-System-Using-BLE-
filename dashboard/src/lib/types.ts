@@ -52,6 +52,26 @@ export interface ConditionNote {
   createdAt: Date | null;
 }
 
+/** Where the fixed receivers last placed a tool, from toolPositions/{beaconId} (ADR 0006). */
+export interface ToolPosition {
+  beaconId: string;
+  roomId: string;
+  x: number;
+  z: number;
+  /** 0 to 1; under about 0.3 the tool is "somewhere in the room". */
+  confidence: number;
+  receivers: number;
+  at: Date | null;
+}
+
+/** A room's plan from rooms/{id}: its box and where the receivers are, in metres. */
+export interface RoomPlan {
+  id: string;
+  name: string;
+  bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+  receivers: { id: string; x: number; z: number }[];
+}
+
 /** A storage place from locations/{id}: where a tool is kept and where the AR arrow points. */
 export interface StorageLocation {
   id: string;

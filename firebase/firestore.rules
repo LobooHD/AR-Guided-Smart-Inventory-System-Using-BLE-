@@ -349,5 +349,12 @@ service cloud.firestore {
       allow read: if isActive();
       allow create, update, delete: if false;
     }
+
+    // Each room's plan (its box and where the receivers are) as the service knows it, so the
+    // dashboard can draw the tools on it. Same writer, same rule.
+    match /rooms/{roomId} {
+      allow read: if isActive();
+      allow create, update, delete: if false;
+    }
   }
 }
