@@ -84,7 +84,7 @@ void sendReport() {
     http.setTimeout(2000);
     http.begin(SERVICE_URL);
     http.addHeader("Content-Type", "application/json");
-    int status = http.POST(reinterpret_cast<const uint8_t*>(body.data()), body.size());
+    int status = http.POST(String(body.c_str()));
     http.end();
     if (status != 200) Serial.printf("report: service answered %d\n", status);
 }
