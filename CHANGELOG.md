@@ -16,6 +16,12 @@ while tracking the beacon says "tool close" and "reached" next to the AR arrows.
 (supersedes ADR 0002).
 
 ### Added
+- Fixed receivers locate the tools (ADR 0006). `receivers/esp32` is the firmware for an ESP32
+  board that hears the beacons and reports signal strength once a second; `receivers/service` is
+  the locating service for the laptop: it fits a position from three or more receivers (1 to
+  3 m), smooths it, and writes `toolPositions/{beaconId}` to Firestore. Reports are accepted only
+  from receivers named in `rooms.json` with their key. The rules let active users read positions
+  and nobody write them. Dashboard map and the phone's arrow to a position come next.
 - The app has a working name, **Shelfinder**: on the phone (after GP > Apply Android Settings) and in the
   dashboard. The package name `com.gp.maintenancear` is unchanged.
 - Android plugin: listen-only BLE scanner (`BleBeaconScanner`) for every beacon with the project
