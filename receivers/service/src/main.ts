@@ -15,7 +15,8 @@ const roomsPath = process.env.ROOMS ?? new URL("../rooms.json", import.meta.url)
 
 let raw: unknown;
 try {
-  raw = JSON.parse(readFileSync(roomsPath, "utf8"));
+  // Notepad and PowerShell like to start a file with a byte-order mark, which JSON.parse refuses.
+  raw = JSON.parse(readFileSync(roomsPath, "utf8").replace(/^﻿/, ""));
 } catch (e) {
   console.error(`Can't read the rooms file (${roomsPath}): ${e instanceof Error ? e.message : e}`);
   console.error("Copy rooms.example.json to rooms.json and fill in your receivers.");
@@ -40,7 +41,11 @@ const lastReport = new Map<string, number>();
 const server = makeServer({
   rooms,
   tracker,
-  onReport: (id, at) => lastReport.set(id, at),
+  onReport: (id, at) => {
+    // Say hello once per receiver, so setting a room up shows each board coming online.
+    if (!lastReport.has(id)) console.log(`${new Date().toISOString()} receiver ${id} is reporting`);
+    lastReport.set(id, at);
+  },
   log: (line) => console.log(`${new Date().toISOString()} ${line}`),
 });
 

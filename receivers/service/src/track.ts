@@ -34,6 +34,20 @@ export class Tracker {
     }
   }
 
+  /** What each receiver heard lately, per beacon: the raw material, for setting a room up. */
+  heard(now: number): { room: string; beacon: string; receivers: { id: string; rssi: number; ageMs: number }[] }[] {
+    const out = [];
+    for (const [key, w] of this.windows) {
+      const slash = key.indexOf("/");
+      out.push({
+        room: key.slice(0, slash),
+        beacon: key.slice(slash + 1),
+        receivers: [...w].map(([id, r]) => ({ id, rssi: r.rssi, ageMs: now - r.at })).sort((a, b) => b.rssi - a.rssi),
+      });
+    }
+    return out;
+  }
+
   /** Recomputes every beacon's position from what was heard recently. Call about once a second. */
   tick(now: number): Tracked[] {
     for (const [key, w] of this.windows) {
