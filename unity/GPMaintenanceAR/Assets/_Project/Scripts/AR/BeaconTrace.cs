@@ -17,7 +17,7 @@ namespace GP.AR
         // About 450 tracking walks. When full, the file is kept once more as beacon-trace-old.csv
         // (replacing any earlier one) and a fresh file starts, so about twice this is on the phone.
         private const long MaxBytes = 5_000_000;
-        private const string Header = "time,phoneX,phoneZ,heading,rssi,proximity,state,coverage,beaconHeading,amplitudeDb";
+        private const string Header = "time,phoneX,phoneZ,heading,rssi,proximity,state,coverage,beaconHeading,amplitudeDb,tracking,mapJumps";
 
         private static string Path => System.IO.Path.Combine(Application.persistentDataPath, "beacon-trace.csv");
 
@@ -28,11 +28,11 @@ namespace GP.AR
         }
 
         public static void Add(double time, Vector3 phone, float heading, int? rssi, string proximity, string state,
-            float coverage, float? beaconHeading, float? amplitude)
+            float coverage, float? beaconHeading, float? amplitude, string tracking = "", int mapJumps = 0)
         {
             if (!Debug.isDebugBuild) return;
             Write(FormattableString.Invariant(
-                $"{time:0.00},{phone.x:0.00},{phone.z:0.00},{heading:0},{rssi},{proximity},{state},{coverage:0},{beaconHeading:0},{amplitude:0.0}"));
+                $"{time:0.00},{phone.x:0.00},{phone.z:0.00},{heading:0},{rssi},{proximity},{state},{coverage:0},{beaconHeading:0},{amplitude:0.0},{tracking},{mapJumps}"));
         }
 
         private static void Write(string line)

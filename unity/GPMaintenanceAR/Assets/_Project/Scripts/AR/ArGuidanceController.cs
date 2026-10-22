@@ -162,8 +162,12 @@ namespace GP.AR
         private void LogBeaconSample(Vector3 phone, BeaconReading? reading)
         {
             var result = _search.LastResult;
+            // The AR tracking state goes in too: on 22 October the map re-placed itself mid-walk in
+            // six walks out of nine, and that is only visible from here.
+            var tracking = UnityEngine.XR.ARFoundation.ARSession.state == UnityEngine.XR.ARFoundation.ARSessionState.SessionTracking
+                ? "ok" : UnityEngine.XR.ARFoundation.ARSession.notTrackingReason.ToString();
             BeaconTrace.Add(Time.timeAsDouble, phone, _search.LastHeading, reading?.SmoothedRssi, reading?.Proximity.ToString(),
-                _search.State.ToString(), _search.Coverage, result?.HeadingDegrees, result?.AmplitudeDb);
+                _search.State.ToString(), _search.Coverage, result?.HeadingDegrees, result?.AmplitudeDb, tracking, _search.MapJumps);
             // Release builds log to the phone too; up to seven lines a second there is only noise.
             if (!Debug.isDebugBuild) return;
             Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, null, "{0}", $"GP: beacon sample phone=({phone.x:0.00},{phone.z:0.00}) " +

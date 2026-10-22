@@ -60,6 +60,12 @@ namespace GP.AR
         private const float AtSpotMetres = 0.75f;
         private const int WeakAtSpotRssi = -72;
 
+        // Nobody walks this far in one frame: a jump like this is AR re-placing the map after it
+        // lost tracking (22 October: 2 to 4 m jumps in six of nine walks). Everything found in the
+        // old map is then in the wrong place, so the search starts over.
+        private const float MapJumpMetres = 1.0f;
+        private Vector3? _lastPosition;
+
         private readonly BeaconSweep _sweep = new BeaconSweep();
         private readonly BeaconFix _fix = new BeaconFix();
         private readonly BeaconWalkCheck _walkCheck = new BeaconWalkCheck();
@@ -101,6 +107,9 @@ namespace GP.AR
         /// <summary>How many turns the located spot rests on, for the log.</summary>
         public int TurnsUsed => _fix.Count;
 
+        /// <summary>How often AR re-placed the map this walk, for the log.</summary>
+        public int MapJumps { get; private set; }
+
         public void Reset()
         {
             _sweep.Reset();
@@ -110,6 +119,8 @@ namespace GP.AR
             _positions.Clear();
             _lastSampleAt = double.MinValue;
             _lastSweepAddAt = double.MinValue;
+            _lastPosition = null;
+            MapJumps = 0;
             _direction = null;
             _turnHasResult = false;
             _walkStarted = false;
@@ -125,6 +136,18 @@ namespace GP.AR
         {
             var before = State;
             AddedSample = false;
+
+            var jumped = _lastPosition.HasValue && Vector3.Distance(_lastPosition.Value, phonePosition) > MapJumpMetres;
+            _lastPosition = phonePosition;
+            if (jumped)
+            {
+                StartOver();
+                _headings.Clear();
+                _positions.Clear();
+                MapJumps++;
+                State = BeaconSearch.NeedTurn;
+                return State != before;
+            }
 
             var heading = Mathf.Atan2(phoneForward.x, phoneForward.z) * Mathf.Rad2Deg;
             _headings.Enqueue((now, heading));
