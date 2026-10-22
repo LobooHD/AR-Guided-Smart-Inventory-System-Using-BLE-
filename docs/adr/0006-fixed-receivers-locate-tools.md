@@ -1,6 +1,6 @@
 # ADR-0006: Fixed receivers in the room locate the tools
 
-**Status:** Accepted
+**Status:** Proposed, on trial with four ESP32-S3 boards (bought 22 October); accepted once a room places tools well enough to use
 **Date:** 2026-10-22
 **Deciders:** Salem and the GP team
 **Builds on:** [ADR-0005](0005-beacons-replace-rfid.md). The beacons, the phone's scan, "Tools near
