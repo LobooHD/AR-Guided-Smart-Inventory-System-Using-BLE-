@@ -1,0 +1,87 @@
+import { describe, expect, it } from "vitest";
+import { estimateDistance, locate, type Heard } from "./locate.ts";
+import type { Room } from "./room.ts";
+
+// A 6 m by 8 m room with a receiver in each corner, like the workshop plan.
+const room: Room = {
+  id: "workshop",
+  name: "Workshop",
+  bounds: { minX: 0, maxX: 6, minZ: 0, maxZ: 8 },
+  receivers: [
+    { id: "r1", key: "k1k1k1k1k1k1k1k1", x: 0, z: 0 },
+    { id: "r2", key: "k2k2k2k2k2k2k2k2", x: 6, z: 0 },
+    { id: "r3", key: "k3k3k3k3k3k3k3k3", x: 6, z: 8 },
+    { id: "r4", key: "k4k4k4k4k4k4k4k4", x: 0, z: 8 },
+  ],
+  model: { powerAt1m: -64, exponent: 2.8 },
+};
+
+// What each receiver would read with a beacon at (x, z), plus a per-receiver wobble in dB.
+function readings(x: number, z: number, noiseDb: number[] = []): Heard[] {
+  return room.receivers.map((r, i) => {
+    const d = Math.max(0.1, Math.hypot(x - r.x, z - r.z));
+    const rssi = room.model.powerAt1m - 10 * room.model.exponent * Math.log10(d) + (noiseDb[i] ?? 0);
+    return { receiverId: r.id, rssi: Math.round(rssi) };
+  });
+}
+
+describe("estimateDistance", () => {
+  it("gives one metre for the one-metre signal and grows as it fades", () => {
+    expect(estimateDistance(-64, room.model)).toBeCloseTo(1, 2);
+    expect(estimateDistance(-78, room.model)).toBeGreaterThan(3);
+    expect(estimateDistance(-78, room.model)).toBeLessThan(4);
+  });
+
+  it("stays within a range that makes sense", () => {
+    expect(estimateDistance(-10, room.model)).toBe(0.1);
+    expect(estimateDistance(-150, room.model)).toBe(40);
+  });
+});
+
+describe("locate", () => {
+  it("finds a beacon in the middle of the room from clean readings", () => {
+    const p = locate(room, readings(3, 4))!;
+    expect(p.x).toBeCloseTo(3, 0);
+    expect(p.z).toBeCloseTo(4, 0);
+    expect(p.confidence).toBeGreaterThan(0.8);
+    expect(p.receivers).toBe(4);
+  });
+
+  it("finds a beacon near a wall", () => {
+    const p = locate(room, readings(5.5, 1))!;
+    expect(Math.hypot(p.x - 5.5, p.z - 1)).toBeLessThan(0.7);
+  });
+
+  it("lands within a couple of metres with the noise a room really has", () => {
+    // 3 dB of disagreement between receivers is a normal indoor afternoon.
+    const p = locate(room, readings(2, 6, [3, -3, 2, -2]))!;
+    expect(Math.hypot(p.x - 2, p.z - 6)).toBeLessThan(2.5);
+    expect(p.confidence).toBeLessThan(0.95);
+  });
+
+  it("is less sure when the receivers disagree a lot", () => {
+    const clean = locate(room, readings(3, 4))!;
+    const messy = locate(room, readings(3, 4, [8, -8, 6, -6]))!;
+    expect(messy.confidence).toBeLessThan(clean.confidence);
+    expect(messy.residualMetres).toBeGreaterThan(clean.residualMetres);
+  });
+
+  it("needs three receivers", () => {
+    expect(locate(room, readings(3, 4).slice(0, 2))).toBeNull();
+    expect(locate(room, readings(3, 4).slice(0, 3))).not.toBeNull();
+  });
+
+  it("ignores receivers the room doesn't know", () => {
+    const heard = [...readings(3, 4), { receiverId: "stranger", rssi: -40 }];
+    expect(locate(room, heard)!.receivers).toBe(4);
+  });
+
+  it("keeps the answer inside the room", () => {
+    // Everyone hears it faintly: the fit wants to drift far off; the room's box holds it.
+    const p = locate(room, room.receivers.map((r) => ({ receiverId: r.id, rssi: -95 })))!;
+    expect(p.x).toBeGreaterThanOrEqual(0);
+    expect(p.x).toBeLessThanOrEqual(6);
+    expect(p.z).toBeGreaterThanOrEqual(0);
+    expect(p.z).toBeLessThanOrEqual(8);
+  });
+});

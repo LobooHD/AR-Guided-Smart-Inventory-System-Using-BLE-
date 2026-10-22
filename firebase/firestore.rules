@@ -339,5 +339,15 @@ service cloud.firestore {
       allow create, update: if isAdmin() && validLocation(request.resource.data);
       allow delete: if isAdmin();
     }
+
+    // ---------- tool positions ----------
+
+    // Where the fixed receivers last placed each tool (ADR 0006), keyed by the tool's beacon id.
+    // Written only by the locating service with its service account, which bypasses these rules;
+    // no signed-in user, admin included, may write one, so a position can't be faked from a phone.
+    match /toolPositions/{beaconId} {
+      allow read: if isActive();
+      allow create, update, delete: if false;
+    }
   }
 }

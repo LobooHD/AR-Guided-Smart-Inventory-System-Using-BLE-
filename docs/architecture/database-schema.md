@@ -92,6 +92,23 @@ this beacon. (Replaces `tags/{chipId}` from the RFID days.)
 |---|---|
 | `equipmentId` | string |
 
+### `toolPositions/{beaconId}`
+
+Where the fixed receivers last placed a tool ([ADR 0006](../adr/0006-fixed-receivers-locate-tools.md)),
+keyed by the tool's beacon id so the service needs no lookup; readers join through `beacons/{beaconId}`.
+
+| Field | Type | Notes |
+|---|---|---|
+| `room` | string | The room id from the service's `rooms.json` |
+| `x`, `z` | number | Metres from the room's origin, the same frame as the room's AR marker |
+| `confidence` | number | 0 to 1; under about 0.3 means "somewhere in the room" |
+| `receivers` | number | How many receivers the estimate rests on |
+| `at` | timestamp | Server time of the write |
+
+Written only by the locating service (Admin SDK, service account); the rules let active users read
+and nobody write. Written when a tool moved 30 cm or a minute passed, so a still tool costs one
+write a minute.
+
 ### `locations/{locationId}`
 Where a tool is kept, in metres from the AR image marker at the storage area entrance.
 This is what the AR arrows point at.

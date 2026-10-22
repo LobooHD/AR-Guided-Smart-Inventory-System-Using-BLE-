@@ -6,6 +6,8 @@ google-services.json
 GoogleService-Info.plist
 *serviceAccount*.json
 *-firebase-adminsdk-*.json
+# Each receiver's key lives in here; copy rooms.example.json and keep yours out of git.
+receivers/service/rooms.json
 *.keystore
 *.jks
 .firebaserc

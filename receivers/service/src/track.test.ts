@@ -1,0 +1,68 @@
+import { describe, expect, it } from "vitest";
+import type { Room } from "./room.ts";
+import { Tracker } from "./track.ts";
+
+const room: Room = {
+  id: "workshop",
+  name: "Workshop",
+  bounds: { minX: 0, maxX: 6, minZ: 0, maxZ: 8 },
+  receivers: [
+    { id: "r1", key: "k1k1k1k1k1k1k1k1", x: 0, z: 0 },
+    { id: "r2", key: "k2k2k2k2k2k2k2k2", x: 6, z: 0 },
+    { id: "r3", key: "k3k3k3k3k3k3k3k3", x: 6, z: 8 },
+    { id: "r4", key: "k4k4k4k4k4k4k4k4", x: 0, z: 8 },
+  ],
+  model: { powerAt1m: -64, exponent: 2.8 },
+};
+const beacon = "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:1:1";
+
+function rssiAt(x: number, z: number, receiverId: string): number {
+  const r = room.receivers.find((rc) => rc.id === receiverId)!;
+  return Math.round(room.model.powerAt1m - 10 * room.model.exponent * Math.log10(Math.max(0.1, Math.hypot(x - r.x, z - r.z))));
+}
+
+function hear(t: Tracker, x: number, z: number, at: number, receivers = room.receivers.map((r) => r.id)): void {
+  for (const id of receivers) t.add(room.id, id, [{ beacon, rssi: rssiAt(x, z, id), n: 8 }], at);
+}
+
+describe("Tracker", () => {
+  it("places a beacon once three receivers have reported", () => {
+    const t = new Tracker([room]);
+    hear(t, 3, 4, 1000, ["r1", "r2"]);
+    expect(t.tick(1000)).toHaveLength(0);
+    hear(t, 3, 4, 1100, ["r3"]);
+    const [p] = t.tick(1100);
+    expect(p?.beacon).toBe(beacon);
+    expect(p?.x).toBeCloseTo(3, 0);
+  });
+
+  it("moves smoothly, not in jumps, when the tool is carried", () => {
+    const t = new Tracker([room]);
+    hear(t, 1, 1, 1000);
+    t.tick(1000);
+    hear(t, 5, 7, 2000);
+    const [after] = t.tick(2000);
+    // A third of the way there after one second, not all of it.
+    expect(after!.x).toBeGreaterThan(1.5);
+    expect(after!.x).toBeLessThan(4);
+    for (let s = 3; s < 15; s++) { hear(t, 5, 7, s * 1000); t.tick(s * 1000); }
+    const [settled] = t.tick(15_000);
+    expect(Math.hypot(settled!.x - 5, settled!.z - 7)).toBeLessThan(0.7);
+  });
+
+  it("drops a receiver that went quiet from the fit", () => {
+    const t = new Tracker([room]);
+    hear(t, 3, 4, 1000);
+    expect(t.tick(1000)[0]?.receivers).toBe(4);
+    hear(t, 3, 4, 6000, ["r1", "r2", "r3"]);
+    expect(t.tick(6000)[0]?.receivers).toBe(3);
+  });
+
+  it("forgets a beacon nobody hears any more", () => {
+    const t = new Tracker([room]);
+    hear(t, 3, 4, 1000);
+    expect(t.tick(1000)).toHaveLength(1);
+    expect(t.tick(20_000)).toHaveLength(1);
+    expect(t.tick(40_000)).toHaveLength(0);
+  });
+});

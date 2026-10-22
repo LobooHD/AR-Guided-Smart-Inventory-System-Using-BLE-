@@ -1,0 +1,16 @@
+{
+  "rooms": [
+    {
+      "id": "workshop",
+      "name": "Workshop",
+      "bounds": { "minX": 0, "maxX": 6, "minZ": 0, "maxZ": 8 },
+      "model": { "powerAt1m": -64, "exponent": 2.8 },
+      "receivers": [
+        { "id": "r1", "key": "change-me-r1-0000000000", "x": 0, "z": 0 },
+        { "id": "r2", "key": "change-me-r2-0000000000", "x": 6, "z": 0 },
+        { "id": "r3", "key": "change-me-r3-0000000000", "x": 6, "z": 8 },
+        { "id": "r4", "key": "change-me-r4-0000000000", "x": 0, "z": 8 }
+      ]
+    }
+  ]
+}

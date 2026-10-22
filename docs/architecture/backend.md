@@ -17,7 +17,14 @@ flowchart LR
     D["Admin dashboard<br/>(browser)"] -- HTTPS --> FA
     D -- HTTPS --> FS
     Seed["seed script<br/>(admin laptop)"] -- "Admin SDK<br/>service account" --> FS
+    B1 -. "iBeacon broadcast" .-> R["Fixed receivers<br/>(ESP32, one per corner)"]
+    R -- "HTTP on the room's Wi-Fi<br/>signal strength, once a second" --> L["Locating service<br/>(laptop)"]
+    L -- "Admin SDK<br/>service account" --> FS
 ```
+
+The fixed receivers and the locating service are [ADR 0006](../adr/0006-fixed-receivers-locate-tools.md):
+they place each tool in its room from signal strength and write `toolPositions/{beaconId}`, which
+the dashboard and the phone read. Code in `receivers/`.
 
 This matches the PD3 network diagram: phone listens to each tool's Bluetooth beacon to find it and tell how near it is (the PD3 deck's "Smart Tag"; [ADR 0005](../adr/0005-beacons-replace-rfid.md)), talks to the
 cloud over Wi-Fi or mobile data, and the admin laptop reviews data through the dashboard.
@@ -33,6 +40,7 @@ cloud over Wi-Fi or mobile data, and the admin laptop reviews data through the d
 | History | `trackingLogs` (append-only) and `conditionNotes` (write-once) |
 | Offline use | Firestore offline persistence in the Unity app |
 | Test data | `firebase/seed` (emulator by default) |
+| Where each tool is in its room | `receivers/service` writes `toolPositions`; only it may write them |
 
 ## Why no Cloud Functions yet
 
