@@ -167,6 +167,10 @@ namespace GP.UI.Screens
                     // "20 s ago" keeps counting, and a position turns stale with no new write to say so.
                     ShowRoomPosition();
                 }
+                else if (_guidingToReceivers)
+                {
+                    _toolLocation.text = ReceiverModeText();
+                }
                 _rowsDirty = false;
                 _couldScan = canScan;
             }).Every(500);
@@ -377,16 +381,49 @@ namespace GP.UI.Screens
         {
             if (_position == null || _rooms == null) return null;
             var now = DateTime.UtcNow;
-            if (RoomPositionText.IsStale(_position, now)) return $"The receivers last placed it {RoomPositionText.Ago(_position.At, now)}, so the signal leads";
-            if (_position.Confidence < RoomPositionText.RoughlyFrom) return "The receivers aren't sure where it is, so the signal leads";
+            if (RoomPositionText.IsStale(_position, now)) return $"the receivers last placed it {RoomPositionText.Ago(_position.At, now)}";
+            if (_position.Confidence < RoomPositionText.RoughlyFrom) return "the receivers aren't sure where it is";
             return null;
         }
 
         // The arrow follows the receivers' dot while guiding to it. A fix gone stale or vague keeps
-        // the last spot: the tool is most likely still there.
+        // the last spot: the tool is most likely still there. And a walk that started on the
+        // phone's own search or the stored shelf, because the receivers had nothing usable then,
+        // moves over to the receivers as soon as they do: the switch is what the boards are for.
         private void RetargetArrow()
         {
-            if (_guidingToReceivers && TryReceiverTarget(out var x, out var z, out _)) _services.Guidance.MoveTarget(x, z);
+            if (_guidingToReceivers)
+            {
+                if (TryReceiverTarget(out var x, out var z, out _)) _services.Guidance.MoveTarget(x, z);
+                return;
+            }
+            if (_guidance.ClassListContains("gp-hidden") || _selected == null || !TryReceiverTarget(out var mx, out var mz, out var room)) return;
+            UnityEngine.Debug.Log($"GP: AR target now from the receivers: ({mx:0.00},{mz:0.00}) in {room.Name}");
+            _beaconOnly = false;
+            _beaconArrow = false;
+            _guidingToReceivers = true;
+            _lastCue = GuidanceCue.None;
+            _arDistance = null;
+            SetVisible(_meter, false);
+            _toolLocation.text = ReceiverModeText();
+            _markerHint.text = "Point the camera at the marker on the floor in the room's front-left corner.";
+            SetVisible(_markerHint, !_services.Guidance.HasOrigin);
+            if (!_services.Guidance.HasOrigin) SetCue("Looking for the marker...");
+            _services.Guidance.BeginAtPosition(mx, mz, _selected.BeaconId);
+        }
+
+        // The AR panel's line while the receivers lead: "Receivers lead · Workshop · Sure · 3 s ago",
+        // or that the last fix is being kept while a fresh one is awaited.
+        private string ReceiverModeText()
+        {
+            var now = DateTime.UtcNow;
+            RoomPlan room = null;
+            if (_position != null) _rooms?.TryGetValue(_position.RoomId ?? string.Empty, out room);
+            if (_position == null) return "Receivers lead · waiting for a fix";
+            var name = room?.Name ?? _position.RoomId ?? "the room";
+            if (RoomPositionText.IsStale(_position, now) || _position.Confidence < RoomPositionText.RoughlyFrom)
+                return $"Receivers lead · keeping the last spot ({RoomPositionText.Ago(_position.At, now)}, {RoomPositionText.ConfidenceWord(_position.Confidence).ToLowerInvariant()})";
+            return $"Receivers lead · {name} · {RoomPositionText.ConfidenceWord(_position.Confidence)} · {RoomPositionText.Ago(_position.At, now)}";
         }
 
         // Positions arrive on their own time; AR started from a tool's page may be first. Short wait.
@@ -649,9 +686,7 @@ namespace GP.UI.Screens
         private void StartAtReceivers(Equipment item, RoomPlan room, float markerX, float markerZ, int session)
         {
             _guidingToReceivers = true;
-            _toolLocation.text = item.IsIssued
-                ? $"With {item.HolderName ?? "someone"} · placed by the receivers in {room.Name}"
-                : $"Placed by the receivers in {room.Name}";
+            _toolLocation.text = ReceiverModeText();
             SetCue("Starting camera...");
             _signal.text = string.Empty;
             _markerHint.text = "Point the camera at the marker on the floor in the room's front-left corner.";
@@ -681,7 +716,7 @@ namespace GP.UI.Screens
             _beaconOnly = true;
             var note = ReceiverFallbackNote();
             _toolLocation.text = note != null
-                ? note
+                ? "Signal leads · " + note
                 : item.IsIssued
                     ? $"With {item.HolderName ?? "someone"} · found by its beacon"
                     : "No storage spot set · found by its beacon";

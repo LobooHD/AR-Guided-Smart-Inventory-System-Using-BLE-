@@ -24,6 +24,10 @@ namespace GP.AR
 
         private bool _active;
         private Vector3 _targetMarkerSpace;
+        // Where the receivers last put the tool. The arrow's target slides there over about a
+        // second rather than snapping, so a 0.2 m update reads as the tool moving, not a jerk.
+        private Vector3 _targetGoal;
+        private const float SlideMetresPerSecond = 0.6f;
         private GuidanceCue _lastCue = GuidanceCue.None;
         private float? _lastReportedDistance;
         private NearbyBeacons _nearby;
@@ -65,7 +69,7 @@ namespace GP.AR
         public void MoveTarget(float markerX, float markerZ)
         {
             if (!_active || _beaconOnly) return;
-            _targetMarkerSpace = new Vector3(markerX, 0f, markerZ);
+            _targetGoal = new Vector3(markerX, 0f, markerZ);
         }
 
         private void BeginGuidance(Vector3 targetMarkerSpace, string beaconId, bool beaconOnly, bool approximate = false)
@@ -73,6 +77,7 @@ namespace GP.AR
             _beaconOnly = beaconOnly;
             _approximate = approximate;
             _targetMarkerSpace = targetMarkerSpace;
+            _targetGoal = targetMarkerSpace;
             _stabilizer.Reset();
             _lastCue = GuidanceCue.None;
             _lastReportedDistance = null;
@@ -131,6 +136,9 @@ namespace GP.AR
                 if (beaconOnly != _lastCue) Report(beaconOnly, null);
                 return;
             }
+
+            if (_targetMarkerSpace != _targetGoal)
+                _targetMarkerSpace = Vector3.MoveTowards(_targetMarkerSpace, _targetGoal, SlideMetresPerSecond * Time.deltaTime);
 
             var cam = arCamera.transform;
             var targetWorld = markerOrigin.ToWorld(_targetMarkerSpace);
