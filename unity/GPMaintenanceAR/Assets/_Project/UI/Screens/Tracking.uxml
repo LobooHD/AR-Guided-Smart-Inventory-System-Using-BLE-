@@ -77,7 +77,10 @@
                     </ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>
-            <ui:Label name="marker-hint" text="Point the camera at the marker by the storage door." class="gp-label--muted" />
+            <ui:VisualElement name="marker-wait">
+                <ui:Label name="marker-hint" text="Point the camera at the marker by the storage door." class="gp-label--muted" />
+                <ui:Button name="origin-here" text="I'm in the front-left corner" class="gp-button" style="margin-top: 12px;" />
+            </ui:VisualElement>
             <ui:Label name="cue" class="gp-cue" />
             <ui:Label name="signal" class="gp-label--muted" style="-unity-text-align: middle-center;" />
             <ui:Button name="stop" text="Stop AR" class="gp-button" />

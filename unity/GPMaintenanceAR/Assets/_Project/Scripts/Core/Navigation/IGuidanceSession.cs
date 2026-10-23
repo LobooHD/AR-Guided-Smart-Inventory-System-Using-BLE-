@@ -41,6 +41,12 @@ namespace GP.Core.Navigation
         void MoveTarget(float markerX, float markerZ);
 
         /// <summary>
+        /// No marker to see: the person stands where it would lie, facing the way its top would
+        /// point, and this takes the phone's place and heading as the origin instead.
+        /// </summary>
+        void SetOriginHere();
+
+        /// <summary>
         /// True while guiding the user to the tool with this beacon. Holding the phone against it
         /// then means "reached" here, instead of opening the tool's page.
         /// </summary>

@@ -66,6 +66,21 @@ namespace GP.AR
         }
 #endif
 
+        /// <summary>
+        /// The marker's job done by the person: they stand where the marker would lie, facing the
+        /// way its top would point, and tap. The phone is in a hand about this far above the floor,
+        /// so the anchor goes down to the floor under it. A marker seen later takes over, as it is
+        /// the better of the two.
+        /// </summary>
+        public void SetOriginFromCamera(Transform camera, float phoneHeightMetres)
+        {
+            var yaw = camera.rotation.eulerAngles.y;
+            Origin = new Pose(camera.position - Vector3.up * phoneHeightMetres, Quaternion.Euler(0f, yaw, 0f));
+            if (HasOrigin) return;
+            HasOrigin = true;
+            OriginChanged?.Invoke(true);
+        }
+
         /// <summary>Forget the anchor, for example when the AR session restarts.</summary>
         public void ResetOrigin()
         {

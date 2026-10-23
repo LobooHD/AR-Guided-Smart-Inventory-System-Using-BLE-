@@ -42,6 +42,7 @@ namespace GP.UI.Screens
         private Equipment _selected;
         private StorageLocation _selectedLocation;
         private int _finderToken;
+        private VisualElement _markerWait;
         private Label _toolName, _toolStatus, _toolCondition, _toolLocation, _markerHint, _cue, _signal, _pickerMessage, _meterDistance;
         private VisualElement _meter, _meterFill;
         private EquipmentListBinder _binder;
@@ -100,6 +101,13 @@ namespace GP.UI.Screens
             _toolCondition = Q<Label>("tool-condition");
             _toolLocation = Q<Label>("tool-location");
             _markerHint = Q<Label>("marker-hint");
+            _markerWait = Q<VisualElement>("marker-wait");
+            // The marker's job done by the person, for a room with no page on the floor.
+            Q<Button>("origin-here").clicked += () =>
+            {
+                UnityEngine.Debug.Log("GP: AR origin set by hand at the front-left corner");
+                _services.Guidance.SetOriginHere();
+            };
             _cue = Q<Label>("cue");
             _signal = Q<Label>("signal");
             _pickerMessage = Q<Label>("picker-message");

@@ -66,6 +66,12 @@ namespace GP.AR
         public void BeginAtPosition(float markerX, float markerZ, string beaconId) =>
             BeginGuidance(new Vector3(markerX, 0f, markerZ), beaconId, beaconOnly: false, approximate: true);
 
+        // A phone held up to look ahead is about this high; a few centimetres either way only move
+        // the floor ring, never the arrow's direction.
+        private const float HandHeightMetres = 1.3f;
+
+        public void SetOriginHere() => markerOrigin.SetOriginFromCamera(arCamera.transform, HandHeightMetres);
+
         public void MoveTarget(float markerX, float markerZ)
         {
             if (!_active || _beaconOnly) return;
