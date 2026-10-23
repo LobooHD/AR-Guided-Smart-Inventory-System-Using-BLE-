@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using GP.Core.Domain;
 using GP.Core.Navigation;
 using GP.Core.Policies;
@@ -16,9 +17,11 @@ namespace GP.UI.Screens
     /// 2. Finder: one tool's details, where the room's receivers place it (a live map, ADR 0006),
     ///    its beacon's real signal as the phone hears it (proximity, estimated distance, dBm), the
     ///    phone's Bluetooth state, and Find with AR. The camera stays off here.
-    /// 3. AR guidance: a tool in storage gets the AR arrows to its storage spot (the screen is
-    ///    transparent so the camera shows through). A tool someone has, or one without a spot, is
-    ///    found by its beacon alone. Stop AR goes back to the finder.
+    /// 3. AR guidance (the screen is transparent so the camera shows through). The receivers' live
+    ///    position, when there is a good one, gets the AR arrow once the marker is seen, and the
+    ///    arrow follows the position as it updates; otherwise a tool in storage gets the arrows to
+    ///    its storage spot, and a tool someone has, or one without a spot, is found by its beacon
+    ///    alone. Stop AR goes back to the finder.
     /// Nothing is made up: with no reading, the screen says the beacon isn't heard.
     /// </summary>
     public sealed class TrackingScreen : ScreenController
@@ -64,6 +67,7 @@ namespace GP.UI.Screens
         private string _trackedBeaconId;
         private bool _beaconOnly;
         private bool _beaconArrow;
+        private bool _guidingToReceivers;
         private GuidanceCue _lastCue = GuidanceCue.None;
         private BeaconSearch _search = BeaconSearch.NeedTurn;
         private float? _arDistance;
@@ -326,18 +330,49 @@ namespace GP.UI.Screens
                 ? $"With {item.HolderName ?? "someone"}"
                 : _selectedLocation != null ? $"Stored at {_selectedLocation.Name} · {_selectedLocation.Zone}" : "No storage spot set";
 
-            var canTrack = EquipmentPolicy.CanTrack(item);
-            SetVisible(_findAr, canTrack);
-            _finderGuidance.text = !canTrack
-                ? "This tool has no beacon and no storage spot, so it can't be found with AR. Ask your admin to add one."
-                : _selectedLocation != null && !item.IsIssued
-                    ? "Find with AR turns the camera on: point it at the marker by the storage door, then follow the arrows to the shelf."
-                    : "Find with AR turns the camera on and points an arrow to where the beacon's signal comes from. Hold the phone up and turn slowly once all the way round.";
+            SetVisible(_findAr, EquipmentPolicy.CanTrack(item));
+            _finderGuidance.text = FinderGuidanceText(item);
             UpdateFinderSignal();
             WatchPosition(item.BeaconId);
         }
 
+        // What Find with AR will do for this tool, in the order StartGuidance chooses.
+        private string FinderGuidanceText(Equipment item)
+        {
+            if (!EquipmentPolicy.CanTrack(item))
+                return "This tool has no beacon and no storage spot, so it can't be found with AR. Ask your admin to add one.";
+            if (TryReceiverTarget(out _, out _, out _))
+                return "Find with AR turns the camera on: point it at the marker on the floor in the room's front-left corner, then follow the arrow to where the receivers place the tool.";
+            if (_selectedLocation != null && !item.IsIssued)
+                return "Find with AR turns the camera on: point it at the marker by the storage door, then follow the arrows to the shelf.";
+            return "Find with AR turns the camera on and points an arrow to where the beacon's signal comes from. Hold the phone up and turn slowly once all the way round.";
+        }
+
         // ---------- where the receivers place it ----------
+
+        // The receivers' spot in marker metres, when it is good enough to walk to (ReceiverTarget).
+        private bool TryReceiverTarget(out float markerX, out float markerZ, out RoomPlan room)
+        {
+            markerX = markerZ = 0f;
+            room = null;
+            if (_position == null || _rooms == null || !_rooms.TryGetValue(_position.RoomId ?? string.Empty, out room)) return false;
+            return ReceiverTarget.TryGet(_position, room, DateTime.UtcNow, out markerX, out markerZ);
+        }
+
+        // The arrow follows the receivers' dot while guiding to it. A fix gone stale or vague keeps
+        // the last spot: the tool is most likely still there.
+        private void RetargetArrow()
+        {
+            if (_guidingToReceivers && TryReceiverTarget(out var x, out var z, out _)) _services.Guidance.MoveTarget(x, z);
+        }
+
+        // Positions arrive on their own time; AR started from a tool's page may be first. Short wait.
+        private async Task WaitForPositionAsync(TimeSpan atMost)
+        {
+            if (_services.Positions == null || _positionBeaconId == null) return;
+            var until = DateTime.UtcNow + atMost;
+            while ((!_positionLoaded || _rooms == null) && DateTime.UtcNow < until) await Task.Delay(100);
+        }
 
         private void WatchPosition(string beaconId)
         {
@@ -367,6 +402,7 @@ namespace GP.UI.Screens
                         _positionLoaded = true;
                         _cachedSince = fromCache ? _cachedSince ?? DateTime.UtcNow : (DateTime?)null;
                         ShowRoomPosition();
+                        RetargetArrow();
                     },
                     e =>
                     {
@@ -422,6 +458,7 @@ namespace GP.UI.Screens
             _roomDetail.text = RoomPositionText.Detail(_position, room, now, offline);
             SetVisible(_roomPlan, room != null);
             _roomPlan.Show(room, _position, stale);
+            if (_selected != null && !_finder.ClassListContains("gp-hidden")) _finderGuidance.text = FinderGuidanceText(_selected);
         }
 
         // The tool's beacon as the phone hears it right now. No reading means "not heard", never a guess.
@@ -526,6 +563,22 @@ namespace GP.UI.Screens
                 _trackedBeaconId = item.BeaconId;
                 _arDistance = null;
 
+                // The receivers' live fix comes first: it is where the tool is, not where it should
+                // be. From a tool's page their answer may still be on its way, so give it a moment.
+                SetCue("Finding the tool...");
+                _signal.text = string.Empty;
+                SetVisible(_markerHint, false);
+                SetVisible(_picker, false);
+                SetVisible(_guidance, true);
+                WatchPosition(item.BeaconId);
+                await WaitForPositionAsync(TimeSpan.FromSeconds(2));
+                if (session != _session) return;
+                if (TryReceiverTarget(out var markerX, out var markerZ, out var room))
+                {
+                    StartAtReceivers(item, room, markerX, markerZ, session);
+                    return;
+                }
+
                 if (location == null)
                 {
                     if (string.IsNullOrEmpty(item.BeaconId))
@@ -540,6 +593,7 @@ namespace GP.UI.Screens
                 _toolLocation.text = $"{location.Name} · {location.Zone}";
                 SetCue("Starting camera...");
                 _signal.text = string.Empty;
+                _markerHint.text = "Point the camera at the marker by the storage door.";
                 SetVisible(_markerHint, false);
                 SetVisible(_picker, false);
                 SetVisible(_guidance, true);
@@ -562,6 +616,36 @@ namespace GP.UI.Screens
             {
                 if (session == _session) ShowPicker("Couldn't load that tool. Check your connection.");
             }
+        }
+
+        // The AR arrow to the receivers' spot, lined up through the marker on the room's floor
+        // (ADR 0006). The spot moves with the receivers' updates (RetargetArrow).
+        private void StartAtReceivers(Equipment item, RoomPlan room, float markerX, float markerZ, int session)
+        {
+            _guidingToReceivers = true;
+            _toolLocation.text = item.IsIssued
+                ? $"With {item.HolderName ?? "someone"} · placed by the receivers in {room.Name}"
+                : $"Placed by the receivers in {room.Name}";
+            SetCue("Starting camera...");
+            _signal.text = string.Empty;
+            _markerHint.text = "Point the camera at the marker on the floor in the room's front-left corner.";
+            SetVisible(_markerHint, false);
+            SetVisible(_picker, false);
+            SetVisible(_guidance, true);
+
+            PrepareCamera?.Invoke(ready =>
+            {
+                if (session != _session) return;
+                if (!ready)
+                {
+                    SetCue("Camera access is needed to guide you. Allow it in Settings.");
+                    return;
+                }
+
+                SetCue("Looking for the marker...");
+                SetVisible(_markerHint, !_services.Guidance.HasOrigin);
+                _services.Guidance.BeginAtPosition(markerX, markerZ, item.BeaconId);
+            });
         }
 
         // No arrows: the tool isn't on its shelf, so only its beacon can lead to it. The camera still
@@ -604,6 +688,7 @@ namespace GP.UI.Screens
             _session++;
             _beaconOnly = false;
             _beaconArrow = false;
+            _guidingToReceivers = false;
             _lastCue = GuidanceCue.None;
             SetCameraBackground(true);
             SetVisible(_meter, false);

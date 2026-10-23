@@ -37,6 +37,9 @@ namespace GP.AR
 
         private BeaconSearchGuide _search;
         private bool _beaconOnly;
+        // The target is the receivers' estimate, good to about a metre: close enough to say "tool
+        // close", never "reached" (the beacon says that).
+        private bool _approximate;
 
         // The learned hold offset outlives the app: see BeaconSearchGuide and HoldOffsetLearner.
         private const string HoldOffsetKey = "gp.beacon.holdOffsetDegrees";
@@ -56,9 +59,19 @@ namespace GP.AR
         public void Begin(StorageLocation target, string beaconId) =>
             BeginGuidance(new Vector3(target.X, target.Y, target.Z), beaconId, beaconOnly: false);
 
-        private void BeginGuidance(Vector3 targetMarkerSpace, string beaconId, bool beaconOnly)
+        public void BeginAtPosition(float markerX, float markerZ, string beaconId) =>
+            BeginGuidance(new Vector3(markerX, 0f, markerZ), beaconId, beaconOnly: false, approximate: true);
+
+        public void MoveTarget(float markerX, float markerZ)
+        {
+            if (!_active || _beaconOnly) return;
+            _targetMarkerSpace = new Vector3(markerX, 0f, markerZ);
+        }
+
+        private void BeginGuidance(Vector3 targetMarkerSpace, string beaconId, bool beaconOnly, bool approximate = false)
         {
             _beaconOnly = beaconOnly;
+            _approximate = approximate;
             _targetMarkerSpace = targetMarkerSpace;
             _stabilizer.Reset();
             _lastCue = GuidanceCue.None;
@@ -80,6 +93,7 @@ namespace GP.AR
         {
             _active = false;
             _beaconOnly = false;
+            _approximate = false;
             _targetBeaconId = null;
             arrowView.Hide();
         }
@@ -122,7 +136,9 @@ namespace GP.AR
             var targetWorld = markerOrigin.ToWorld(_targetMarkerSpace);
             var toTarget = targetWorld - cam.position;
 
-            var raw = BeaconCue.Blend(_resolver.Resolve(cam.forward.x, cam.forward.z, toTarget.x, toTarget.z), beacon);
+            var arCue = _resolver.Resolve(cam.forward.x, cam.forward.z, toTarget.x, toTarget.z);
+            if (_approximate && arCue == GuidanceCue.Reached) arCue = GuidanceCue.ToolClose;
+            var raw = BeaconCue.Blend(arCue, beacon);
             var cue = _stabilizer.Push(raw);
             arrowView.Show(cue, targetWorld);
 

@@ -31,6 +31,16 @@ namespace GP.Core.Navigation
         void BeginBeaconOnly(string beaconId);
 
         /// <summary>
+        /// Guides to where the room's receivers place the tool (ADR 0006), in the marker's metres
+        /// (see ReceiverTarget). The spot is only good to about a metre, so the AR distance never
+        /// says "reached" on its own; the beacon held against the tool does.
+        /// </summary>
+        void BeginAtPosition(float markerX, float markerZ, string beaconId);
+
+        /// <summary>Moves the spot as the receivers update it, while guiding to one.</summary>
+        void MoveTarget(float markerX, float markerZ);
+
+        /// <summary>
         /// True while guiding the user to the tool with this beacon. Holding the phone against it
         /// then means "reached" here, instead of opening the tool's page.
         /// </summary>

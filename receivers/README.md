@@ -30,7 +30,13 @@ service/    the locating service (Node, TypeScript)
    The live readings tell the boards apart: stand next to one holding a beacon and its bar
    climbs. Save: the service places tools with the new layout from the next second, writes it
    back to `rooms.json`, and the dashboard's plan redraws within a few seconds.
-6. **Calibrate if needed.** Put a beacon at a couple of known spots for a minute each and compare
+6. **Lay the marker down for the phone.** The app's AR arrow finds its bearings from the
+   printed marker (`gp-storage-marker`). Put it flat on the floor in the room's front-left
+   corner, the top of the print pointing into the room along the left wall; then the receivers'
+   metres and the arrow's metres are the same. A marker that has to lie elsewhere goes in the
+   room's plan as `marker: { x, z, heading }` (metres from that corner, and the degrees the top
+   of the print is turned clockwise from "into the room").
+7. **Calibrate if needed.** Put a beacon at a couple of known spots for a minute each and compare
    `/positions` with the truth. If positions are all too far from the receivers, raise the 1 m
    reading (`powerAt1m`) a few dB; if they bunch in the middle, lower `exponent` a little. Both
    are under "Signal model" on the setup page.

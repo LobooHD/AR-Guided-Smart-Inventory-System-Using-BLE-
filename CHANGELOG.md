@@ -20,7 +20,14 @@ while tracking the beacon says "tool close" and "reached" next to the AR arrows.
   room seen from the door with the boards and the tool's dot (its halo grows when the fix is
   vague, grey once it is over two minutes old), and "About 1.2 m from the left wall, 1.6 m in
   from the door", with the dashboard's words for confidence and age. The card only shows at a
-  site with receivers. Reads `toolPositions` and `rooms`; the AR arrow to a position is still to come.
+  site with receivers. Reads `toolPositions` and `rooms`.
+- App: Find with AR points the arrow at where the receivers place the tool, once the camera has
+  seen the printed marker lying in the room's front-left corner (the receivers' metres and the
+  marker's are then the same). The arrow follows the position as the receivers update it, and
+  says "tool close" rather than "reached" from AR distance alone, since the fix is good to about
+  a metre; the beacon held against the tool says "reached". A room's plan may say where the
+  marker lies instead (`marker: { x, z, heading }`). The stored shelf and the turn-based arrow
+  stay as the fallbacks.
 - Receivers service: a room is measured and laid out on the day, not in a file beforehand.
   `http://localhost:8787/setup` (laptop only) takes the room's width and depth and which board
   sits in which corner, with live signal bars to tell the boards apart; the service uses the
