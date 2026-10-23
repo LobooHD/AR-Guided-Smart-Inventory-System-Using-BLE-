@@ -9,5 +9,7 @@ namespace GP.Firebase
         public const string Beacons = "beacons";
         public const string Locations = "locations";
         public const string TrackingLogs = "trackingLogs";
+        public const string ToolPositions = "toolPositions";
+        public const string Rooms = "rooms";
     }
 }

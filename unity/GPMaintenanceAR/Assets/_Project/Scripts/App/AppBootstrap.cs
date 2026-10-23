@@ -45,7 +45,7 @@ namespace GP.App
             ScreenServices services;
             try
             {
-                var (auth, equipment) = await BackendFactory.CreateAsync();
+                var (auth, equipment, positions) = await BackendFactory.CreateAsync();
                 if (auth == null)
                 {
                     ShowFatal("GP couldn't start. Please reinstall or contact your admin.");
@@ -56,7 +56,7 @@ namespace GP.App
                 var nearby = new NearbyBeacons();
                 guidance.UseNearbyBeacons(nearby);
                 var session = new SessionStartup(auth, new PlayerPrefsSessionPreferences());
-                services = new ScreenServices(session, equipment, guidance, _beacons, nearby);
+                services = new ScreenServices(session, equipment, positions, guidance, _beacons, nearby);
                 _services = services;
                 router = BuildRouter(services);
                 router.Navigated += OnNavigated;

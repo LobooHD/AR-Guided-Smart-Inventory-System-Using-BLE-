@@ -16,6 +16,11 @@ while tracking the beacon says "tool close" and "reached" next to the AR arrows.
 (supersedes ADR 0002).
 
 ### Added
+- App: a tool's tracking page shows where the room's receivers place it, live: a map of the
+  room seen from the door with the boards and the tool's dot (its halo grows when the fix is
+  vague, grey once it is over two minutes old), and "About 1.2 m from the left wall, 1.6 m in
+  from the door", with the dashboard's words for confidence and age. The card only shows at a
+  site with receivers. Reads `toolPositions` and `rooms`; the AR arrow to a position is still to come.
 - Receivers service: a room is measured and laid out on the day, not in a file beforehand.
   `http://localhost:8787/setup` (laptop only) takes the room's width and depth and which board
   sits in which corner, with live signal bars to tell the boards apart; the service uses the

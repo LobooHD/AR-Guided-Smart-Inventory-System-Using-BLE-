@@ -48,6 +48,34 @@ namespace GP.Firebase
             return new StorageLocation(doc.Id, Str(d, "name"), Str(d, "zone"), Num(pos, "x"), Num(pos, "y"), Num(pos, "z"));
         }
 
+        public static ToolPosition ToPosition(DocumentSnapshot doc)
+        {
+            var d = doc.ToDictionary();
+            var receivers = d.TryGetValue("receivers", out var r) ? r switch { long l => (int)l, double dbl => (int)dbl, _ => 0 } : 0;
+            return new ToolPosition(doc.Id, Str(d, "room"), Num(d, "x"), Num(d, "z"), Num(d, "confidence"), receivers, Time(d, "at"));
+        }
+
+        /// <summary>Null when the plan has no usable box, like the dashboard: a half-written room must not draw.</summary>
+        public static RoomPlan ToRoomPlan(DocumentSnapshot doc)
+        {
+            var d = doc.ToDictionary();
+            var b = d.TryGetValue("bounds", out var raw) ? raw as Dictionary<string, object> : null;
+            if (b == null || !Has(b, "minX") || !Has(b, "maxX") || !Has(b, "minZ") || !Has(b, "maxZ")) return null;
+            float minX = Num(b, "minX"), maxX = Num(b, "maxX"), minZ = Num(b, "minZ"), maxZ = Num(b, "maxZ");
+            if (minX >= maxX || minZ >= maxZ) return null;
+
+            var receivers = new List<RoomReceiver>();
+            if (d.TryGetValue("receivers", out var list) && list is IEnumerable<object> items)
+            {
+                foreach (var item in items)
+                {
+                    if (item is Dictionary<string, object> receiver)
+                        receivers.Add(new RoomReceiver(Str(receiver, "id") ?? "?", Num(receiver, "x"), Num(receiver, "z")));
+                }
+            }
+            return new RoomPlan(doc.Id, Str(d, "name"), minX, maxX, minZ, maxZ, receivers);
+        }
+
         public static string ToWire(EquipmentCondition condition) => condition == EquipmentCondition.Damaged ? "damaged" : "good";
 
         private static EquipmentCondition ParseCondition(string value) =>
@@ -58,6 +86,9 @@ namespace GP.Firebase
 
         private static DateTime? Time(IDictionary<string, object> d, string key) =>
             d.TryGetValue(key, out var v) && v is Timestamp t ? t.ToDateTime() : (DateTime?)null;
+
+        private static bool Has(IDictionary<string, object> d, string key) =>
+            d.TryGetValue(key, out var v) && (v is double || v is long);
 
         private static float Num(IDictionary<string, object> d, string key)
         {

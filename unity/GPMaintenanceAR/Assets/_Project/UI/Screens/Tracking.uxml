@@ -29,6 +29,13 @@
                     </ui:VisualElement>
                     <ui:Label name="finder-location" class="gp-label--muted" style="margin-top: 12px;" />
                 </ui:VisualElement>
+                <ui:VisualElement name="finder-room" class="gp-card gp-hidden">
+                    <ui:Label text="IN THE ROOM" class="gp-section-title" />
+                    <ui:Label name="room-where" class="gp-label" />
+                    <ui:Label name="room-detail" class="gp-label--muted" style="margin-top: 4px;" />
+                    <ui:VisualElement name="room-plan-slot" />
+                    <ui:Label text="The ring grows when the receivers are less sure. A grey dot hasn't been updated lately." class="gp-label--muted" style="margin-top: 8px; font-size: 24px;" />
+                </ui:VisualElement>
                 <ui:VisualElement name="finder-signal" class="gp-card gp-signal">
                     <ui:Label text="BEACON SIGNAL" class="gp-section-title" />
                     <ui:Label name="signal-proximity" text="–" class="gp-signal-proximity" />

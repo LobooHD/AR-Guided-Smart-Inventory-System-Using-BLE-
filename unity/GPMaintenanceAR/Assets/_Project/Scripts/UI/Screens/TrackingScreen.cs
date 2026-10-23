@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using GP.Core.Domain;
 using GP.Core.Navigation;
@@ -12,8 +13,9 @@ namespace GP.UI.Screens
     /// <summary>
     /// Finding a tool, in three steps.
     /// 1. Picker: search the trackable tools; each row shows its beacon's live signal, if heard.
-    /// 2. Finder: one tool's details and its beacon's real signal (proximity, estimated distance,
-    ///    dBm), the phone's Bluetooth state, and Find with AR. The camera stays off here.
+    /// 2. Finder: one tool's details, where the room's receivers place it (a live map, ADR 0006),
+    ///    its beacon's real signal as the phone hears it (proximity, estimated distance, dBm), the
+    ///    phone's Bluetooth state, and Find with AR. The camera stays off here.
     /// 3. AR guidance: a tool in storage gets the AR arrows to its storage spot (the screen is
     ///    transparent so the camera shows through). A tool someone has, or one without a spot, is
     ///    found by its beacon alone. Stop AR goes back to the finder.
@@ -41,6 +43,22 @@ namespace GP.UI.Screens
         private VisualElement _meter, _meterFill;
         private EquipmentListBinder _binder;
         private IDisposable _watch;
+
+        // The finder's room card: the receivers' position for the selected tool's beacon, live.
+        private VisualElement _roomCard;
+        private Label _roomWhere, _roomDetail;
+        private RoomPlanView _roomPlan;
+        private IDisposable _positionWatch, _roomsWatch;
+        private string _positionBeaconId;
+        private ToolPosition _position;
+        private Exception _positionError;
+        // Nothing is shown until the first answer, so opening a tool doesn't flash "not placed yet".
+        private bool _positionLoaded;
+        // When the answers started coming from the phone's cache. Firestore gives the cached copy
+        // first even online, so the card only says "offline" once that has lasted a few seconds.
+        private DateTime? _cachedSince;
+        private static readonly TimeSpan OfflineAfter = TimeSpan.FromSeconds(3);
+        private IReadOnlyDictionary<string, RoomPlan> _rooms;
 
         // The tool being tracked: its beacon, whether we use the beacon alone, and the last AR distance.
         private string _trackedBeaconId;
@@ -103,6 +121,11 @@ namespace GP.UI.Screens
             _signalRssi = Q<Label>("signal-rssi");
             _signalFill = Q<VisualElement>("signal-fill");
             _findAr = Q<Button>("find-ar");
+            _roomCard = Q<VisualElement>("finder-room");
+            _roomWhere = Q<Label>("room-where");
+            _roomDetail = Q<Label>("room-detail");
+            _roomPlan = new RoomPlanView();
+            Q<VisualElement>("room-plan-slot").Add(_roomPlan);
 
             _binder = new EquipmentListBinder(Q<ListView>("picker-list"), _rowLayout, item => OpenFinder(item.Id), PickerSignal);
             _pickerSearch.RegisterValueChangedCallback(_ => ShowTrackable());
@@ -134,9 +157,11 @@ namespace GP.UI.Screens
                     if (_rowsDirty || canScan != _couldScan) _binder.Refresh();
                     ShowScanState(_pickerScan, _pickerScanText);
                 }
-                else if (!_finder.ClassListContains("gp-hidden") && canScan != _couldScan)
+                else if (!_finder.ClassListContains("gp-hidden"))
                 {
-                    UpdateFinderSignal();
+                    if (canScan != _couldScan) UpdateFinderSignal();
+                    // "20 s ago" keeps counting, and a position turns stale with no new write to say so.
+                    ShowRoomPosition();
                 }
                 _rowsDirty = false;
                 _couldScan = canScan;
@@ -180,6 +205,10 @@ namespace GP.UI.Screens
         {
             _watch?.Dispose();
             _watch = null;
+            StopPositionWatch();
+            _roomsWatch?.Dispose();
+            _roomsWatch = null;
+            _rooms = null;
             _finderToken++;
             EndGuidance();
         }
@@ -187,6 +216,7 @@ namespace GP.UI.Screens
         private void ShowPicker(string message = null)
         {
             _finderToken++;
+            if (_selected == null) StopPositionWatch();
             SetCameraBackground(false);
             SetVisible(_picker, true);
             SetVisible(_finder, false);
@@ -304,6 +334,94 @@ namespace GP.UI.Screens
                     ? "Find with AR turns the camera on: point it at the marker by the storage door, then follow the arrows to the shelf."
                     : "Find with AR turns the camera on and points an arrow to where the beacon's signal comes from. Hold the phone up and turn slowly once all the way round.";
             UpdateFinderSignal();
+            WatchPosition(item.BeaconId);
+        }
+
+        // ---------- where the receivers place it ----------
+
+        private void WatchPosition(string beaconId)
+        {
+            var normalized = BeaconId.TryNormalize(beaconId, out var n) ? n : null;
+            if (normalized != null && normalized == _positionBeaconId && _positionWatch != null)
+            {
+                ShowRoomPosition();
+                return;
+            }
+            StopPositionWatch();
+            _positionBeaconId = normalized;
+            _roomsWatch ??= _services.Positions?.WatchRooms(
+                rooms =>
+                {
+                    _rooms = rooms;
+                    ShowRoomPosition();
+                },
+                _ => { });
+            if (normalized != null && _services.Positions != null)
+            {
+                _positionWatch = _services.Positions.WatchPosition(normalized,
+                    (position, fromCache) =>
+                    {
+                        if (normalized != _positionBeaconId) return;
+                        _position = position;
+                        _positionError = null;
+                        _positionLoaded = true;
+                        _cachedSince = fromCache ? _cachedSince ?? DateTime.UtcNow : (DateTime?)null;
+                        ShowRoomPosition();
+                    },
+                    e =>
+                    {
+                        if (normalized != _positionBeaconId) return;
+                        _positionError = e;
+                        _positionLoaded = true;
+                        ShowRoomPosition();
+                    });
+            }
+            ShowRoomPosition();
+        }
+
+        private void StopPositionWatch()
+        {
+            _positionWatch?.Dispose();
+            _positionWatch = null;
+            _positionBeaconId = null;
+            _position = null;
+            _positionError = null;
+            _positionLoaded = false;
+            _cachedSince = null;
+        }
+
+        // Shown only where there is something to say: a tool with a beacon, at a site with receivers
+        // (a room plan) or that the receivers have placed. Without receivers the card stays away.
+        private void ShowRoomPosition()
+        {
+            var hasRooms = _rooms != null && _rooms.Count > 0;
+            var now = DateTime.UtcNow;
+            var settling = _cachedSince.HasValue && now - _cachedSince.Value < OfflineAfter;
+            // A failed read alone doesn't show it: where the rules for positions aren't deployed every
+            // tool would say "can't read the receivers" at a site that has none.
+            var show = _positionBeaconId != null && _positionLoaded && !settling && (hasRooms || _position != null);
+            SetVisible(_roomCard, show);
+            if (!show) return;
+
+            if (_positionError != null)
+            {
+                _roomWhere.text = "Location unavailable";
+                _roomDetail.text = FailureText.ForLoad(_positionError, "Couldn't load where the room's receivers place this tool. Check your connection.");
+                SetVisible(_roomPlan, false);
+                return;
+            }
+
+            RoomPlan room = null;
+            if (_position != null) _rooms?.TryGetValue(_position.RoomId ?? string.Empty, out room);
+            // Not placed yet: still show the room, so the user sees the receivers are there and listening.
+            if (room == null && _position == null && hasRooms && _rooms.Count == 1) room = _rooms.Values.First();
+
+            var offline = _cachedSince.HasValue;
+            var stale = offline || RoomPositionText.IsStale(_position, now);
+            _roomWhere.text = RoomPositionText.Where(_position, room, stale);
+            _roomDetail.text = RoomPositionText.Detail(_position, room, now, offline);
+            SetVisible(_roomPlan, room != null);
+            _roomPlan.Show(room, _position, stale);
         }
 
         // The tool's beacon as the phone hears it right now. No reading means "not heard", never a guess.

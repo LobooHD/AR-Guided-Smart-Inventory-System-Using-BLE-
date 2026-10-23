@@ -326,3 +326,5 @@
 .gp-prox--far { color: var(--gp-color-text-muted); }
 .gp-actions { flex-shrink: 0; }
 .gp-button--large { min-height: 120px; font-size: 38px; }
+.gp-room-plan { margin-top: var(--gp-space-sm); height: 400px; }
+.gp-room-plan-label { position: absolute; translate: -50% -50%; font-size: var(--gp-font-xs); color: var(--gp-color-text-muted); -unity-text-align: middle-center; }
