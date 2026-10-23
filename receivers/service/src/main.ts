@@ -30,8 +30,10 @@ if (problems.length > 0) {
 }
 
 const dryRun = process.env.DRY_RUN === "1";
-if (!dryRun && !process.env.GOOGLE_APPLICATION_CREDENTIALS) {
-  console.error("Set GOOGLE_APPLICATION_CREDENTIALS to the service account file, or DRY_RUN=1 to run without Firestore.");
+// The Firestore emulator needs no service account (firebase-admin picks FIRESTORE_EMULATOR_HOST up itself).
+const emulator = !!process.env.FIRESTORE_EMULATOR_HOST;
+if (!dryRun && !emulator && !process.env.GOOGLE_APPLICATION_CREDENTIALS) {
+  console.error("Set GOOGLE_APPLICATION_CREDENTIALS to the service account file, FIRESTORE_EMULATOR_HOST for the emulator, or DRY_RUN=1 to run without Firestore.");
   process.exit(1);
 }
 const store: PositionsStore = dryRun ? { async publish() {}, async publishRooms() {} } : firestorePositions();
