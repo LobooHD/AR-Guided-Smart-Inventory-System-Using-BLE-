@@ -33,19 +33,28 @@ service/    the locating service (Node, TypeScript)
 6. **Lay the marker down for the phone.** The app's AR arrow finds its bearings from the
    printed marker (`gp-storage-marker`). Put it flat on the floor in the room's front-left
    corner, the top of the print pointing into the room along the left wall; then the receivers'
-   metres and the arrow's metres are the same. A marker that has to lie elsewhere goes in the
-   room's plan as `marker: { x, z, heading }` (metres from that corner, and the degrees the top
-   of the print is turned clockwise from "into the room").
-7. **Calibrate if needed.** Put a beacon at a couple of known spots for a minute each and compare
-   `/positions` with the truth. If positions are all too far from the receivers, raise the 1 m
-   reading (`powerAt1m`) a few dB; if they bunch in the middle, lower `exponent` a little. Both
-   are under "Signal model" on the setup page.
+   metres and the arrow's metres are the same. A marker that has to lie elsewhere is entered under
+   "Marker" on the setup page (metres from that corner, and the degrees the top of the print is
+   turned clockwise from "into the room"); it is saved as `marker: { x, z, heading }` in
+   `rooms.json` and in the room's plan in Firestore, and the phone reads it from there.
+7. **Calibrate the signal model** (20 minutes, every new room). Both numbers are under "Signal
+   model" on the setup page, and the formula is distance = 10^((powerAt1m - rssi) / (10 x exponent)).
+   - Hold a beacon, out in the open, 1 m from one board for a minute: that board's number on the
+     setup page is `powerAt1m` (about -63 on 18 October).
+   - Put the beacon at the room's centre for a minute and average the four readings: `exponent` =
+     (`powerAt1m` - average) / (10 x log10(distance to a corner)); for a 3.9 x 6.5 m room that
+     distance is 3.8 m, so divide by 5.8. Expect 1.5 to 3; open air is 2.
+   - Check at two known spots for a minute each: `/positions` within 1.5 m, confidence 0.3 or better.
+     Every fix hugging the walls means the boards hear less than the model expects: lower
+     `powerAt1m` or raise `exponent`. Fixes bunching in the middle mean the opposite.
 
 ## What to expect
 
 Positions within 1 to 3 m, updated every second, smoothed so a still tool stays still. The
-service only writes to Firestore when a tool moved 30 cm or a minute passed, so a quiet room
-costs a handful of writes a minute. Receivers that stop reporting are named in the service's log
+service only writes to Firestore when a tool moved 0.2 m, its confidence changed, or a minute
+passed, and at most every 2 s per tool, so a quiet room costs a handful of writes a minute. A
+carried tool shows up 5 to 10 s behind: the 6 s median and the smoothing are what keep a still
+tool still. Receivers that stop reporting are named in the service's log
 once a minute.
 
 ## Security

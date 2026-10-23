@@ -103,11 +103,12 @@ keyed by the tool's beacon id so the service needs no lookup; readers join throu
 | `x`, `z` | number | Metres from the room's origin, the same frame as the room's AR marker |
 | `confidence` | number | 0 to 1; under about 0.3 means "somewhere in the room" |
 | `receivers` | number | How many receivers the estimate rests on |
+| `residualMetres` | number | How far the receivers' distances disagree with the fix; big means the room needs calibrating |
 | `at` | timestamp | Server time of the write |
 
 Written only by the locating service (Admin SDK, service account); the rules let active users read
-and nobody write. Written when a tool moved 30 cm or a minute passed, so a still tool costs one
-write a minute.
+and nobody write. Written when a tool moved 0.2 m, its confidence changed by 0.1, or a minute
+passed, at most every 2 s per tool, so a still tool costs one write a minute.
 
 ### `rooms/{roomId}`
 
@@ -119,7 +120,7 @@ The plan of a room with receivers, written by the locating service when it start
 | `name` | string | |
 | `bounds` | map | `minX`, `maxX`, `minZ`, `maxZ` in metres |
 | `receivers` | array | `{ id, x, z }` per receiver |
-| `marker` | map | Optional: `x`, `z`, `heading` of the printed AR marker in the room's metres; the phone assumes the front-left corner, top of the print pointing into the room, when absent |
+| `marker` | map | Optional, from the setup page: `x`, `z`, `heading` of the printed AR marker in the room's metres; the phone assumes the front-left corner, top of the print pointing into the room, when absent |
 | `updatedAt` | timestamp | |
 
 Readable by active users, writable by nobody but the service.

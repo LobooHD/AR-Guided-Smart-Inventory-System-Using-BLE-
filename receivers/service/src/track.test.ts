@@ -77,8 +77,12 @@ describe("Tracker", () => {
     const t = new Tracker([room]);
     hear(t, 3, 4, 1000);
     expect(t.tick(1000)[0]?.receivers).toBe(4);
+    // A missed report or two keeps the board in the fit with what it last heard...
     hear(t, 3, 4, 6000, ["r1", "r2", "r3"]);
-    expect(t.tick(6000)[0]?.receivers).toBe(3);
+    expect(t.tick(6000)[0]?.receivers).toBe(4);
+    // ...until it has been quiet for longer than a Wi-Fi hiccup.
+    hear(t, 3, 4, 10000, ["r1", "r2", "r3"]);
+    expect(t.tick(10000)[0]?.receivers).toBe(3);
   });
 
   it("forgets a beacon nobody hears any more", () => {

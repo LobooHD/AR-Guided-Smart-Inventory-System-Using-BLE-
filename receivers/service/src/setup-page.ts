@@ -101,6 +101,15 @@ function roomForm(room) {
       </div>
       <svg class="plan" viewBox="0 0 100 100"></svg>
       <details>
+        <summary>Marker for the phone (only if it can't lie in the front-left corner)</summary>
+        <div class="row">
+          <div><label>From the left wall (m)</label><input name="marker-x" type="number" step="0.1" min="0" value="\${room.marker ? room.marker.x : 0}"></div>
+          <div><label>In from the door (m)</label><input name="marker-z" type="number" step="0.1" min="0" value="\${room.marker ? room.marker.z : 0}"></div>
+          <div><label>Turned clockwise (degrees)</label><input name="marker-heading" type="number" step="1" min="-180" max="360" value="\${room.marker ? room.marker.heading : 0}"></div>
+        </div>
+        <p class="muted small">The phone lines its AR arrow up with the printed marker on the floor. Lay it flat in the front-left corner with the top of the print pointing into the room and leave these at 0. Anywhere else: say where it lies and how far its top is turned from "into the room".</p>
+      </details>
+      <details>
         <summary>Signal model (only if positions are consistently off)</summary>
         <div class="row">
           <div><label>Reading 1 m from a beacon (dBm)</label><input name="powerAt1m" type="number" step="1" min="-100" max="-20" value="\${room.model.powerAt1m}" required></div>
@@ -150,6 +159,7 @@ function roomForm(room) {
       bounds: { minX: 0, maxX: width, minZ: 0, maxZ: depth },
       receivers,
       model: { powerAt1m: Number(f.powerAt1m.value), exponent: Number(f.exponent.value) },
+      marker: { x: Number(f["marker-x"].value) || 0, z: Number(f["marker-z"].value) || 0, heading: Number(f["marker-heading"].value) || 0 },
     };
     msg.className = "msg muted"; msg.textContent = "Saving…";
     const res = await fetch("/rooms/" + encodeURIComponent(room.id), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });

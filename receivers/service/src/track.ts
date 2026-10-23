@@ -12,8 +12,12 @@ import type { Reading } from "./report.ts";
 
 export type Tracked = Position & { beacon: string; roomId: string; at: number };
 
-/** A receiver that hasn't reported a beacon for this long drops out of the fit. */
-const KeepMs = 4_000;
+/**
+ * A receiver that hasn't reported a beacon for this long drops out of the fit. A board misses a
+ * report now and then (Wi-Fi retry, a 2 s POST timeout); three to four boards moving in and out of
+ * the fit shifts it by metres, so a board is kept through a couple of missed seconds.
+ */
+const KeepMs = 8_000;
 /** Readings this old still count towards a receiver's median. */
 const WindowMs = 6_000;
 /** How much of a new estimate goes into the shown position each second (0 to 1). */
@@ -61,8 +65,10 @@ export class Tracker {
   tick(now: number): Tracked[] {
     for (const [key, w] of this.windows) {
       for (const [receiverId, recent] of w) {
-        while (recent.length > 0 && now - recent[0]!.at > WindowMs) recent.shift();
-        if (recent.length === 0 || now - recent[recent.length - 1]!.at > KeepMs) w.delete(receiverId);
+        // The newest reading outlives the window, so a board that missed a few seconds still counts
+        // with what it last heard, until KeepMs says it has really gone quiet.
+        while (recent.length > 1 && now - recent[0]!.at > WindowMs) recent.shift();
+        if (now - recent[recent.length - 1]!.at > KeepMs) w.delete(receiverId);
       }
       if (w.size === 0) { this.windows.delete(key); continue; }
 

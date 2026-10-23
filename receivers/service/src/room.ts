@@ -17,6 +17,13 @@ export type SignalModel = {
   exponent: number;
 };
 
+/**
+ * Where the phone's printed AR marker lies on the floor, in the room's metres, and the degrees the
+ * top of the print is turned clockwise from "into the room". The phone assumes the front-left
+ * corner, top pointing in, when a room has none.
+ */
+export type MarkerSpot = { x: number; z: number; heading: number };
+
 export type Room = {
   id: string;
   name: string;
@@ -24,6 +31,7 @@ export type Room = {
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   receivers: Receiver[];
   model: SignalModel;
+  marker?: MarkerSpot;
 };
 
 export type RoomsFile = { rooms: Room[] };
@@ -37,7 +45,15 @@ export type Layout = {
   bounds: Room["bounds"];
   receivers: { id: string; x: number; z: number }[];
   model?: SignalModel;
+  marker?: MarkerSpot;
 };
+
+function markerProblem(marker: unknown): string | null {
+  if (marker === undefined) return null;
+  const k = marker as Partial<MarkerSpot> | null;
+  if (!k || !Number.isFinite(k.x) || !Number.isFinite(k.z) || !Number.isFinite(k.heading)) return "marker needs x, z (metres) and heading (degrees)";
+  return null;
+}
 
 export function publicRoom(room: Room): PublicRoom {
   return { ...room, receivers: room.receivers.map((r) => ({ id: r.id, x: r.x, z: r.z })) };
@@ -61,6 +77,8 @@ export function applyLayout(room: Room, layout: unknown): string[] {
   if (m !== undefined && (!m || !Number.isFinite(m.powerAt1m) || m.powerAt1m >= 0 || !Number.isFinite(m.exponent) || m.exponent <= 0)) {
     problems.push("model needs powerAt1m (negative dBm) and exponent (> 0)");
   }
+  const markerBad = markerProblem(l.marker);
+  if (markerBad) problems.push(markerBad);
 
   const placed = new Map<string, { x: number; z: number }>();
   if (!Array.isArray(l.receivers)) {
@@ -81,6 +99,7 @@ export function applyLayout(room: Room, layout: unknown): string[] {
   if (l.name !== undefined) room.name = l.name.trim();
   room.bounds = { minX: b!.minX, maxX: b!.maxX, minZ: b!.minZ, maxZ: b!.maxZ };
   if (m) room.model = { powerAt1m: m.powerAt1m, exponent: m.exponent };
+  if (l.marker) room.marker = { x: l.marker.x, z: l.marker.z, heading: l.marker.heading };
   for (const r of room.receivers) {
     const p = placed.get(r.id)!;
     r.x = p.x;
@@ -120,6 +139,8 @@ export function validateRooms(data: unknown): { rooms: Room[]; problems: string[
     if (!m || !Number.isFinite(m.powerAt1m) || m.powerAt1m >= 0 || !Number.isFinite(m.exponent) || m.exponent <= 0) {
       problems.push(`${where}.model needs powerAt1m (negative dBm) and exponent (> 0)`);
     }
+    const markerBad = markerProblem(room.marker);
+    if (markerBad) problems.push(`${where}.${markerBad}`);
     if (!Array.isArray(room.receivers) || room.receivers.length < 3) {
       problems.push(`${where} needs at least three receivers to place a tool`);
     } else {

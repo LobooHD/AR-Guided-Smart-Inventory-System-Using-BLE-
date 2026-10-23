@@ -60,6 +60,15 @@ service as another kind of receiver reporting an angle instead of a strength. Wh
 locator accepts the CTE from this chip's packet type is unverified; the fallback is Silicon
 Labs' own tags on the tools. The kit is ordered in parallel and lands when it lands.
 
+### As built (23 October)
+
+The service writes `toolPositions/{beaconId}` and `rooms/{roomId}` rather than
+`equipment/{id}.lastSeen`: keyed by beacon the service needs no lookup, and the rules let active
+users read both and nobody write them, so no receiver role was needed. Writes go out when a tool
+moved 0.2 m, its confidence changed or a minute passed, not every second. In receiver mode the
+phone waits for the marker rather than falling back to the turn-based arrow; it falls back only
+when the receivers have no fresh, usable fix.
+
 ## Options Considered
 
 ### Option A: keep improving the turn-based arrow
