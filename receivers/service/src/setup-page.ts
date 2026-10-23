@@ -24,7 +24,9 @@ export function setupPageHtml(): string {
   input, select { font: inherit; padding: 6px 8px; border-radius: 6px; border: 1px solid #8886; min-width: 9em; }
   input[type=number] { width: 7em; }
   .row { display: flex; gap: 14px; flex-wrap: wrap; align-items: end; }
-  .corner { display: grid; grid-template-columns: 5em 1fr auto; gap: 10px; align-items: center; margin: 6px 0; }
+  .corner { display: grid; grid-template-columns: 3em 1fr auto auto auto; gap: 10px; align-items: center; margin: 6px 0; }
+  .corner input[type=number] { width: 4.5em; min-width: 0; }
+  .corner .in { font-size: .85em; opacity: .8; white-space: nowrap; }
   .bar { height: 10px; background: #8883; border-radius: 5px; overflow: hidden; }
   .bar > i { display: block; height: 100%; background: #3a7afe; width: 0; transition: width .3s; }
   .rssi { min-width: 7em; text-align: right; font-variant-numeric: tabular-nums; }
@@ -56,12 +58,20 @@ const CORNERS = [
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
+// The corner a receiver is nearest, and how far in from it along each wall (so a board that
+// couldn't reach its corner, short cable or a cupboard in the way, is still placed where it is).
 function cornerOf(r, bounds) {
   const w = bounds.maxX - bounds.minX, d = bounds.maxZ - bounds.minZ;
   const fx = (r.x - bounds.minX) / w, fz = (r.z - bounds.minZ) / d;
   let best = CORNERS[0], bestDist = Infinity;
   for (const c of CORNERS) { const dist = Math.hypot(fx - c.x, fz - c.z); if (dist < bestDist) { best = c; bestDist = dist; } }
-  return best.id;
+  const round = (v) => Math.round(v * 100) / 100;
+  return { id: best.id, inX: round(best.x ? bounds.maxX - r.x : r.x - bounds.minX), inZ: round(best.z ? bounds.maxZ - r.z : r.z - bounds.minZ) };
+}
+
+// Where a receiver is, from its corner and how far in from it along each wall.
+function place(corner, inX, inZ, width, depth) {
+  return { x: corner.x ? width - inX : inX, z: corner.z ? depth - inZ : inZ };
 }
 
 function roomForm(room) {
@@ -76,16 +86,18 @@ function roomForm(room) {
         <div><label>Width, left to right (m)</label><input name="width" type="number" step="0.1" min="1" max="100" value="\${width}" required></div>
         <div><label>Depth, front to back (m)</label><input name="depth" type="number" step="0.1" min="1" max="100" value="\${depth}" required></div>
       </div>
-      <p class="muted small">Stand in the doorway looking in: "front" is the wall you're standing at, "left" is on your left. The plan below is drawn as you'd see it from there.</p>
+      <p class="muted small">Stand in the doorway looking in: "front" is the wall you're standing at, "left" is on your left. The plan below is drawn as you'd see it from there. A board that isn't quite in its corner: say how far in from the corner it is, in metres, along each wall.</p>
       <div class="corners">
-        \${room.receivers.map((r) => \`
+        \${room.receivers.map((r) => { const c = cornerOf(r, room.bounds); return \`
           <div class="corner" data-receiver="\${esc(r.id)}">
             <b>\${esc(r.id)}</b>
             <select name="corner-\${esc(r.id)}">
-              \${CORNERS.map((c) => \`<option value="\${c.id}" \${cornerOf(r, room.bounds) === c.id ? "selected" : ""}>\${c.label}</option>\`).join("")}
+              \${CORNERS.map((k) => \`<option value="\${k.id}" \${c.id === k.id ? "selected" : ""}>\${k.label}</option>\`).join("")}
             </select>
+            <label class="in">in, left/right <input name="inx-\${esc(r.id)}" type="number" step="0.1" min="0" value="\${c.inX}"></label>
+            <label class="in">in, front/back <input name="inz-\${esc(r.id)}" type="number" step="0.1" min="0" value="\${c.inZ}"></label>
             <span class="rssi muted small" data-rssi="\${esc(r.id)}">—</span>
-          </div>\`).join("")}
+          </div>\`; }).join("")}
       </div>
       <svg class="plan" viewBox="0 0 100 100"></svg>
       <details>
@@ -105,13 +117,14 @@ function roomForm(room) {
   const draw = () => {
     const width = Number(f.width.value) || 1, depth = Number(f.depth.value) || 1;
     const scale = 84 / Math.max(width, depth), w = width * scale, d = depth * scale, ox = (100 - w) / 2, oz = (100 - d) / 2;
-    const used = new Map();
+    const used = [];
     let marks = "";
     for (const r of room.receivers) {
       const c = CORNERS.find((k) => k.id === f["corner-" + r.id].value);
-      const clash = used.has(c.id); used.set(c.id, true);
+      const p = place(c, Number(f["inx-" + r.id].value) || 0, Number(f["inz-" + r.id].value) || 0, width, depth);
+      const clash = used.some((u) => u.x === p.x && u.z === p.z); used.push(p);
       // Front is the bottom of the drawing, the way you see the room from the door.
-      const px = ox + c.x * w, pz = oz + (1 - c.z) * d;
+      const px = ox + (p.x / width) * w, pz = oz + (1 - p.z / depth) * d;
       marks += \`<circle cx="\${px}" cy="\${pz}" r="4" fill="\${clash ? "#c0392b" : "#3a7afe"}"/><text x="\${px + (c.x ? -6 : 6)}" y="\${pz + (c.z ? 9 : -5)}" font-size="6" text-anchor="\${c.x ? "end" : "start"}" fill="currentColor">\${esc(r.id)}</text>\`;
     }
     $(".plan", f).innerHTML = \`<rect x="\${ox}" y="\${oz}" width="\${w}" height="\${d}" fill="none" stroke="currentColor" stroke-width=".8"/>
@@ -125,13 +138,13 @@ function roomForm(room) {
     e.preventDefault();
     const msg = $("[data-msg]", f);
     const width = Number(f.width.value), depth = Number(f.depth.value);
-    const chosen = new Set();
     const receivers = room.receivers.map((r) => {
       const c = CORNERS.find((k) => k.id === f["corner-" + r.id].value);
-      chosen.add(c.id);
-      return { id: r.id, x: c.x * width, z: c.z * depth };
+      const p = place(c, Number(f["inx-" + r.id].value) || 0, Number(f["inz-" + r.id].value) || 0, width, depth);
+      return { id: r.id, x: Math.round(p.x * 100) / 100, z: Math.round(p.z * 100) / 100 };
     });
-    if (chosen.size < receivers.length) { msg.className = "msg bad"; msg.textContent = "Two boards are in the same corner."; return; }
+    if (receivers.some((a, i) => receivers.some((b, j) => j < i && a.x === b.x && a.z === b.z))) { msg.className = "msg bad"; msg.textContent = "Two boards are in the same place."; return; }
+    if (receivers.some((p) => p.x < 0 || p.x > width || p.z < 0 || p.z > depth)) { msg.className = "msg bad"; msg.textContent = "A board is placed outside the room: check its 'in from the corner' numbers."; return; }
     const body = {
       name: f.name.value.trim(),
       bounds: { minX: 0, maxX: width, minZ: 0, maxZ: depth },
