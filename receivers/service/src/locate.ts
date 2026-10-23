@@ -37,8 +37,13 @@ export function estimateDistance(rssi: number, model: Room["model"]): number {
 
 /** The best point for these readings, or null when fewer than three receivers heard the beacon. */
 export function locate(room: Room, heard: Heard[]): Position | null {
+  // A board known to hear low gets its dB back before its distance is worked out.
   const points = heard
-    .map((h) => ({ r: room.receivers.find((rc) => rc.id === h.receiverId), d: estimateDistance(h.rssi, room.model), rssi: h.rssi }))
+    .map((h) => {
+      const r = room.receivers.find((rc) => rc.id === h.receiverId);
+      const rssi = h.rssi + (r?.hearsLowDb ?? 0);
+      return { r, d: estimateDistance(rssi, room.model), rssi };
+    })
     .filter((p): p is { r: NonNullable<typeof p.r>; d: number; rssi: number } => p.r !== undefined);
   if (points.length < MinReceivers) return null;
 

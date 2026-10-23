@@ -85,3 +85,16 @@ describe("locate", () => {
     expect(p.z).toBeLessThanOrEqual(8);
   });
 });
+
+describe("a board that hears low", () => {
+  it("is corrected before the fit, so it no longer pushes the tool away from itself", () => {
+    const corrected: Room = JSON.parse(JSON.stringify(room));
+    corrected.receivers.find((r) => r.id === "r2")!.hearsLowDb = 7;
+    const heard = readings(1.4, 1.4, [0, -7, 0, 0]);
+    const skewed = locate(room, heard)!;
+    const fixed = locate(corrected, heard)!;
+    const miss = (p: { x: number; z: number }) => Math.hypot(p.x - 1.4, p.z - 1.4);
+    expect(miss(fixed)).toBeLessThan(0.3);
+    expect(miss(skewed)).toBeGreaterThan(miss(fixed));
+  });
+});

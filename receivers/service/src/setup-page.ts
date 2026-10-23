@@ -24,7 +24,7 @@ export function setupPageHtml(): string {
   input, select { font: inherit; padding: 6px 8px; border-radius: 6px; border: 1px solid #8886; min-width: 9em; }
   input[type=number] { width: 7em; }
   .row { display: flex; gap: 14px; flex-wrap: wrap; align-items: end; }
-  .corner { display: grid; grid-template-columns: 3em 1fr auto auto auto; gap: 10px; align-items: center; margin: 6px 0; }
+  .corner { display: grid; grid-template-columns: 3em 1fr auto auto auto auto; gap: 10px; align-items: center; margin: 6px 0; }
   .corner input[type=number] { width: 4.5em; min-width: 0; }
   .corner .in { font-size: .85em; opacity: .8; white-space: nowrap; }
   .bar { height: 10px; background: #8883; border-radius: 5px; overflow: hidden; }
@@ -86,7 +86,7 @@ function roomForm(room) {
         <div><label>Width, left to right (m)</label><input name="width" type="number" step="0.1" min="1" max="100" value="\${width}" required></div>
         <div><label>Depth, front to back (m)</label><input name="depth" type="number" step="0.1" min="1" max="100" value="\${depth}" required></div>
       </div>
-      <p class="muted small">Stand in the doorway looking in: "front" is the wall you're standing at, "left" is on your left. The plan below is drawn as you'd see it from there. A board that isn't quite in its corner: say how far in from the corner it is, in metres, along each wall.</p>
+      <p class="muted small">Stand in the doorway looking in: "front" is the wall you're standing at, "left" is on your left. The plan below is drawn as you'd see it from there. A board that isn't quite in its corner: say how far in from the corner it is, in metres, along each wall. A board that hears weaker than the rest (on metal, by a door frame): with a beacon 1 m from each board in turn, "hears low by" is how many dB it reads under the others.</p>
       <div class="corners">
         \${room.receivers.map((r) => { const c = cornerOf(r, room.bounds); return \`
           <div class="corner" data-receiver="\${esc(r.id)}">
@@ -96,6 +96,7 @@ function roomForm(room) {
             </select>
             <label class="in">in, left/right <input name="inx-\${esc(r.id)}" type="number" step="0.1" min="0" value="\${c.inX}"></label>
             <label class="in">in, front/back <input name="inz-\${esc(r.id)}" type="number" step="0.1" min="0" value="\${c.inZ}"></label>
+            <label class="in">hears low by (dB) <input name="low-\${esc(r.id)}" type="number" step="1" min="-30" max="30" value="\${r.hearsLowDb || 0}"></label>
             <span class="rssi muted small" data-rssi="\${esc(r.id)}">—</span>
           </div>\`; }).join("")}
       </div>
@@ -150,7 +151,7 @@ function roomForm(room) {
     const receivers = room.receivers.map((r) => {
       const c = CORNERS.find((k) => k.id === f["corner-" + r.id].value);
       const p = place(c, Number(f["inx-" + r.id].value) || 0, Number(f["inz-" + r.id].value) || 0, width, depth);
-      return { id: r.id, x: Math.round(p.x * 100) / 100, z: Math.round(p.z * 100) / 100 };
+      return { id: r.id, x: Math.round(p.x * 100) / 100, z: Math.round(p.z * 100) / 100, hearsLowDb: Number(f["low-" + r.id].value) || 0 };
     });
     if (receivers.some((a, i) => receivers.some((b, j) => j < i && a.x === b.x && a.z === b.z))) { msg.className = "msg bad"; msg.textContent = "Two boards are in the same place."; return; }
     if (receivers.some((p) => p.x < 0 || p.x > width || p.z < 0 || p.z > depth)) { msg.className = "msg bad"; msg.textContent = "A board is placed outside the room: check its 'in from the corner' numbers."; return; }

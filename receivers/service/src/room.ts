@@ -8,6 +8,12 @@ export type Receiver = {
   key: string;
   x: number;
   z: number;
+  /**
+   * How many dB this board hears below the others at the same distance (a board on a metal case,
+   * by a door frame, or simply a weaker unit), added back before the fit. 0 or absent is "as the
+   * others". Measured on the setup page: a beacon 1 m from each board in turn.
+   */
+  hearsLowDb?: number;
 };
 
 export type SignalModel = {
@@ -37,13 +43,13 @@ export type Room = {
 export type RoomsFile = { rooms: Room[] };
 
 /** A room as anyone may see it: the same, minus the receivers' keys. */
-export type PublicRoom = Omit<Room, "receivers"> & { receivers: { id: string; x: number; z: number }[] };
+export type PublicRoom = Omit<Room, "receivers"> & { receivers: { id: string; x: number; z: number; hearsLowDb?: number }[] };
 
 /** What the setup page sends: the room measured and laid out at the venue. Receivers are placed, never added or removed. */
 export type Layout = {
   name?: string;
   bounds: Room["bounds"];
-  receivers: { id: string; x: number; z: number }[];
+  receivers: { id: string; x: number; z: number; hearsLowDb?: number }[];
   model?: SignalModel;
   marker?: MarkerSpot;
 };
@@ -56,7 +62,7 @@ function markerProblem(marker: unknown): string | null {
 }
 
 export function publicRoom(room: Room): PublicRoom {
-  return { ...room, receivers: room.receivers.map((r) => ({ id: r.id, x: r.x, z: r.z })) };
+  return { ...room, receivers: room.receivers.map((r) => ({ id: r.id, x: r.x, z: r.z, ...(r.hearsLowDb ? { hearsLowDb: r.hearsLowDb } : {}) })) };
 }
 
 /**
@@ -80,16 +86,18 @@ export function applyLayout(room: Room, layout: unknown): string[] {
   const markerBad = markerProblem(l.marker);
   if (markerBad) problems.push(markerBad);
 
-  const placed = new Map<string, { x: number; z: number }>();
+  const placed = new Map<string, { x: number; z: number; hearsLowDb: number }>();
   if (!Array.isArray(l.receivers)) {
     problems.push("receivers must be a list");
   } else {
     for (const r of l.receivers) {
       if (!r || typeof r.id !== "string" || !Number.isFinite(r.x) || !Number.isFinite(r.z)) { problems.push("receivers: each needs id, x and z"); continue; }
+      const low = r.hearsLowDb ?? 0;
+      if (!Number.isFinite(low) || low < -30 || low > 30) { problems.push(`receivers: ${r.id} hearsLowDb must be between -30 and 30`); continue; }
       if (!room.receivers.some((known) => known.id === r.id)) { problems.push(`receivers: ${r.id} is not a receiver of this room`); continue; }
       if (boxOk && b && (r.x < b.minX || r.x > b.maxX || r.z < b.minZ || r.z > b.maxZ)) problems.push(`receivers: ${r.id} is outside the room`);
       for (const [otherId, other] of placed) if (other.x === r.x && other.z === r.z) problems.push(`receivers: ${otherId} and ${r.id} are in the same place`);
-      placed.set(r.id, { x: r.x, z: r.z });
+      placed.set(r.id, { x: r.x, z: r.z, hearsLowDb: low });
     }
     const missing = room.receivers.filter((known) => !placed.has(known.id)).map((known) => known.id);
     if (missing.length > 0) problems.push(`receivers: every receiver needs a place (missing ${missing.join(", ")})`);
@@ -104,6 +112,8 @@ export function applyLayout(room: Room, layout: unknown): string[] {
     const p = placed.get(r.id)!;
     r.x = p.x;
     r.z = p.z;
+    if (p.hearsLowDb) r.hearsLowDb = p.hearsLowDb;
+    else delete r.hearsLowDb;
   }
   return [];
 }
@@ -151,6 +161,7 @@ export function validateRooms(data: unknown): { rooms: Room[]; problems: string[
         else if (keys.has(r.key)) problems.push(`${rw}.key is used by another receiver`);
         else keys.add(r.key);
         if (!Number.isFinite(r.x) || !Number.isFinite(r.z)) problems.push(`${rw} needs x and z in metres`);
+        if (r.hearsLowDb !== undefined && (!Number.isFinite(r.hearsLowDb) || r.hearsLowDb < -30 || r.hearsLowDb > 30)) problems.push(`${rw}.hearsLowDb must be between -30 and 30`);
       }
     }
     if (problems.length === 0) rooms.push(room);
