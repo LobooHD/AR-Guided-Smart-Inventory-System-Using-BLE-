@@ -7,7 +7,8 @@ import { FieldValue, getFirestore, type Firestore } from "firebase-admin/firesto
 import type { Room } from "./room.ts";
 import type { Tracked } from "./track.ts";
 
-const MovedEnoughMetres = 0.3;
+// Half a metre: below that is signal noise, not a tool going somewhere, and every write moves the dot.
+const MovedEnoughMetres = 0.5;
 const RefreshMs = 60_000;
 
 export type PositionsStore = {

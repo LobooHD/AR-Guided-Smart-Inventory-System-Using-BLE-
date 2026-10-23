@@ -42,12 +42,35 @@ describe("Tracker", () => {
     t.tick(1000);
     hear(t, 5, 7, 2000);
     const [after] = t.tick(2000);
-    // A third of the way there after one second, not all of it.
-    expect(after!.x).toBeGreaterThan(1.5);
+    // Part of the way there after one second, not all of it.
+    expect(after!.x).toBeGreaterThan(1.2);
     expect(after!.x).toBeLessThan(4);
-    for (let s = 3; s < 15; s++) { hear(t, 5, 7, s * 1000); t.tick(s * 1000); }
-    const [settled] = t.tick(15_000);
+    for (let s = 3; s < 20; s++) { hear(t, 5, 7, s * 1000); t.tick(s * 1000); }
+    const [settled] = t.tick(20_000);
     expect(Math.hypot(settled!.x - 5, settled!.z - 7)).toBeLessThan(0.7);
+  });
+
+  it("holds a still tool still through noisy readings", () => {
+    const t = new Tracker([room]);
+    // Signal strength that jumps 8 dB either way from one second to the next, as it does in a room.
+    const noise = [4, -4, 3, -5, 5, -3, 4, -4];
+    for (let s = 1; s <= 30; s++) {
+      for (const id of room.receivers.map((r) => r.id)) {
+        t.add(room.id, id, [{ beacon, rssi: rssiAt(3, 4, id) + noise[(s + id.charCodeAt(1)) % noise.length]!, n: 8 }], s * 1000);
+      }
+      t.tick(s * 1000);
+    }
+    const trail = [];
+    for (let s = 31; s <= 50; s++) {
+      for (const id of room.receivers.map((r) => r.id)) {
+        t.add(room.id, id, [{ beacon, rssi: rssiAt(3, 4, id) + noise[(s + id.charCodeAt(1)) % noise.length]!, n: 8 }], s * 1000);
+      }
+      trail.push(t.tick(s * 1000)[0]!);
+    }
+    const xs = trail.map((p) => p.x), zs = trail.map((p) => p.z);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(0.6);
+    expect(Math.max(...zs) - Math.min(...zs)).toBeLessThan(0.6);
+    expect(Math.hypot(trail[trail.length - 1]!.x - 3, trail[trail.length - 1]!.z - 4)).toBeLessThan(1);
   });
 
   it("drops a receiver that went quiet from the fit", () => {

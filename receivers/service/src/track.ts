@@ -1,7 +1,10 @@
 // Keeps the last few seconds of readings per beacon and turns them into a steady position. A
 // receiver's report is only kept for a short while, so a receiver that goes quiet drops out of
-// the fit instead of pinning the tool where it last heard it. Positions are smoothed so the dot
-// on the plan doesn't dance. Pure, so it is unit tested.
+// the fit instead of pinning the tool where it last heard it. Signal strength jumps around by
+// 5 to 10 dB from one second to the next even when nothing moves, so each receiver counts with
+// the median of its last few seconds, and the shown position follows new estimates slowly: a
+// still tool stays still and a carried one catches up within a few seconds. Pure, so it is
+// unit tested.
 
 import { locate, type Heard, type Position } from "./locate.ts";
 import type { Room } from "./room.ts";
@@ -9,14 +12,16 @@ import type { Reading } from "./report.ts";
 
 export type Tracked = Position & { beacon: string; roomId: string; at: number };
 
-/** Readings older than this no longer count. */
+/** A receiver that hasn't reported a beacon for this long drops out of the fit. */
 const KeepMs = 4_000;
+/** Readings this old still count towards a receiver's median. */
+const WindowMs = 6_000;
 /** How much of a new estimate goes into the shown position each second (0 to 1). */
-const Smoothing = 0.35;
+const Smoothing = 0.2;
 /** Forget a beacon nobody has heard for this long. */
 const ForgetMs = 30_000;
 
-type Window = Map<string, { rssi: number; at: number }>; // receiverId -> latest
+type Window = Map<string, { rssi: number; at: number }[]>; // receiverId -> recent readings, oldest first
 
 export class Tracker {
   private readonly windows = new Map<string, Window>(); // beacon -> readings
@@ -30,11 +35,13 @@ export class Tracker {
       const key = `${roomId}/${r.beacon}`;
       let w = this.windows.get(key);
       if (!w) this.windows.set(key, (w = new Map()));
-      w.set(receiverId, { rssi: r.rssi, at });
+      let recent = w.get(receiverId);
+      if (!recent) w.set(receiverId, (recent = []));
+      recent.push({ rssi: r.rssi, at });
     }
   }
 
-  /** What each receiver heard lately, per beacon: the raw material, for setting a room up. */
+  /** What each receiver heard last, per beacon: the raw material, for setting a room up. */
   heard(now: number): { room: string; beacon: string; receivers: { id: string; rssi: number; ageMs: number }[] }[] {
     const out = [];
     for (const [key, w] of this.windows) {
@@ -42,7 +49,9 @@ export class Tracker {
       out.push({
         room: key.slice(0, slash),
         beacon: key.slice(slash + 1),
-        receivers: [...w].map(([id, r]) => ({ id, rssi: r.rssi, ageMs: now - r.at })).sort((a, b) => b.rssi - a.rssi),
+        receivers: [...w]
+          .map(([id, recent]) => ({ id, rssi: recent[recent.length - 1]!.rssi, ageMs: now - recent[recent.length - 1]!.at }))
+          .sort((a, b) => b.rssi - a.rssi),
       });
     }
     return out;
@@ -51,7 +60,10 @@ export class Tracker {
   /** Recomputes every beacon's position from what was heard recently. Call about once a second. */
   tick(now: number): Tracked[] {
     for (const [key, w] of this.windows) {
-      for (const [receiverId, reading] of w) if (now - reading.at > KeepMs) w.delete(receiverId);
+      for (const [receiverId, recent] of w) {
+        while (recent.length > 0 && now - recent[0]!.at > WindowMs) recent.shift();
+        if (recent.length === 0 || now - recent[recent.length - 1]!.at > KeepMs) w.delete(receiverId);
+      }
       if (w.size === 0) { this.windows.delete(key); continue; }
 
       const slash = key.indexOf("/");
@@ -60,7 +72,7 @@ export class Tracker {
       const room = this.rooms.find((r) => r.id === roomId);
       if (!room) continue;
 
-      const heard: Heard[] = [...w].map(([receiverId, reading]) => ({ receiverId, rssi: reading.rssi }));
+      const heard: Heard[] = [...w].map(([receiverId, recent]) => ({ receiverId, rssi: median(recent.map((r) => r.rssi)) }));
       const fresh = locate(room, heard);
       if (!fresh) continue;
 
@@ -81,4 +93,10 @@ export class Tracker {
     for (const [key, t] of this.shown) if (now - t.at > ForgetMs) this.shown.delete(key);
     return [...this.shown.values()];
   }
+}
+
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
 }
