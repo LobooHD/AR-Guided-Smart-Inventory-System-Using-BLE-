@@ -7,6 +7,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.UIElements;
 using UnityEngine.XR.ARFoundation;
+using UnityEngine.XR.ARSubsystems;
 
 namespace GP.Editor
 {
@@ -35,6 +36,9 @@ namespace GP.Editor
             origin.transform.SetParent(arRoot.transform);
 
             var imageManager = origin.AddComponent<ARTrackedImageManager>();
+            // The printed marker (AR/gp-storage-marker.png, 180 mm; docs/setup/gp-storage-marker-A4.pdf
+            // is the page to print). Without a library the camera has nothing to recognise.
+            imageManager.referenceLibrary = AssetDatabase.LoadAssetAtPath<XRReferenceImageLibrary>($"{Root}/AR/MarkerLibrary.asset");
             var markerOrigin = origin.AddComponent<MarkerOrigin>();
             SetField(markerOrigin, "imageManager", imageManager);
 

@@ -16,6 +16,10 @@ while tracking the beacon says "tool close" and "reached" next to the AR arrows.
 (supersedes ADR 0002).
 
 ### Added
+- The printed AR marker, at last in the project: `Assets/_Project/AR/gp-storage-marker.png` in a
+  reference image library at 180 mm, assigned to the scene's tracked image manager, with
+  `docs/setup/gp-storage-marker-A4.pdf` to print at 100%. Until now the app had no image to
+  recognise, so the AR arrow could never line up with a stored shelf or a receiver position.
 - App: a tool's tracking page shows where the room's receivers place it, live: a map of the
   room seen from the door with the boards and the tool's dot (its halo grows when the fix is
   vague, grey once it is over two minutes old), and "About 1.2 m from the left wall, 1.6 m in

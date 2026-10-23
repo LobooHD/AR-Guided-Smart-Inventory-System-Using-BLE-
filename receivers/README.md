@@ -31,8 +31,8 @@ service/    the locating service (Node, TypeScript)
    climbs. Save: the service places tools with the new layout from the next second, writes it
    back to `rooms.json`, and the dashboard's plan redraws within a few seconds.
 6. **Lay the marker down for the phone.** The app's AR arrow finds its bearings from the
-   printed marker (`gp-storage-marker`). Put it flat on the floor in the room's front-left
-   corner, the top of the print pointing into the room along the left wall; then the receivers'
+   printed marker: print `docs/setup/gp-storage-marker-A4.pdf` at 100%, so the square measures
+   180 mm. Put it flat on the floor in the room's front-left corner, the top of the print pointing into the room along the left wall; then the receivers'
    metres and the arrow's metres are the same. A marker that has to lie elsewhere is entered under
    "Marker" on the setup page (metres from that corner, and the degrees the top of the print is
    turned clockwise from "into the room"); it is saved as `marker: { x, z, heading }` in
