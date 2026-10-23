@@ -38,8 +38,8 @@ export function estimateDistance(rssi: number, model: Room["model"]): number {
 /** The best point for these readings, or null when fewer than three receivers heard the beacon. */
 export function locate(room: Room, heard: Heard[]): Position | null {
   const points = heard
-    .map((h) => ({ r: room.receivers.find((rc) => rc.id === h.receiverId), d: estimateDistance(h.rssi, room.model) }))
-    .filter((p): p is { r: NonNullable<typeof p.r>; d: number } => p.r !== undefined);
+    .map((h) => ({ r: room.receivers.find((rc) => rc.id === h.receiverId), d: estimateDistance(h.rssi, room.model), rssi: h.rssi }))
+    .filter((p): p is { r: NonNullable<typeof p.r>; d: number; rssi: number } => p.r !== undefined);
   if (points.length < MinReceivers) return null;
 
   // Start at the centre weighted towards the receivers that hear it best.
@@ -79,14 +79,21 @@ export function locate(room: Room, heard: Heard[]): Position | null {
   x = Math.min(bounds.maxX, Math.max(bounds.minX, x));
   z = Math.min(bounds.maxZ, Math.max(bounds.minZ, z));
 
-  let sq = 0;
-  for (const { r, d } of points) {
-    const e = Math.hypot(x - r.x, z - r.z) - d;
-    sq += e * e;
+  // How well the readings agree, scored in dB: what each receiver should hear from the fitted
+  // point against what it did hear. Metres would mislead here: in a room where the signal fades
+  // slowly, a few dB of noise is metres of distance, yet the point can still be right.
+  let sqMetres = 0, sqDb = 0;
+  for (const { r, d, rssi } of points) {
+    const dist = Math.hypot(x - r.x, z - r.z);
+    const e = dist - d;
+    sqMetres += e * e;
+    const expected = room.model.powerAt1m - 10 * room.model.exponent * Math.log10(Math.max(0.1, dist));
+    sqDb += (rssi - expected) ** 2;
   }
-  const residual = Math.sqrt(sq / points.length);
-  // A metre of disagreement is still fine; three metres means the room is lying to us.
-  const agreement = Math.max(0, 1 - residual / 3);
+  const residual = Math.sqrt(sqMetres / points.length);
+  const residualDb = Math.sqrt(sqDb / points.length);
+  // A few dB of disagreement is normal indoors; twelve means the room is lying to us.
+  const agreement = Math.max(0, 1 - residualDb / 12);
   const coverage = Math.min(1, points.length / 4);
   return { x, z, confidence: round(agreement * coverage), receivers: points.length, residualMetres: round(residual) };
 }
