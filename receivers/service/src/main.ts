@@ -1,12 +1,13 @@
 // Starts the locating service on the laptop: loads rooms.json, listens for the receivers, and
-// writes positions to Firestore once a second. See ../README.md.
+// writes positions to Firestore once a second. See ../README.md. http://localhost:8787/setup is
+// where a room is measured and laid out on the day; it saves back to rooms.json.
 //
 //   npm start                    rooms.json next to this folder, Firestore via GOOGLE_APPLICATION_CREDENTIALS
 //   DRY_RUN=1 npm start          no Firestore: positions only on GET /positions and in the log
 
 import { readFileSync } from "node:fs";
 import { firestorePositions, type PositionsStore } from "./positions-store.ts";
-import { validateRooms } from "./room.ts";
+import { saveRooms, validateRooms } from "./room.ts";
 import { makeServer } from "./server.ts";
 import { Tracker } from "./track.ts";
 
@@ -45,6 +46,10 @@ const server = makeServer({
     // Say hello once per receiver, so setting a room up shows each board coming online.
     if (!lastReport.has(id)) console.log(`${new Date().toISOString()} receiver ${id} is reporting`);
     lastReport.set(id, at);
+  },
+  onRoomsChanged: async (changed) => {
+    await saveRooms(roomsPath, changed);
+    await store.publishRooms(changed);
   },
   log: (line) => console.log(`${new Date().toISOString()} ${line}`),
 });

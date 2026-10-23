@@ -12,10 +12,11 @@ service/    the locating service (Node, TypeScript)
 
 ## Setting a room up
 
-1. **Measure the room.** Pick a corner as the origin, x along one wall, z along the other, in
-   metres. Fix each receiver high up (above head height, a corner each) and measure its x and z.
-2. **Fill in `service/rooms.json`** from `rooms.example.json`: the room's box, each receiver's id,
-   position and a key of at least 16 random characters (different per receiver).
+1. **Name the receivers.** Copy `rooms.example.json` to `service/rooms.json` and give each
+   receiver an id and a key of at least 16 random characters (different per receiver). The room's
+   size and where the receivers are can be guessed here; they are set for real on the day (step 5).
+2. **Fix the receivers** high up (above head height), one in each corner of the room, powered from
+   any USB charger. Note which board is in which corner.
 3. **Flash each receiver.** Copy `esp32/include/config.example.h` to `config.h`, set the Wi-Fi,
    the laptop's address, and that receiver's id and key, then `pio run -t upload` with the board on
    USB. `pio device monitor` shows it connecting and listening.
@@ -23,9 +24,16 @@ service/    the locating service (Node, TypeScript)
    receivers are reporting (`http://localhost:8787/positions` lists what it hears). For real,
    `GOOGLE_APPLICATION_CREDENTIALS=<service account file> npm start`; the file must never be
    committed (`.gitignore` already refuses it).
-5. **Calibrate once.** Put a beacon at three known spots for a minute each and compare
-   `/positions` with the truth. If positions are all too far from the receivers, raise
-   `powerAt1m` a few dB; if they bunch in the middle, lower `exponent` a little.
+5. **Lay the room out, in the room.** Open `http://localhost:8787/setup` on the laptop running
+   the service (only that laptop can; the rest of the Wi-Fi gets a refusal). Measure the room
+   with a tape, type its width and depth, and pick each board's corner as seen from the door.
+   The live readings tell the boards apart: stand next to one holding a beacon and its bar
+   climbs. Save: the service places tools with the new layout from the next second, writes it
+   back to `rooms.json`, and the dashboard's plan redraws within a few seconds.
+6. **Calibrate if needed.** Put a beacon at a couple of known spots for a minute each and compare
+   `/positions` with the truth. If positions are all too far from the receivers, raise the 1 m
+   reading (`powerAt1m`) a few dB; if they bunch in the middle, lower `exponent` a little. Both
+   are under "Signal model" on the setup page.
 
 ## What to expect
 

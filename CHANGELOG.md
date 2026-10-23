@@ -16,6 +16,11 @@ while tracking the beacon says "tool close" and "reached" next to the AR arrows.
 (supersedes ADR 0002).
 
 ### Added
+- Receivers service: a room is measured and laid out on the day, not in a file beforehand.
+  `http://localhost:8787/setup` (laptop only) takes the room's width and depth and which board
+  sits in which corner, with live signal bars to tell the boards apart; the service uses the
+  layout from the next second, saves it to `rooms.json`, and republishes the plan the dashboard
+  draws.
 - Fixed receivers locate the tools (ADR 0006). `receivers/esp32` is the firmware for an ESP32
   board that hears the beacons and reports signal strength once a second; `receivers/service` is
   the locating service for the laptop: it fits a position from three or more receivers (1 to

@@ -1,9 +1,11 @@
 // The HTTP side: receivers POST their reports here; GET /positions shows what the service thinks,
-// for setting a room up. Plain Node, no framework: two routes don't need one.
+// for setting a room up; GET /setup is the page where a room is measured and laid out at the
+// venue (PUT /rooms/:id is what it saves to). Plain Node, no framework: a few routes don't need one.
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { parseReport } from "./report.ts";
-import type { Room } from "./room.ts";
+import { applyLayout, publicRoom, type Room } from "./room.ts";
+import { setupPageHtml } from "./setup-page.ts";
 import type { Tracker } from "./track.ts";
 
 const MaxBodyBytes = 16 * 1024;
@@ -13,6 +15,8 @@ export type ServerOptions = {
   tracker: Tracker;
   /** Called after every accepted report; the receiver's last-seen time lives here. */
   onReport?: (receiverId: string, at: number) => void;
+  /** Called after a room's layout changed, to save it and tell the dashboard. */
+  onRoomsChanged?: (rooms: Room[]) => Promise<void>;
   log?: (line: string) => void;
 };
 
@@ -24,12 +28,33 @@ export function makeServer(options: ServerOptions): Server {
       if (req.method === "GET" && req.url === "/positions") return json(res, 200, options.tracker.tick(Date.now()));
       if (req.method === "GET" && req.url === "/readings") return json(res, 200, options.tracker.heard(Date.now()));
       if (req.method === "GET" && req.url === "/health") return json(res, 200, { ok: true });
+      // Setting a room up is done from the laptop the service runs on; the rest of the Wi-Fi can't move the walls.
+      if (req.url === "/setup" || req.url === "/rooms" || req.url?.startsWith("/rooms/")) {
+        if (!fromThisMachine(req)) return json(res, 403, { error: "setup is only available from the laptop running the service" });
+        if (req.method === "GET" && req.url === "/setup") return html(res, setupPageHtml());
+        if (req.method === "GET" && req.url === "/rooms") return json(res, 200, options.rooms.map(publicRoom));
+        if (req.method === "PUT" && req.url.startsWith("/rooms/")) return await layout(req, res, decodeURIComponent(req.url.slice("/rooms/".length)));
+      }
       json(res, 404, { error: "not found" });
     } catch (e) {
       log(`request failed: ${e instanceof Error ? e.message : String(e)}`);
       json(res, 500, { error: "failed" });
     }
   });
+
+  async function layout(req: IncomingMessage, res: ServerResponse, roomId: string): Promise<void> {
+    const room = options.rooms.find((r) => r.id === roomId);
+    if (!room) return json(res, 404, { error: "no such room" });
+    const body = await readBody(req);
+    if (body === null) return json(res, 413, { error: "too large" });
+    let parsed: unknown;
+    try { parsed = JSON.parse(body); } catch { return json(res, 400, { error: "bad json" }); }
+    const problems = applyLayout(room, parsed);
+    if (problems.length > 0) return json(res, 400, { error: "bad layout", problems });
+    log(`room ${room.id} laid out: ${room.bounds.maxX - room.bounds.minX} x ${room.bounds.maxZ - room.bounds.minZ} m, ${room.receivers.map((r) => `${r.id} at (${r.x}, ${r.z})`).join(", ")}`);
+    await options.onRoomsChanged?.(options.rooms);
+    json(res, 200, publicRoom(room));
+  }
 
   async function report(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const body = await readBody(req);
@@ -66,4 +91,14 @@ function readBody(req: IncomingMessage): Promise<string | null> {
 function json(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { "Content-Type": "application/json" });
   res.end(JSON.stringify(body));
+}
+
+function html(res: ServerResponse, body: string): void {
+  res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+  res.end(body);
+}
+
+function fromThisMachine(req: IncomingMessage): boolean {
+  const a = req.socket.remoteAddress ?? "";
+  return a === "127.0.0.1" || a === "::1" || a === "::ffff:127.0.0.1";
 }

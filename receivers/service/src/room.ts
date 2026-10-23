@@ -28,6 +28,77 @@ export type Room = {
 
 export type RoomsFile = { rooms: Room[] };
 
+/** A room as anyone may see it: the same, minus the receivers' keys. */
+export type PublicRoom = Omit<Room, "receivers"> & { receivers: { id: string; x: number; z: number }[] };
+
+/** What the setup page sends: the room measured and laid out at the venue. Receivers are placed, never added or removed. */
+export type Layout = {
+  name?: string;
+  bounds: Room["bounds"];
+  receivers: { id: string; x: number; z: number }[];
+  model?: SignalModel;
+};
+
+export function publicRoom(room: Room): PublicRoom {
+  return { ...room, receivers: room.receivers.map((r) => ({ id: r.id, x: r.x, z: r.z })) };
+}
+
+/**
+ * Applies a layout to a room, in place: the tracker and the report checks hold the same room object,
+ * so they see the new walls and corners from the next reading. Returns the problems found; with any,
+ * the room is left exactly as it was.
+ */
+export function applyLayout(room: Room, layout: unknown): string[] {
+  if (!layout || typeof layout !== "object") return ["the layout must be an object"];
+  const l = layout as Partial<Layout>;
+  const problems: string[] = [];
+
+  if (l.name !== undefined && (typeof l.name !== "string" || l.name.trim() === "")) problems.push("name is missing");
+  const b = l.bounds;
+  const boxOk = !!b && [b.minX, b.maxX, b.minZ, b.maxZ].every(Number.isFinite) && b.minX < b.maxX && b.minZ < b.maxZ;
+  if (!boxOk) problems.push("bounds must be a box with min < max");
+  const m = l.model;
+  if (m !== undefined && (!m || !Number.isFinite(m.powerAt1m) || m.powerAt1m >= 0 || !Number.isFinite(m.exponent) || m.exponent <= 0)) {
+    problems.push("model needs powerAt1m (negative dBm) and exponent (> 0)");
+  }
+
+  const placed = new Map<string, { x: number; z: number }>();
+  if (!Array.isArray(l.receivers)) {
+    problems.push("receivers must be a list");
+  } else {
+    for (const r of l.receivers) {
+      if (!r || typeof r.id !== "string" || !Number.isFinite(r.x) || !Number.isFinite(r.z)) { problems.push("receivers: each needs id, x and z"); continue; }
+      if (!room.receivers.some((known) => known.id === r.id)) { problems.push(`receivers: ${r.id} is not a receiver of this room`); continue; }
+      if (boxOk && b && (r.x < b.minX || r.x > b.maxX || r.z < b.minZ || r.z > b.maxZ)) problems.push(`receivers: ${r.id} is outside the room`);
+      for (const [otherId, other] of placed) if (other.x === r.x && other.z === r.z) problems.push(`receivers: ${otherId} and ${r.id} are in the same place`);
+      placed.set(r.id, { x: r.x, z: r.z });
+    }
+    const missing = room.receivers.filter((known) => !placed.has(known.id)).map((known) => known.id);
+    if (missing.length > 0) problems.push(`receivers: every receiver needs a place (missing ${missing.join(", ")})`);
+  }
+  if (problems.length > 0) return problems;
+
+  if (l.name !== undefined) room.name = l.name.trim();
+  room.bounds = { minX: b!.minX, maxX: b!.maxX, minZ: b!.minZ, maxZ: b!.maxZ };
+  if (m) room.model = { powerAt1m: m.powerAt1m, exponent: m.exponent };
+  for (const r of room.receivers) {
+    const p = placed.get(r.id)!;
+    r.x = p.x;
+    r.z = p.z;
+  }
+  return [];
+}
+
+/** Writes the rooms back as rooms.json (UTF-8, no byte-order mark), so a restart keeps the layout. */
+export async function saveRooms(path: string | URL, rooms: Room[]): Promise<void> {
+  const { writeFile, rename } = await import("node:fs/promises");
+  const { fileURLToPath } = await import("node:url");
+  const file = typeof path === "string" ? path : fileURLToPath(path);
+  // Written beside the file and renamed over it, so a crash mid-write can't leave half a rooms.json.
+  await writeFile(`${file}.tmp`, JSON.stringify({ rooms } satisfies RoomsFile, null, 2) + "\n", "utf8");
+  await rename(`${file}.tmp`, file);
+}
+
 /** Reads and checks a rooms file. Returns the problems found so a typo doesn't become a silent wrong map. */
 export function validateRooms(data: unknown): { rooms: Room[]; problems: string[] } {
   const problems: string[] = [];
