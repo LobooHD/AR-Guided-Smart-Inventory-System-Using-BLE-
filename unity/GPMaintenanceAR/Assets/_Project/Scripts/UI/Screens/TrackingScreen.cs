@@ -359,6 +359,29 @@ namespace GP.UI.Screens
             return ReceiverTarget.TryGet(_position, room, DateTime.UtcNow, out markerX, out markerZ);
         }
 
+        // Why the receivers' fix isn't being followed, for the log and the guidance panel.
+        private string ReceiverFallbackReason()
+        {
+            if (_positionBeaconId == null) return "the tool has no beacon";
+            if (_services.Positions == null) return "no positions source";
+            if (!_positionLoaded || _rooms == null) return "no answer from Firestore within 2 s";
+            if (_position == null) return "the receivers have never placed this tool";
+            if (_rooms.Count == 0 || !_rooms.ContainsKey(_position.RoomId ?? string.Empty)) return $"no plan for room '{_position.RoomId}'";
+            if (RoomPositionText.IsStale(_position, DateTime.UtcNow)) return $"the fix is stale ({RoomPositionText.Ago(_position.At, DateTime.UtcNow)})";
+            if (_position.Confidence < RoomPositionText.RoughlyFrom) return $"the fix is too vague (confidence {_position.Confidence:0.00})";
+            return "unknown";
+        }
+
+        // What the guidance panel says about the receivers when the beacon leads instead of them.
+        private string ReceiverFallbackNote()
+        {
+            if (_position == null || _rooms == null) return null;
+            var now = DateTime.UtcNow;
+            if (RoomPositionText.IsStale(_position, now)) return $"The receivers last placed it {RoomPositionText.Ago(_position.At, now)}, so the signal leads";
+            if (_position.Confidence < RoomPositionText.RoughlyFrom) return "The receivers aren't sure where it is, so the signal leads";
+            return null;
+        }
+
         // The arrow follows the receivers' dot while guiding to it. A fix gone stale or vague keeps
         // the last spot: the tool is most likely still there.
         private void RetargetArrow()
@@ -575,9 +598,12 @@ namespace GP.UI.Screens
                 if (session != _session) return;
                 if (TryReceiverTarget(out var markerX, out var markerZ, out var room))
                 {
+                    UnityEngine.Debug.Log($"GP: AR target from the receivers: ({markerX:0.00},{markerZ:0.00}) in {room.Name}");
                     StartAtReceivers(item, room, markerX, markerZ, session);
                     return;
                 }
+                // In the phone's log, so a walk that fell back can be explained afterwards.
+                UnityEngine.Debug.Log("GP: AR target not from the receivers: " + ReceiverFallbackReason());
 
                 if (location == null)
                 {
@@ -653,9 +679,12 @@ namespace GP.UI.Screens
         private void StartBeaconOnly(Equipment item, int session)
         {
             _beaconOnly = true;
-            _toolLocation.text = item.IsIssued
-                ? $"With {item.HolderName ?? "someone"} · found by its beacon"
-                : "No storage spot set · found by its beacon";
+            var note = ReceiverFallbackNote();
+            _toolLocation.text = note != null
+                ? note
+                : item.IsIssued
+                    ? $"With {item.HolderName ?? "someone"} · found by its beacon"
+                    : "No storage spot set · found by its beacon";
             SetVisible(_markerHint, false);
             SetVisible(_picker, false);
             SetVisible(_guidance, true);
