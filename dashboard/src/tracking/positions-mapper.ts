@@ -31,5 +31,12 @@ export function toRoomPlan(id: string, d: Data): RoomPlan | null {
         .filter((r): r is Data => typeof r === "object" && r !== null)
         .map((r) => ({ id: text(r.id) || "?", x: number(r.x), z: number(r.z) }))
     : [];
-  return { id, name: text(d.name).trim() || id, bounds, receivers };
+  return {
+    id,
+    name: text(d.name).trim() || id,
+    bounds,
+    receivers,
+    layout: d.layout === "auto" ? "auto" : "measured",
+    layoutResidualDb: typeof d.layoutResidualDb === "number" && Number.isFinite(d.layoutResidualDb) ? d.layoutResidualDb : null,
+  };
 }

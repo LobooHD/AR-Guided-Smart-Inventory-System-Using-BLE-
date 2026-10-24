@@ -72,6 +72,10 @@ export interface RoomPlan {
   name: string;
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   receivers: { id: string; x: number; z: number }[];
+  /** "auto": the boards measured the room themselves (good to about a metre); "measured": by hand. */
+  layout: "auto" | "measured";
+  /** With "auto": how well the boards' signals fit a rectangle, in dB; over 6 means a board is off its corner. */
+  layoutResidualDb: number | null;
 }
 
 /** A storage place from locations/{id}: where a tool is kept and where the AR arrow points. */

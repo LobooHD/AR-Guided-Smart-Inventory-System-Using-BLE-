@@ -176,13 +176,21 @@ export function createTrackingPage(ctx: { live: LiveData; openTool(id: string): 
     const tools = list.filter((p) => p.kind === "tool");
     const heard = tools.filter((p) => !isStale(p, now)).length;
     const phones = list.filter((p) => p.kind === "person" && !isStale(p, now)).length;
-    plansNote.textContent = `${plural(heard, "tool")} heard right now · ${tools.length - heard} not heard lately` + (phones > 0 ? ` · ${plural(phones, "phone")} in the rooms` : "");
+    // Every position old at once is the service, not the tools: it writes a still tool once a minute.
+    plansNote.textContent = list.every((p) => isStale(p, now))
+      ? "Nothing has been written for over two minutes: the locating service on the laptop is probably not running (start-service.bat)."
+      : `${plural(heard, "tool")} heard right now · ${tools.length - heard} not heard lately` + (phones > 0 ? ` · ${plural(phones, "phone")} in the rooms` : "");
 
     const plans = [...rooms.values()].map((room) => {
       const tools: PlanTool[] = list
         .filter((p) => p.roomId === room.id)
         .map((p) => ({ position: p, name: labelOf(p), equipmentId: toolOf(p)?.id ?? null }));
-      return el("div", { class: "plan-card" }, el("h3", {}, `${room.name} · ${plural(tools.filter((t) => t.position.kind === "tool").length, "tool")}`), renderRoomPlan(room, tools, now, ctx.openTool));
+      const laidOut = room.layout === "auto"
+        ? room.layoutResidualDb !== null && room.layoutResidualDb > 6
+          ? "Measured by its boards, but their signals don't make a rectangle: a board is probably off its corner."
+          : `Measured by its boards (${(room.bounds.maxX - room.bounds.minX).toFixed(1)} × ${(room.bounds.maxZ - room.bounds.minZ).toFixed(1)} m, good to about a metre).`
+        : "";
+      return el("div", { class: "plan-card" }, el("h3", {}, `${room.name} · ${plural(tools.filter((t) => t.position.kind === "tool").length, "tool")}`), laidOut ? el("p", { class: "muted small" }, laidOut) : "", renderRoomPlan(room, tools, now, ctx.openTool));
     });
 
     keepFocus(plansHost, () => plansHost.replaceChildren(
