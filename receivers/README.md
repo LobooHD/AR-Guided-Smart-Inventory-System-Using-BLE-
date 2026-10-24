@@ -24,13 +24,22 @@ service/    the locating service (Node, TypeScript)
    receivers are reporting (`http://localhost:8787/positions` lists what it hears). For real,
    `GOOGLE_APPLICATION_CREDENTIALS=<service account file> npm start`; the file must never be
    committed (`.gitignore` already refuses it).
-5. **Lay the room out, in the room.** Open `http://localhost:8787/setup` on the laptop running
+5. **Or let the boards lay it out.** Each board also broadcasts as a beacon (major 3, minor =
+   its number), so the boards hear each other. Once in a room whose size you did tape (step 6),
+   the service works out how loud a board is at 1 m and how the signal fades, and saves it at the
+   top of `rooms.json` as `boards`. From then on, any room set to `"layout": "auto"` (on the
+   setup page or in `rooms.json`) is measured by the boards themselves: tape them high in the
+   corners in order, r1 front-left then r2, r3, r4 clockwise seen from the door, plug them in,
+   and within a minute the room's width, depth and corners follow their signals (`GET /layout`
+   shows the fit). Expect the size to be right to about a metre; a taped room is better when
+   there is time for a tape. A board off its corner shows as a bad fit in the log.
+6. **Lay the room out, in the room.** Open `http://localhost:8787/setup` on the laptop running
    the service (only that laptop can; the rest of the Wi-Fi gets a refusal). Measure the room
    with a tape, type its width and depth, and pick each board's corner as seen from the door.
    The live readings tell the boards apart: stand next to one holding a beacon and its bar
    climbs. Save: the service places tools with the new layout from the next second, writes it
    back to `rooms.json`, and the dashboard's plan redraws within a few seconds.
-6. **Calibrate the signal model** (20 minutes, every new room). Both numbers are under "Signal
+7. **Calibrate the signal model** (20 minutes, every new room). Both numbers are under "Signal
    model" on the setup page, and the formula is distance = 10^((powerAt1m - rssi) / (10 x exponent)).
    - Hold a beacon, out in the open, 1 m from one board for a minute: that board's number on the
      setup page is `powerAt1m` (about -63 on 18 October).
