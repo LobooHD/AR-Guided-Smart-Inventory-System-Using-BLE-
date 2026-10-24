@@ -16,8 +16,12 @@ import type { Room } from "./room.ts";
 const WindowMs = 60_000;
 /** Pairs need this many readings in the window before the fit trusts them. */
 const MinReadings = 5;
-/** The fit is only applied when the six signals agree to within this (dB). */
-export const MaxResidualDb = 6;
+/**
+ * The fit is only applied when the six signals agree to within this (dB). A bare room fits to
+ * 2 or 3 dB; a furnished one (couches, a TV on one wall) sits at 7 or 8 and is still about a
+ * metre right, which beats keeping another room's size. Past this a board is off its corner.
+ */
+export const MaxResidualDb = 9;
 const MinSideMetres = 2;
 const MaxSideMetres = 30;
 

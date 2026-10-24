@@ -113,7 +113,7 @@ describe("fitRectangle", () => {
   it("says when the signals don't make a rectangle", () => {
     // A board that isn't in its corner: r4 hears everyone as if it were in the middle.
     const pairs = [];
-    for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) pairs.push({ a, b, rssi: rssiBetween(a, b, 3.9, 6.5, -55, 2.4) + (b === 3 ? 16 : 0) });
+    for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) pairs.push({ a, b, rssi: rssiBetween(a, b, 3.9, 6.5, -55, 2.4) + (b === 3 ? 24 : 0) });
     const fit = fitRectangle(pairs, -55, 2.4);
     expect(fit.residualDb).toBeGreaterThan(MaxResidualDb);
     expect(fit.dropped).toBeNull();
