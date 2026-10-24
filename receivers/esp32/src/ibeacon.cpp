@@ -33,3 +33,41 @@ std::string beaconId(const IBeacon& beacon) {
     snprintf(tail, sizeof tail, ":%u:%u", beacon.major, beacon.minor);
     return beacon.uuid + tail;
 }
+
+namespace {
+int hexValue(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    return -1;
+}
+}  // namespace
+
+std::vector<unsigned char> buildIBeacon(const std::string& uuid, unsigned major, unsigned minor, signed char measuredPower) {
+    std::vector<unsigned char> bytes;
+    bytes.reserve(kIBeaconLength);
+    bytes.push_back(0x4C);
+    bytes.push_back(0x00);
+    bytes.push_back(0x02);
+    bytes.push_back(0x15);
+    int digits = 0, high = -1;
+    for (char c : uuid) {
+        if (c == '-') continue;
+        int v = hexValue(c);
+        if (v < 0) return {};
+        if (high < 0) {
+            high = v;
+        } else {
+            bytes.push_back(static_cast<unsigned char>((high << 4) | v));
+            high = -1;
+        }
+        digits++;
+    }
+    if (digits != 32) return {};
+    bytes.push_back(static_cast<unsigned char>(major >> 8));
+    bytes.push_back(static_cast<unsigned char>(major & 0xFF));
+    bytes.push_back(static_cast<unsigned char>(minor >> 8));
+    bytes.push_back(static_cast<unsigned char>(minor & 0xFF));
+    bytes.push_back(static_cast<unsigned char>(measuredPower));
+    return bytes;
+}

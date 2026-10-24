@@ -1,0 +1,106 @@
+import { describe, expect, it } from "vitest";
+import { LayoutFitter, boardNumber, calibrateBoards, cornersOf, fitRectangle, MaxResidualDb } from "./layout.ts";
+import type { Room } from "./room.ts";
+
+const room: Room = {
+  id: "workshop",
+  name: "Workshop",
+  bounds: { minX: 0, maxX: 1, minZ: 0, maxZ: 1 },
+  receivers: [
+    { id: "r1", key: "k1k1k1k1k1k1k1k1", x: 0, z: 0 },
+    { id: "r2", key: "k2k2k2k2k2k2k2k2", x: 0, z: 0 },
+    { id: "r3", key: "k3k3k3k3k3k3k3k3", x: 0, z: 0 },
+    { id: "r4", key: "k4k4k4k4k4k4k4k4", x: 0, z: 0 },
+  ],
+  model: { powerAt1m: -60, exponent: 2 },
+};
+
+// What one board hears of another across a room this size, with the boards in the corners.
+function rssiBetween(a: number, b: number, width: number, depth: number, power: number, exponent: number): number {
+  const corners = cornersOf(width, depth, 4);
+  const metres = Math.hypot(corners[a]!.x - corners[b]!.x, corners[a]!.z - corners[b]!.z);
+  return Math.round(power - 10 * exponent * Math.log10(metres));
+}
+
+function hearEachOther(fitter: LayoutFitter, width: number, depth: number, power: number, exponent: number, seconds: number, noise: number[] = []) {
+  let i = 0;
+  for (let s = 1; s <= seconds; s++) {
+    for (let a = 0; a < 4; a++) {
+      for (let b = 0; b < 4; b++) {
+        if (a === b) continue;
+        fitter.add(`r${a + 1}`, b + 1, rssiBetween(a, b, width, depth, power, exponent) + (noise[i++ % noise.length] ?? 0), s * 1000);
+      }
+    }
+  }
+}
+
+describe("boardNumber", () => {
+  it("is the number in the receiver's id", () => {
+    expect(boardNumber("r2")).toBe(2);
+    expect(boardNumber("board-12")).toBe(12);
+    expect(boardNumber("door")).toBe(0);
+  });
+});
+
+describe("fitRectangle", () => {
+  it("finds the room's size from six clean signals", () => {
+    const pairs = [];
+    for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) pairs.push({ a, b, rssi: rssiBetween(a, b, 3.9, 6.5, -55, 2.4) });
+    const fit = fitRectangle(pairs, -55, 2.4);
+    expect(fit.width).toBeCloseTo(3.9, 0);
+    expect(fit.depth).toBeCloseTo(6.5, 0);
+    expect(fit.residualDb).toBeLessThan(1);
+  });
+
+  it("still gives a size with three boards", () => {
+    const pairs = [0, 1, 2].flatMap((a) => [0, 1, 2].filter((b) => b > a).map((b) => ({ a, b, rssi: rssiBetween(a, b, 4, 6, -55, 2.4) })));
+    const fit = fitRectangle(pairs, -55, 2.4);
+    expect(fit.width).toBeCloseTo(4, 0);
+    expect(fit.depth).toBeCloseTo(6, 0);
+  });
+
+  it("says when the signals don't make a rectangle", () => {
+    // A board that isn't in its corner: r4 hears everyone as if it were in the middle.
+    const pairs = [];
+    for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) pairs.push({ a, b, rssi: rssiBetween(a, b, 3.9, 6.5, -55, 2.4) + (b === 3 ? 12 : 0) });
+    expect(fitRectangle(pairs, -55, 2.4).residualDb).toBeGreaterThan(MaxResidualDb);
+  });
+});
+
+describe("calibrateBoards", () => {
+  it("finds how loud a board is at 1 m from a room measured by hand", () => {
+    const pairs = [];
+    for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) pairs.push({ a, b, rssi: rssiBetween(a, b, 3.9, 6.5, -55, 2.4) });
+    const c = calibrateBoards(pairs, 3.9, 6.5)!;
+    expect(c).not.toBeNull();
+    expect(Math.abs(c.boardPowerAt1m + 55)).toBeLessThanOrEqual(2);
+    expect(Math.abs(c.exponent - 2.4)).toBeLessThan(0.3);
+  });
+});
+
+describe("LayoutFitter", () => {
+  it("needs a few seconds of readings before it fits", () => {
+    const fitter = new LayoutFitter();
+    hearEachOther(fitter, 3.9, 6.5, -55, 2.4, 2);
+    expect(fitter.fit(room, 2000, -55, 2.4)).toBeNull();
+  });
+
+  it("fits the room from noisy board-to-board readings", () => {
+    const fitter = new LayoutFitter();
+    hearEachOther(fitter, 3.9, 6.5, -55, 2.4, 30, [3, -4, 5, -3, 0, 4, -5, 2]);
+    const fit = fitter.fit(room, 30_000, -55, 2.4)!;
+    expect(fit).not.toBeNull();
+    expect(Math.abs(fit.width - 3.9)).toBeLessThan(1);
+    expect(Math.abs(fit.depth - 6.5)).toBeLessThan(1.5);
+    expect(fit.pairs).toBe(6);
+  });
+
+  it("forgets readings older than a minute, so a moved board is noticed", () => {
+    const fitter = new LayoutFitter();
+    hearEachOther(fitter, 3.9, 6.5, -55, 2.4, 30);
+    expect(fitter.fit(room, 30_000, -55, 2.4)!.width).toBeCloseTo(3.9, 0);
+    // Later the boards are in a bigger room; the old readings have aged out.
+    for (let s = 100; s <= 130; s++) for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) if (a !== b) fitter.add(`r${a + 1}`, b + 1, rssiBetween(a, b, 8, 12, -55, 2.4), s * 1000);
+    expect(fitter.fit(room, 130_000, -55, 2.4)!.width).toBeCloseTo(8, 0);
+  });
+});

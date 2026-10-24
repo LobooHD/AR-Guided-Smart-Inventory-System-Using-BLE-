@@ -6,8 +6,9 @@
 //   DRY_RUN=1 npm start          no Firestore: positions only on GET /positions and in the log
 
 import { readFileSync } from "node:fs";
+import { calibrateBoards, cornersOf, LayoutFitter, MaxResidualDb } from "./layout.ts";
 import { firestorePositions, type PositionsStore } from "./positions-store.ts";
-import { saveRooms, validateRooms } from "./room.ts";
+import { boardsModelOf, saveRooms, validateRooms, type BoardsModel } from "./room.ts";
 import { makeServer } from "./server.ts";
 import { Tracker } from "./track.ts";
 
@@ -28,6 +29,9 @@ if (problems.length > 0) {
   console.error(`rooms.json has problems:\n  - ${problems.join("\n  - ")}`);
   process.exit(1);
 }
+// How loud a board is at 1 m and how the signal fades between boards: known once a taped room
+// has been calibrated, and needed before any room can be laid out by the boards alone.
+let boards: BoardsModel | undefined = boardsModelOf(raw);
 
 const dryRun = process.env.DRY_RUN === "1";
 // The Firestore emulator needs no service account (firebase-admin picks FIRESTORE_EMULATOR_HOST up itself).
@@ -40,17 +44,24 @@ const store: PositionsStore = dryRun ? { async publish() {}, async publishRooms(
 store.publishRooms(rooms).catch((e) => console.error(`Couldn't write the room plans: ${e instanceof Error ? e.message : e}`));
 
 const tracker = new Tracker(rooms);
+const layoutFitter = new LayoutFitter();
 const lastReport = new Map<string, number>();
 const server = makeServer({
   rooms,
   tracker,
+  layoutFitter,
+  layoutStatus: () => rooms.map((room) => {
+    const pairs = layoutFitter.pairs(room, Date.now());
+    const fit = boards ? layoutFitter.fit(room, Date.now(), boards.powerAt1m, boards.exponent) : null;
+    return { room: room.id, layout: room.layout ?? "measured", boards: boards ?? null, pairsHeard: pairs.length, fit };
+  }),
   onReport: (id, at) => {
     // Say hello once per receiver, so setting a room up shows each board coming online.
     if (!lastReport.has(id)) console.log(`${new Date().toISOString()} receiver ${id} is reporting`);
     lastReport.set(id, at);
   },
   onRoomsChanged: async (changed) => {
-    await saveRooms(roomsPath, changed);
+    await saveRooms(roomsPath, changed, boards);
     await store.publishRooms(changed);
   },
   log: (line) => console.log(`${new Date().toISOString()} ${line}`),
@@ -62,6 +73,39 @@ setInterval(() => {
   store.publish(positions, now).catch((e) => console.error(`Firestore write failed: ${e instanceof Error ? e.message : e}`));
   if (dryRun) for (const p of positions) console.log(`${p.beacon} in ${p.roomId} at (${p.x.toFixed(1)}, ${p.z.toFixed(1)}) confidence ${p.confidence}`);
 }, 1000);
+
+// Every half minute the boards' own signals are looked at. In a room taped by hand they calibrate
+// the boards (once); in a room on "auto" they set its size, so nobody measures anything.
+setInterval(async () => {
+  const now = Date.now();
+  for (const room of rooms) {
+    const pairs = layoutFitter.pairs(room, now);
+    if (pairs.length < 3) continue;
+    if (room.layout !== "auto") {
+      if (boards) continue;
+      const width = room.bounds.maxX - room.bounds.minX, depth = room.bounds.maxZ - room.bounds.minZ;
+      const c = calibrateBoards(pairs, width, depth);
+      if (!c) { console.log(`${new Date().toISOString()} boards in ${room.name}: signals don't fit a ${width} x ${depth} m room yet`); continue; }
+      boards = { powerAt1m: c.boardPowerAt1m, exponent: c.exponent };
+      console.log(`${new Date().toISOString()} boards calibrated in ${room.name}: ${c.boardPowerAt1m} dBm at 1 m, fade ${c.exponent} (residual ${c.residualDb} dB); saved`);
+      await saveRooms(roomsPath, rooms, boards).catch((e) => console.error(`Couldn't save rooms.json: ${e instanceof Error ? e.message : e}`));
+      continue;
+    }
+    if (!boards) { console.warn(`${room.name} is on auto layout but the boards aren't calibrated yet: tape a room, set its size on /setup with layout "measured", and wait a minute`); continue; }
+    const fit = layoutFitter.fit(room, now, boards.powerAt1m, boards.exponent);
+    if (!fit) continue;
+    if (fit.residualDb > MaxResidualDb) { console.warn(`${new Date().toISOString()} ${room.name}: boards' signals don't make a rectangle (residual ${fit.residualDb} dB); is one off its corner?`); continue; }
+    const moved = Math.abs(fit.width - (room.bounds.maxX - room.bounds.minX)) > 0.3 || Math.abs(fit.depth - (room.bounds.maxZ - room.bounds.minZ)) > 0.3;
+    room.layoutResidualDb = fit.residualDb;
+    if (!moved) continue;
+    room.bounds = { minX: 0, maxX: fit.width, minZ: 0, maxZ: fit.depth };
+    const corners = cornersOf(fit.width, fit.depth, room.receivers.length);
+    room.receivers.forEach((r, i) => { r.x = corners[i]!.x; r.z = corners[i]!.z; });
+    console.log(`${new Date().toISOString()} ${room.name} measured by its boards: ${fit.width} x ${fit.depth} m (residual ${fit.residualDb} dB, ${fit.pairs} pairs)`);
+    await saveRooms(roomsPath, rooms, boards).catch((e) => console.error(`Couldn't save rooms.json: ${e instanceof Error ? e.message : e}`));
+    await store.publishRooms(rooms).catch((e) => console.error(`Couldn't write the room plans: ${e instanceof Error ? e.message : e}`));
+  }
+}, 30_000);
 
 // Once a minute, say which receivers have gone quiet; a dead receiver is the usual reason positions drift.
 setInterval(() => {

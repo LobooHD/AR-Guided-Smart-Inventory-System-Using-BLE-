@@ -3,6 +3,8 @@
 // venue (PUT /rooms/:id is what it saves to). Plain Node, no framework: a few routes don't need one.
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { kindOf, minorOf } from "./beacon-kind.ts";
+import type { LayoutFitter } from "./layout.ts";
 import { parseReport } from "./report.ts";
 import { applyLayout, publicRoom, type Room } from "./room.ts";
 import { setupPageHtml } from "./setup-page.ts";
@@ -13,6 +15,10 @@ const MaxBodyBytes = 16 * 1024;
 export type ServerOptions = {
   rooms: Room[];
   tracker: Tracker;
+  /** Gets what each board heard of the other boards, for the room's own measurement. */
+  layoutFitter?: LayoutFitter;
+  /** What the boards say the rooms look like right now, for GET /layout. */
+  layoutStatus?: () => unknown;
   /** Called after every accepted report; the receiver's last-seen time lives here. */
   onReport?: (receiverId: string, at: number) => void;
   /** Called after a room's layout changed, to save it and tell the dashboard. */
@@ -27,6 +33,7 @@ export function makeServer(options: ServerOptions): Server {
       if (req.method === "POST" && req.url === "/report") return await report(req, res);
       if (req.method === "GET" && req.url === "/positions") return json(res, 200, options.tracker.tick(Date.now()));
       if (req.method === "GET" && req.url === "/readings") return json(res, 200, options.tracker.heard(Date.now()));
+      if (req.method === "GET" && req.url === "/layout") return json(res, 200, options.layoutStatus?.() ?? []);
       if (req.method === "GET" && req.url === "/health") return json(res, 200, { ok: true });
       // Setting a room up is done from the laptop the service runs on; the rest of the Wi-Fi can't move the walls.
       if (req.url === "/setup" || req.url === "/rooms" || req.url?.startsWith("/rooms/")) {
@@ -69,6 +76,9 @@ export function makeServer(options: ServerOptions): Server {
     }
     const now = Date.now();
     options.tracker.add(result.room.id, result.report.receiverId, result.report.readings, now);
+    for (const r of result.report.readings) {
+      if (kindOf(r.beacon) === "board") options.layoutFitter?.add(result.report.receiverId, minorOf(r.beacon), r.rssi, now);
+    }
     options.onReport?.(result.report.receiverId, now);
     json(res, 200, { ok: true });
   }

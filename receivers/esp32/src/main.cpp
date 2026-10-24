@@ -1,6 +1,8 @@
 // A fixed receiver (ADR-0006): listens for the project's beacons all the time and, once a second,
 // tells the locating service how strongly it heard each one. It never connects to a beacon and
-// never writes anything itself; the service does the locating.
+// never writes anything itself; the service does the locating. It also broadcasts as a beacon of
+// its own (major 3, minor = its number), so the other boards hear it and the service can work
+// out the room's size from the boards alone, with nothing measured by hand.
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -19,6 +21,44 @@
 namespace {
 const unsigned long kReportEveryMs = 1000;
 const size_t kMaxBeacons = 64;
+// Boards broadcast with major 3; tools are major 1, phones major 2.
+const unsigned kBoardMajor = 3;
+const signed char kMeasuredPower = -59;
+
+// The number in the receiver's id ("r2" -> 2) is the minor it broadcasts; 0 means no number,
+// and then the board stays quiet.
+unsigned boardNumber() {
+    unsigned n = 0;
+    for (const char* p = RECEIVER_ID; *p; p++) {
+        if (*p >= '0' && *p <= '9') n = n * 10 + (*p - '0');
+    }
+    return n;
+}
+
+// Non-connectable adverts every 100 ms, like the tools' beacons: the other boards take the
+// median of a second's worth, the same as for any beacon.
+void startAdvertising() {
+    unsigned minor = boardNumber();
+    if (minor == 0 || minor > 0xFFFF) {
+        Serial.println("advert: receiver id has no number, not broadcasting");
+        return;
+    }
+    std::vector<unsigned char> frame = buildIBeacon(PROJECT_UUID, kBoardMajor, minor, kMeasuredPower);
+    if (frame.empty()) {
+        Serial.println("advert: bad PROJECT_UUID, not broadcasting");
+        return;
+    }
+    NimBLEAdvertisementData data;
+    data.setFlags(BLE_HS_ADV_F_BREDR_UNSUP);
+    data.setManufacturerData(frame.data(), frame.size());
+    NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
+    adv->setAdvertisementData(data);
+    adv->setConnectableMode(BLE_GAP_CONN_MODE_NON);
+    adv->setMinInterval(160);  // units of 0.625 ms: 100 ms
+    adv->setMaxInterval(160);
+    if (adv->start()) Serial.printf("advert: broadcasting as board %u\n", minor);
+    else Serial.println("advert: could not start");
+}
 
 // Readings heard since the last report, per beacon id. Filled from the scan callback, drained on
 // the main loop; the lock keeps the two apart.
@@ -162,6 +202,7 @@ void setup() {
     scan->setInterval(100);
     scan->setWindow(99);
     scan->start(0, false, true);
+    startAdvertising();
     Serial.printf("receiver %s listening\n", RECEIVER_ID);
 }
 

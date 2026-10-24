@@ -48,6 +48,8 @@ export class Tracker {
   /** One receiver's report, as it arrives. */
   add(roomId: string, receiverId: string, readings: Reading[], at: number): void {
     for (const r of readings) {
+      // A board heard another board: that is for the room's layout, never a dot on the map.
+      if (kindOf(r.beacon) === "board") continue;
       const key = `${roomId}/${r.beacon}`;
       let w = this.windows.get(key);
       if (!w) this.windows.set(key, (w = new Map()));

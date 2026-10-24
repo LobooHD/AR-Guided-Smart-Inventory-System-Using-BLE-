@@ -35,9 +35,25 @@ export type Room = {
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   receivers: Receiver[];
   model: SignalModel;
+  /**
+   * "auto": the boards measure the room (layout.ts) and bounds and receivers follow them, with
+   * the boards taped in the corners in order (r1 front-left, then clockwise from the door).
+   * "measured" (the default): bounds and receivers are what the setup page or this file says.
+   */
+  layout?: "auto" | "measured";
+  /** How well the auto layout fits, when it is in use (dB; under 6 is usable). */
+  layoutResidualDb?: number;
 };
 
-export type RoomsFile = { rooms: Room[] };
+/**
+ * How loud a board reads 1 m from another board, and how fast the signal fades between boards,
+ * measured once in a room whose size was taped (layout.ts calibrateBoards) and then used in
+ * every room that is laid out automatically. Lives at the top of rooms.json, since it is about
+ * the boards, not a room.
+ */
+export type BoardsModel = { powerAt1m: number; exponent: number };
+
+export type RoomsFile = { rooms: Room[]; boards?: BoardsModel };
 
 /** A room as anyone may see it: the same, minus the receivers' keys. */
 export type PublicRoom = Omit<Room, "receivers"> & { receivers: { id: string; x: number; z: number; hearsLowDb?: number }[] };
@@ -48,6 +64,7 @@ export type Layout = {
   bounds: Room["bounds"];
   receivers: { id: string; x: number; z: number; hearsLowDb?: number }[];
   model?: SignalModel;
+  layout?: "auto" | "measured";
 };
 
 export function publicRoom(room: Room): PublicRoom {
@@ -97,6 +114,7 @@ export function applyLayout(room: Room, layout: unknown): string[] {
   if (l.name !== undefined) room.name = l.name.trim();
   room.bounds = { minX: b!.minX, maxX: b!.maxX, minZ: b!.minZ, maxZ: b!.maxZ };
   if (m) room.model = { powerAt1m: m.powerAt1m, exponent: m.exponent, ...(personPower !== undefined ? { personPowerAt1m: personPower } : {}) };
+  if (l.layout === "auto" || l.layout === "measured") room.layout = l.layout;
   for (const r of room.receivers) {
     const p = placed.get(r.id)!;
     r.x = p.x;
@@ -108,13 +126,20 @@ export function applyLayout(room: Room, layout: unknown): string[] {
 }
 
 /** Writes the rooms back as rooms.json (UTF-8, no byte-order mark), so a restart keeps the layout. */
-export async function saveRooms(path: string | URL, rooms: Room[]): Promise<void> {
+export async function saveRooms(path: string | URL, rooms: Room[], boards?: BoardsModel): Promise<void> {
   const { writeFile, rename } = await import("node:fs/promises");
   const { fileURLToPath } = await import("node:url");
   const file = typeof path === "string" ? path : fileURLToPath(path);
   // Written beside the file and renamed over it, so a crash mid-write can't leave half a rooms.json.
-  await writeFile(`${file}.tmp`, JSON.stringify({ rooms } satisfies RoomsFile, null, 2) + "\n", "utf8");
+  await writeFile(`${file}.tmp`, JSON.stringify({ rooms, ...(boards ? { boards } : {}) } satisfies RoomsFile, null, 2) + "\n", "utf8");
   await rename(`${file}.tmp`, file);
+}
+
+/** The boards' constants from a rooms file, when it has usable ones. */
+export function boardsModelOf(data: unknown): BoardsModel | undefined {
+  const b = (data as { boards?: Partial<BoardsModel> } | null)?.boards;
+  if (!b || !Number.isFinite(b.powerAt1m) || b.powerAt1m! >= 0 || !Number.isFinite(b.exponent) || b.exponent! <= 0) return undefined;
+  return { powerAt1m: b.powerAt1m!, exponent: b.exponent! };
 }
 
 /** Reads and checks a rooms file. Returns the problems found so a typo doesn't become a silent wrong map. */
@@ -141,6 +166,7 @@ export function validateRooms(data: unknown): { rooms: Room[]; problems: string[
     if (m?.personPowerAt1m !== undefined && (!Number.isFinite(m.personPowerAt1m) || m.personPowerAt1m >= 0)) {
       problems.push(`${where}.model.personPowerAt1m must be negative dBm`);
     }
+    if (room.layout !== undefined && room.layout !== "auto" && room.layout !== "measured") problems.push(`${where}.layout must be "auto" or "measured"`);
     if (!Array.isArray(room.receivers) || room.receivers.length < 3) {
       problems.push(`${where} needs at least three receivers to place a tool`);
     } else {
