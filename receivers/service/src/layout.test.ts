@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LayoutFitter, boardNumber, calibrateBoards, cornersOf, fitRectangle, MaxResidualDb } from "./layout.ts";
+import { allPairs, LayoutFitter, boardNumber, calibrateBoards, cornersOf, fitRectangle, MaxResidualDb } from "./layout.ts";
 import type { Room } from "./room.ts";
 
 const room: Room = {
@@ -33,6 +33,13 @@ function hearEachOther(fitter: LayoutFitter, width: number, depth: number, power
     }
   }
 }
+
+describe("allPairs", () => {
+  it("counts the pairs the boards make", () => {
+    expect(allPairs(4)).toBe(6);
+    expect(allPairs(3)).toBe(3);
+  });
+});
 
 describe("boardNumber", () => {
   it("is the number in the receiver's id", () => {

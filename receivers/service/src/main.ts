@@ -6,7 +6,7 @@
 //   DRY_RUN=1 npm start          no Firestore: positions only on GET /positions and in the log
 
 import { readFileSync } from "node:fs";
-import { calibrateBoards, cornersOf, LayoutFitter, MaxResidualDb } from "./layout.ts";
+import { allPairs, calibrateBoards, cornersOf, LayoutFitter, MaxResidualDb } from "./layout.ts";
 import { firestorePositions, type PositionsStore } from "./positions-store.ts";
 import { boardsModelOf, saveRooms, validateRooms, type BoardsModel } from "./room.ts";
 import { makeServer } from "./server.ts";
@@ -83,6 +83,9 @@ setInterval(async () => {
     if (pairs.length < 3) continue;
     if (room.layout !== "auto") {
       if (boards) continue;
+      // Only with every board in its corner and heard by every other: calibrating from a board
+      // lying on the desk while it is flashed would bake that in for every room after.
+      if (pairs.length < allPairs(room.receivers.length)) continue;
       const width = room.bounds.maxX - room.bounds.minX, depth = room.bounds.maxZ - room.bounds.minZ;
       const c = calibrateBoards(pairs, width, depth);
       if (!c) { console.log(`${new Date().toISOString()} boards in ${room.name}: signals don't fit a ${width} x ${depth} m room yet`); continue; }
