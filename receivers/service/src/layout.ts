@@ -88,7 +88,11 @@ export class LayoutFitter {
     return fitRectangle(pairs, boardPowerAt1m, exponent);
   }
 
-  /** Each pair of the room's boards that has heard each other lately, with the median signal between them. */
+  /**
+   * Each pair of the room's boards that has heard each other lately, with the median signal
+   * between them, each board's reading corrected by how it hears (hearsLowDb, which
+   * hearingOffsets can set from the boards' own reciprocity).
+   */
   pairs(room: Room, now: number): { a: number; b: number; rssi: number }[] {
     const boards = room.receivers;
     if (boards.length < 3 || boards.length > 4) return [];
@@ -97,12 +101,47 @@ export class LayoutFitter {
     for (let a = 0; a < boards.length; a++) {
       for (let b = a + 1; b < boards.length; b++) {
         if (corners[a]! < 0 || corners[b]! < 0) continue;
-        const both = [...this.recent(boards[a]!.id, boardNumber(boards[b]!.id), now), ...this.recent(boards[b]!.id, boardNumber(boards[a]!.id), now)];
+        const both = [
+          ...this.recent(boards[a]!.id, boardNumber(boards[b]!.id), now).map((r) => r + (boards[a]!.hearsLowDb ?? 0)),
+          ...this.recent(boards[b]!.id, boardNumber(boards[a]!.id), now).map((r) => r + (boards[b]!.hearsLowDb ?? 0)),
+        ];
         if (both.length < MinReadings) continue;
         pairs.push({ a: corners[a]!, b: corners[b]!, rssi: median(both) });
       }
     }
     return pairs;
+  }
+
+  /**
+   * How much each board hears above or below the others, in dB, from reciprocity: the boards
+   * transmit alike, so when A hears B 10 dB louder than B hears A, A's ear is 10 dB keener (or
+   * sits better). With every board hearing every other, the offsets come out exactly, summing
+   * to zero. Returned as hearsLowDb per board id (positive = hears low), or null until every
+   * direction has been heard. A board on metal or behind a door frame shows up here by itself.
+   */
+  hearingOffsets(room: Room, now: number): Map<string, number> | null {
+    const boards = room.receivers;
+    if (boards.length < 3) return null;
+    const heard = new Map<string, number>(); // "a|b" -> median of what a heard of b, uncorrected
+    for (const a of boards) {
+      for (const b of boards) {
+        if (a === b) continue;
+        const list = this.recent(a.id, boardNumber(b.id), now);
+        if (list.length < MinReadings) return null;
+        heard.set(`${a.id}|${b.id}`, median(list));
+      }
+    }
+    const offsets = new Map<string, number>();
+    for (const a of boards) {
+      let sum = 0;
+      for (const b of boards) {
+        if (a === b) continue;
+        sum += heard.get(`${a.id}|${b.id}`)! - heard.get(`${b.id}|${a.id}`)!;
+      }
+      // A board that hears everyone louder than it is heard hears high: its hearsLowDb is negative.
+      offsets.set(a.id, Math.round(-sum / boards.length));
+    }
+    return offsets;
   }
 
   private recent(hearerId: string, heardNumber: number, now: number): number[] {
