@@ -30,7 +30,8 @@ if not exist node_modules (
 
 :loop
 echo [%date% %time%] starting the locating service
-call npm start
+rem "dev" restarts the service by itself whenever its code changes, so a fix never needs this window closed.
+call npm run dev
 echo [%date% %time%] the service stopped (exit code %errorlevel%); starting again in 3 s. Close this window to stop.
 timeout /t 3 /nobreak >nul
 goto loop

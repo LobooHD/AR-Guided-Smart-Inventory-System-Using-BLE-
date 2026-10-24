@@ -43,7 +43,7 @@ describe("Tracker", () => {
     hear(t, 5, 7, 2000);
     const [after] = t.tick(2000);
     // Part of the way there after one second, not all of it.
-    expect(after!.x).toBeGreaterThan(1.2);
+    expect(after!.x).toBeGreaterThan(1.1);
     expect(after!.x).toBeLessThan(4);
     for (let s = 3; s < 20; s++) { hear(t, 5, 7, s * 1000); t.tick(s * 1000); }
     const [settled] = t.tick(20_000);

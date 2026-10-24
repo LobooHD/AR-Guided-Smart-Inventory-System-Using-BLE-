@@ -21,8 +21,18 @@ export type Tracked = Position & { beacon: string; roomId: string; at: number };
 const KeepMs = 8_000;
 /** Readings this old still count towards a receiver's median. */
 const WindowMs = 6_000;
-/** How much of a new estimate goes into the shown position each second (0 to 1). */
-const Smoothing = 0.2;
+/**
+ * How much of a new estimate goes into the shown position each second (0 to 1). A fit that
+ * lands near the shown spot is most likely the same tool wobbling in the noise, so it moves the
+ * dot only a little; a fit that has sat well away for a few seconds is a tool that really moved,
+ * and the dot follows it faster.
+ */
+const SettledSmoothing = 0.1;
+const MovingSmoothing = 0.35;
+/** A fit this far from the shown spot counts as "away". */
+const AwayMetres = 1.0;
+/** This many ticks away in a row before the dot follows at the faster rate. */
+const AwayTicks = 3;
 /** Forget a beacon nobody has heard for this long. */
 const ForgetMs = 30_000;
 
@@ -31,6 +41,7 @@ type Window = Map<string, { rssi: number; at: number }[]>; // receiverId -> rece
 export class Tracker {
   private readonly windows = new Map<string, Window>(); // beacon -> readings
   private readonly shown = new Map<string, Tracked>();
+  private readonly awayFor = new Map<string, number>(); // beacon -> ticks the fit has sat away from the shown spot
 
   constructor(private readonly rooms: Room[]) {}
 
@@ -86,18 +97,22 @@ export class Tracker {
       const old = this.shown.get(key);
       if (!old || old.roomId !== roomId) {
         this.shown.set(key, { ...fresh, beacon, roomId, at: now });
+        this.awayFor.set(key, 0);
       } else {
+        const away = Math.hypot(fresh.x - old.x, fresh.z - old.z) >= AwayMetres ? (this.awayFor.get(key) ?? 0) + 1 : 0;
+        this.awayFor.set(key, away);
+        const smoothing = away >= AwayTicks ? MovingSmoothing : SettledSmoothing;
         this.shown.set(key, {
           ...fresh,
-          x: old.x + (fresh.x - old.x) * Smoothing,
-          z: old.z + (fresh.z - old.z) * Smoothing,
+          x: old.x + (fresh.x - old.x) * smoothing,
+          z: old.z + (fresh.z - old.z) * smoothing,
           beacon,
           roomId,
           at: now,
         });
       }
     }
-    for (const [key, t] of this.shown) if (now - t.at > ForgetMs) this.shown.delete(key);
+    for (const [key, t] of this.shown) if (now - t.at > ForgetMs) { this.shown.delete(key); this.awayFor.delete(key); }
     return [...this.shown.values()];
   }
 }
