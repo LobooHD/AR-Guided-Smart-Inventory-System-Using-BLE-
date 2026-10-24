@@ -74,7 +74,7 @@ export interface RoomPlan {
   receivers: { id: string; x: number; z: number }[];
   /** "auto": the boards measured the room themselves (good to about a metre); "measured": by hand. */
   layout: "auto" | "measured";
-  /** With "auto": how well the boards' signals fit a rectangle, in dB; over 6 means a board is off its corner. */
+  /** With "auto": how well the boards' signals fit a rectangle, in dB; over 9 means a board is off its corner. */
   layoutResidualDb: number | null;
 }
 

@@ -186,7 +186,7 @@ export function createTrackingPage(ctx: { live: LiveData; openTool(id: string): 
         .filter((p) => p.roomId === room.id)
         .map((p) => ({ position: p, name: labelOf(p), equipmentId: toolOf(p)?.id ?? null }));
       const laidOut = room.layout === "auto"
-        ? room.layoutResidualDb !== null && room.layoutResidualDb > 6
+        ? room.layoutResidualDb !== null && room.layoutResidualDb > 9
           ? "Measured by its boards, but their signals don't make a rectangle: a board is probably off its corner."
           : `Measured by its boards (${(room.bounds.maxX - room.bounds.minX).toFixed(1)} × ${(room.bounds.maxZ - room.bounds.minZ).toFixed(1)} m, good to about a metre).`
         : "";
