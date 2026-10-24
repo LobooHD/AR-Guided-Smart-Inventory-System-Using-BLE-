@@ -388,10 +388,13 @@ namespace GP.UI.Screens
             SetVisible(_roomPlan, room != null);
             var youStale = RoomPositionText.IsStale(_you, now);
             _roomPlan.Show(room, _position, stale, _you, youStale);
-            // The line about the person only once the phone is placed at all; before that it would
-            // only say "not on the map" to every phone that can't broadcast.
-            SetVisible(_roomYou, _you != null && _services.PhoneBeaconId != null);
+            // The line about the person once the phone is placed, or once it is clear why it never
+            // will be: a phone that can't broadcast (Android 11 and older, or no advertiser) gets one
+            // plain sentence instead of a dot that never comes.
+            var cannotBroadcast = _services.PhoneBeaconId != null && _you == null && _services.Beacons.IsSupported && !_services.Beacons.CanAdvertise;
+            SetVisible(_roomYou, (_you != null && _services.PhoneBeaconId != null) || cannotBroadcast);
             if (_you != null) _roomYou.text = RoomPositionText.YouAre(_you, _position, now);
+            else if (cannotBroadcast) _roomYou.text = "This phone can't broadcast, so the receivers can't put you on the map.";
             if (_selected != null && !_finder.ClassListContains("gp-hidden")) _finderGuidance.text = FinderGuidanceText(_selected);
         }
 

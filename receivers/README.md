@@ -32,7 +32,9 @@ service/    the locating service (Node, TypeScript)
    corners in order, r1 front-left then r2, r3, r4 clockwise seen from the door, plug them in,
    and within a minute the room's width, depth and corners follow their signals (`GET /layout`
    shows the fit). Expect the size to be right to about a metre; a taped room is better when
-   there is time for a tape. A board off its corner shows as a bad fit in the log.
+   there is time for a tape. A board off its corner shows as a bad fit in the log and on the
+   dashboard. The order is the one thing the boards can't tell: r1 and r2 swapped mirrors the
+   whole map, so write each board's number on it and tape them in order.
 6. **Lay the room out, in the room.** Open `http://localhost:8787/setup` on the laptop running
    the service (only that laptop can; the rest of the Wi-Fi gets a refusal). Measure the room
    with a tape, type its width and depth, and pick each board's corner as seen from the door.

@@ -68,6 +68,9 @@ export function positionsStore(db: Firestore): PositionsStore {
           name: room.name,
           bounds: room.bounds,
           receivers: room.receivers.map((r) => ({ id: r.id, x: r.x, z: r.z })),
+          // How the plan was laid out, and how well the boards' signals fit it when they did it.
+          layout: room.layout ?? "measured",
+          ...(room.layoutResidualDb !== undefined ? { layoutResidualDb: room.layoutResidualDb } : {}),
           updatedAt: FieldValue.serverTimestamp(),
         });
       }

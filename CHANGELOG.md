@@ -22,6 +22,9 @@ on a tool's page the beacon's signal finishes the last metre.
   width, depth and corners from the boards' signals every half minute (`GET /layout`), good to
   about a metre. Nothing to tape at a venue: boards high in the corners in order, r1 front-left
   then clockwise. The setup page has the switch; a taped layout still wins when there is time.
+- Dashboard: the Tracking page says when nothing has been written for two minutes (the service
+  is down, not the tools), and each plan says when its boards measured it and when their signals
+  don't make a rectangle. App: a phone that can't broadcast is told so on the tool's page.
 - Receiver firmware: a board that can't get back on the Wi-Fi for two minutes, or whose reports
   the service hasn't answered for two minutes, restarts itself instead of staying wedged.
 - App: the phone broadcasts as a beacon itself while it listens for the tools (project UUID,
