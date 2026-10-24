@@ -1,5 +1,4 @@
 using System;
-using GP.AR;
 using GP.Core.Domain;
 using GP.Core.Services;
 using GP.Infrastructure.Android;
@@ -20,10 +19,6 @@ namespace GP.App
     {
         [SerializeField] private UIDocument document;
         [SerializeField] private ScreenLayouts layouts;
-        [SerializeField] private ArGuidanceController guidance;
-
-        [Tooltip("Parent of AR Session and XR Origin. Kept off until the Tracking screen needs the camera.")]
-        [SerializeField] private GameObject arRoot;
 
         private IBeaconScanner _beacons;
         private BeaconCoordinator _beaconCoordinator;
@@ -35,11 +30,6 @@ namespace GP.App
         private async void Start()
         {
             new GameObject(nameof(MainThreadDispatcher)).AddComponent<MainThreadDispatcher>();
-            arRoot.SetActive(false);
-            // Ask "does this phone support AR?" now, from this object that stays switched on. The
-            // AR session asks the same when it is first enabled; if that check is interrupted by
-            // the AR root switching off, AR Foundation stays stuck and shuts every session down.
-            StartCoroutine(UnityEngine.XR.ARFoundation.ARSession.CheckAvailability());
 
             ScreenRouter router;
             ScreenServices services;
@@ -54,9 +44,8 @@ namespace GP.App
 
                 _beacons = HardwareFactory.CreateBeaconScanner();
                 var nearby = new NearbyBeacons();
-                guidance.UseNearbyBeacons(nearby);
                 var session = new SessionStartup(auth, new PlayerPrefsSessionPreferences());
-                services = new ScreenServices(session, equipment, positions, guidance, _beacons, nearby);
+                services = new ScreenServices(session, equipment, positions, _beacons, nearby);
                 _services = services;
                 router = BuildRouter(services);
                 router.Navigated += OnNavigated;
@@ -100,15 +89,7 @@ namespace GP.App
             GP.UI.Components.SafeArea.Apply(host);
             var router = new ScreenRouter(host);
 
-            var tracking = new TrackingScreen(services, layouts.equipmentRow)
-            {
-                PrepareCamera = PrepareCamera,
-                ReleaseCamera = () =>
-                {
-                    Debug.Log("GP: AR camera off");
-                    arRoot.SetActive(false);
-                },
-            };
+            var tracking = new TrackingScreen(services, layouts.equipmentRow);
 
             router.Register(ScreenId.Login, layouts.login, new LoginScreen(services));
             router.Register(ScreenId.Home, layouts.home, new HomeScreen(services));
@@ -116,18 +97,6 @@ namespace GP.App
             router.Register(ScreenId.EquipmentDetail, layouts.equipmentDetail, new EquipmentDetailScreen(services));
             router.Register(ScreenId.Tracking, layouts.tracking, tracking);
             return router;
-        }
-
-        // Asks right before the camera is needed, so the reason is obvious.
-        // The AR root only switches on once access is granted.
-        private void PrepareCamera(Action<bool> onReady)
-        {
-            AndroidPermissionGate.RequestCamera(granted =>
-            {
-                Debug.Log($"GP: camera permission {(granted ? "granted" : "refused")}, AR camera {(granted ? "on" : "off")}");
-                arRoot.SetActive(granted);
-                onReady(granted);
-            });
         }
 
         // Beacons are listened for while someone is signed in. Home is where every signed-in

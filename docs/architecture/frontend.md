@@ -13,7 +13,6 @@ refuses to compile a dependency that points the wrong way.
 ```mermaid
 flowchart TD
     App["GP.App<br/>composition root"] --> UI["GP.UI<br/>screens, router"]
-    App --> AR["GP.AR<br/>marker, arrows"]
     App --> Infra["GP.Infrastructure<br/>Android bridges, PlayerPrefs, demo data"]
     App --> FB["GP.Firebase<br/>Auth + Firestore"]
     UI --> Core["GP.Core<br/>domain, rules, guidance math<br/>(no UnityEngine)"]
@@ -28,7 +27,6 @@ flowchart TD
 | `GP.Infrastructure` | Android BLE beacon scanner wrapper, permission prompts, PlayerPrefs, main-thread dispatcher, demo data | Know about screens |
 | `GP.Firebase` | Firebase Auth and Firestore implementations | Leak Firebase types past its interfaces |
 | `GP.UI` | Router, screens, list binder, badges | Touch AR Foundation or Firebase |
-| `GP.AR` | Marker origin, arrow view, guidance loop | Know about screens |
 | `GP.App` | Wiring everything together | Contain business logic |
 
 `GP.Firebase` only compiles when the Firebase Unity SDK is installed (it uses a version
@@ -45,7 +43,7 @@ One `UIDocument`, one `ScreenRouter`. Each screen is a UXML layout plus a small 
 | Home | `Home.uxml` | `HomeScreen` | Greeting, role, inventory summary, Tools near you |
 | Equipment tab | `EquipmentList.uxml` | `EquipmentListScreen` | Every tool in one list, filter chips, search |
 | Equipment page | `EquipmentDetail.uxml` | `EquipmentDetailScreen` | Status, condition, holder, last user, last 2 notes, issue/return, note editor for technicians |
-| Tracking | `Tracking.uxml` | `TrackingScreen` | Pick any tool with a beacon or a storage spot; AR arrows to the shelf for tools in storage, beacon-only guidance (proximity and a rough distance) for tools someone has |
+| Tracking | `Tracking.uxml` | `TrackingScreen` | Pick any tool with a beacon or a storage spot; the room plan with the tool's dot from the fixed receivers, and the beacon's own signal (proximity and a rough distance) for the last metre |
 
 A bottom tab bar (`TabBar.uxml`) links Home, Equipment and Tracking.
 

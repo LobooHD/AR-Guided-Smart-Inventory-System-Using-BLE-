@@ -73,10 +73,7 @@ namespace GP.Firebase
                         receivers.Add(new RoomReceiver(Str(receiver, "id") ?? "?", Num(receiver, "x"), Num(receiver, "z")));
                 }
             }
-            MarkerPlacement? marker = null;
-            if (d.TryGetValue("marker", out var m) && m is Dictionary<string, object> mk && Has(mk, "x") && Has(mk, "z"))
-                marker = new MarkerPlacement(Num(mk, "x"), Num(mk, "z"), Num(mk, "heading"));
-            return new RoomPlan(doc.Id, Str(d, "name"), minX, maxX, minZ, maxZ, receivers, marker);
+            return new RoomPlan(doc.Id, Str(d, "name"), minX, maxX, minZ, maxZ, receivers);
         }
 
         public static string ToWire(EquipmentCondition condition) => condition == EquipmentCondition.Damaged ? "damaged" : "good";

@@ -1,5 +1,4 @@
 using GP.Core.Domain;
-using GP.Core.Navigation;
 using GP.Core.Services;
 
 namespace GP.UI
@@ -11,12 +10,11 @@ namespace GP.UI
     public sealed class ScreenServices
     {
         public ScreenServices(SessionStartup session, IEquipmentRepository equipment, IPositionsRepository positions,
-            IGuidanceSession guidance, IBeaconScanner beacons, NearbyBeacons nearby)
+            IBeaconScanner beacons, NearbyBeacons nearby)
         {
             Session = session;
             Equipment = equipment;
             Positions = positions;
-            Guidance = guidance;
             Beacons = beacons;
             Nearby = nearby;
         }
@@ -26,7 +24,6 @@ namespace GP.UI
 
         /// <summary>Where the room's receivers place each tool (ADR 0006).</summary>
         public IPositionsRepository Positions { get; }
-        public IGuidanceSession Guidance { get; }
 
         /// <summary>Screens only read whether scanning works here; the app owns starting and stopping it.</summary>
         public IBeaconScanner Beacons { get; }

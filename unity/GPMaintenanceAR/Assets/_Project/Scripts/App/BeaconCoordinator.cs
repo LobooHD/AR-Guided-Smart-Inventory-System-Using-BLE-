@@ -9,8 +9,7 @@ namespace GP.App
     /// <summary>
     /// Turns beacon readings into what the user sees. Every change feeds "Tools near you".
     /// Holding the phone against a tool (the beacon reads "immediate") opens that tool's page from
-    /// anywhere in the app once signed in, the way a chip tap used to, except while tracking that
-    /// same tool, where guidance shows "you've reached the equipment" instead.
+    /// anywhere in the app once signed in, the way a chip tap used to.
     /// Nothing opens on the login screen, so nobody can browse equipment without signing in.
     /// </summary>
     internal sealed class BeaconCoordinator : IDisposable
@@ -43,7 +42,6 @@ namespace GP.App
             if (_services.CurrentUser == null) return;
             // The reading can flicker in and out of "immediate" while the phone is held there.
             if (!_debouncer.ShouldHandle(beaconId, DateTime.UtcNow)) return;
-            if (_services.Guidance.IsTracking(beaconId)) return;
 
             try
             {
