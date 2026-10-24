@@ -30,6 +30,8 @@ export type Layout = {
   residualDb: number;
   /** The pairs the fit rests on (3 to 6). */
   pairs: number;
+  /** A pair left out because it disagreed with the rest ("2-3": boards 2 and 3), or null. */
+  dropped: string | null;
 };
 
 /** The corner each board stands in, by the order of the room's receivers. */
@@ -99,35 +101,66 @@ export function boardNumber(receiverId: string): number {
 
 /**
  * The rectangle whose corner-to-corner distances best explain the signals, given how loud a
- * board reads at 1 m and how fast the signal fades. Both have to be known: the diagonals in
- * principle pin the fade down, but a dB of noise moves it too much to trust, so the fade from
- * the room the boards were calibrated in is used everywhere (a typical room is 2 to 3). The
- * sides are the pairs along them; the residual says how far the two sides of each pair and the
- * diagonals disagree with the rectangle, so a board off its corner shows up as a bad fit.
+ * board reads at 1 m and how fast the signal fades. All the pairs vote together, in dB: the two
+ * walls of each direction and the two diagonals all say something about width and depth. A
+ * pair blocked by furniture (a TV between two boards on the same wall reads as "far apart") is
+ * the one that disagrees with the other five, so the worst pair is dropped when it stands out
+ * and the rectangle is fitted again without it; the fit says which pair it was.
  */
-export function fitRectangle(pairs: { a: number; b: number; rssi: number }[], boardPowerAt1m: number, exponent: number): Layout {
-  const distance = (rssi: number) => Math.pow(10, (boardPowerAt1m - rssi) / (10 * exponent));
-  const widths: number[] = [], depths: number[] = [];
-  for (const p of pairs) {
-    const ca = Corners[p.a]!, cb = Corners[p.b]!;
-    if (ca.z === cb.z) widths.push(distance(p.rssi));
-    else if (ca.x === cb.x) depths.push(distance(p.rssi));
+export function fitRectangle(pairs: Pair[], boardPowerAt1m: number, exponent: number): Layout {
+  const none = { width: 0, depth: 0, exponent, boardPowerAt1m, residualDb: Infinity, pairs: pairs.length, dropped: null };
+  if (pairs.length < 3) return none;
+  let fit = bestRectangle(pairs, boardPowerAt1m, exponent);
+  if (!fit) return none;
+  if (pairs.length >= 4) {
+    // The pair that fits worst, and how it compares with the rest.
+    const errors = pairs.map((p) => Math.abs(p.rssi - expectedRssi(p, fit!.width, fit!.depth, boardPowerAt1m, exponent)));
+    const worst = errors.indexOf(Math.max(...errors));
+    const rest = errors.filter((_, i) => i !== worst);
+    const others = Math.sqrt(rest.reduce((a, e) => a + e * e, 0) / rest.length);
+    if (errors[worst]! > MaxResidualDb && errors[worst]! > 2 * others) {
+      const kept = pairs.filter((_, i) => i !== worst);
+      const again = bestRectangle(kept, boardPowerAt1m, exponent);
+      // Only a clearly better fit without it: a board off its corner spoils three pairs, and
+      // dropping one of them helps a little but doesn't make the rest agree.
+      if (again && again.residualDb < fit.residualDb / 2) fit = { ...again, pairs: pairs.length, dropped: `${pairs[worst]!.a + 1}-${pairs[worst]!.b + 1}` };
+    }
   }
-  const none = { width: 0, depth: 0, exponent, boardPowerAt1m, residualDb: Infinity, pairs: pairs.length };
-  if (widths.length === 0 || depths.length === 0) return none;
-  const width = clamp(mean(widths)), depth = clamp(mean(depths));
-  let sq = 0;
-  for (const p of pairs) {
-    const ca = Corners[p.a]!, cb = Corners[p.b]!;
-    const metres = Math.hypot((ca.x - cb.x) * width, (ca.z - cb.z) * depth);
-    const expected = boardPowerAt1m - 10 * exponent * Math.log10(Math.max(0.1, metres));
-    sq += (p.rssi - expected) ** 2;
-  }
-  return { width: round(width), depth: round(depth), exponent, boardPowerAt1m, residualDb: round(Math.sqrt(sq / pairs.length)), pairs: pairs.length };
+  return fit;
 }
 
-function clamp(metres: number): number {
-  return Math.min(MaxSideMetres, Math.max(MinSideMetres, metres));
+export type Pair = { a: number; b: number; rssi: number };
+
+function expectedRssi(p: Pair, width: number, depth: number, power: number, exponent: number): number {
+  const ca = Corners[p.a]!, cb = Corners[p.b]!;
+  const metres = Math.hypot((ca.x - cb.x) * width, (ca.z - cb.z) * depth);
+  return power - 10 * exponent * Math.log10(Math.max(0.1, metres));
+}
+
+// Width and depth that make every pair's expected signal closest to what was heard, in dB: a
+// coarse grid over the room's possible sizes, then a fine one around the best cell.
+function bestRectangle(pairs: Pair[], power: number, exponent: number): Layout | null {
+  const score = (w: number, d: number) => {
+    let sq = 0;
+    for (const p of pairs) sq += (p.rssi - expectedRssi(p, w, d, power, exponent)) ** 2;
+    return Math.sqrt(sq / pairs.length);
+  };
+  let best: { w: number; d: number; r: number } | null = null;
+  for (let w = MinSideMetres; w <= MaxSideMetres; w += 0.5) {
+    for (let d = MinSideMetres; d <= MaxSideMetres; d += 0.5) {
+      const r = score(w, d);
+      if (!best || r < best.r) best = { w, d, r };
+    }
+  }
+  if (!best) return null;
+  const coarse = best;
+  for (let w = Math.max(MinSideMetres, coarse.w - 0.5); w <= Math.min(MaxSideMetres, coarse.w + 0.5); w += 0.05) {
+    for (let d = Math.max(MinSideMetres, coarse.d - 0.5); d <= Math.min(MaxSideMetres, coarse.d + 0.5); d += 0.05) {
+      const r = score(w, d);
+      if (r < best.r) best = { w, d, r };
+    }
+  }
+  return { width: round(best.w), depth: round(best.d), exponent, boardPowerAt1m: power, residualDb: round(best.r), pairs: pairs.length, dropped: null };
 }
 
 /**
@@ -135,22 +168,31 @@ function clamp(metres: number): number {
  * boards' signals give how loud a board reads at 1 m (and the room's fade). Null while the
  * signals can't be made to agree.
  */
-export function calibrateBoards(pairs: { a: number; b: number; rssi: number }[], width: number, depth: number): { boardPowerAt1m: number; exponent: number; residualDb: number } | null {
-  let best: { boardPowerAt1m: number; exponent: number; residualDb: number } | null = null;
-  for (let exponent = 1.5; exponent <= 4.01; exponent += 0.1) {
-    for (let power = -80; power <= -30; power += 1) {
-      let sq = 0;
-      for (const p of pairs) {
-        const ca = Corners[p.a]!, cb = Corners[p.b]!;
-        const metres = Math.hypot((ca.x - cb.x) * width, (ca.z - cb.z) * depth);
-        const expected = power - 10 * exponent * Math.log10(Math.max(0.1, metres));
-        sq += (p.rssi - expected) ** 2;
+export function calibrateBoards(pairs: Pair[], width: number, depth: number): { boardPowerAt1m: number; exponent: number; residualDb: number; dropped: string | null } | null {
+  const search = (use: Pair[]) => {
+    let best: { boardPowerAt1m: number; exponent: number; residualDb: number } | null = null;
+    for (let exponent = 1.5; exponent <= 4.01; exponent += 0.1) {
+      for (let power = -80; power <= -30; power += 1) {
+        let sq = 0;
+        for (const p of use) sq += (p.rssi - expectedRssi(p, width, depth, power, exponent)) ** 2;
+        const residualDb = Math.sqrt(sq / use.length);
+        if (!best || residualDb < best.residualDb) best = { boardPowerAt1m: power, exponent: Math.round(exponent * 10) / 10, residualDb: round(residualDb) };
       }
-      const residualDb = Math.sqrt(sq / pairs.length);
-      if (!best || residualDb < best.residualDb) best = { boardPowerAt1m: power, exponent: Math.round(exponent * 10) / 10, residualDb: round(residualDb) };
+    }
+    return best!;
+  };
+  let fit = { ...search(pairs), dropped: null as string | null };
+  if (pairs.length >= 4) {
+    const errors = pairs.map((p) => Math.abs(p.rssi - expectedRssi(p, width, depth, fit.boardPowerAt1m, fit.exponent)));
+    const worst = errors.indexOf(Math.max(...errors));
+    const rest = errors.filter((_, i) => i !== worst);
+    const others = Math.sqrt(rest.reduce((a, e) => a + e * e, 0) / rest.length);
+    if (errors[worst]! > MaxResidualDb && errors[worst]! > 2 * others) {
+      const again = search(pairs.filter((_, i) => i !== worst));
+      if (again.residualDb < fit.residualDb / 2) fit = { ...again, dropped: `${pairs[worst]!.a + 1}-${pairs[worst]!.b + 1}` };
     }
   }
-  return best && best.residualDb <= MaxResidualDb ? best : null;
+  return fit.residualDb <= MaxResidualDb ? fit : null;
 }
 
 /** Puts the boards in the corners of a room this size, in the agreed order. */

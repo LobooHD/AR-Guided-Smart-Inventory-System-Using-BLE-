@@ -69,8 +69,20 @@ describe("fitRectangle", () => {
   it("says when the signals don't make a rectangle", () => {
     // A board that isn't in its corner: r4 hears everyone as if it were in the middle.
     const pairs = [];
-    for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) pairs.push({ a, b, rssi: rssiBetween(a, b, 3.9, 6.5, -55, 2.4) + (b === 3 ? 12 : 0) });
-    expect(fitRectangle(pairs, -55, 2.4).residualDb).toBeGreaterThan(MaxResidualDb);
+    for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) pairs.push({ a, b, rssi: rssiBetween(a, b, 3.9, 6.5, -55, 2.4) + (b === 3 ? 16 : 0) });
+    const fit = fitRectangle(pairs, -55, 2.4);
+    expect(fit.residualDb).toBeGreaterThan(MaxResidualDb);
+    expect(fit.dropped).toBeNull();
+  });
+
+  it("drops one pair blocked by furniture and still gets the size", () => {
+    // A TV between boards 2 and 3: that pair reads 14 dB down; the other five agree.
+    const pairs = [];
+    for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) pairs.push({ a, b, rssi: rssiBetween(a, b, 3.9, 6.5, -55, 2.4) - (a === 1 && b === 2 ? 14 : 0) });
+    const fit = fitRectangle(pairs, -55, 2.4);
+    expect(fit.dropped).toBe("2-3");
+    expect(Math.abs(fit.width - 3.9)).toBeLessThan(0.6);
+    expect(Math.abs(fit.depth - 6.5)).toBeLessThan(1);
   });
 });
 
@@ -82,6 +94,15 @@ describe("calibrateBoards", () => {
     expect(c).not.toBeNull();
     expect(Math.abs(c.boardPowerAt1m + 55)).toBeLessThanOrEqual(2);
     expect(Math.abs(c.exponent - 2.4)).toBeLessThan(0.3);
+  });
+
+  it("leaves a blocked pair out of the calibration too", () => {
+    const pairs = [];
+    for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) pairs.push({ a, b, rssi: rssiBetween(a, b, 3.9, 6.5, -55, 2.4) - (a === 1 && b === 2 ? 14 : 0) });
+    const c = calibrateBoards(pairs, 3.9, 6.5)!;
+    expect(c.dropped).toBe("2-3");
+    expect(Math.abs(c.boardPowerAt1m + 55)).toBeLessThanOrEqual(3);
+    expect(Math.abs(c.exponent - 2.4)).toBeLessThan(0.4);
   });
 });
 
