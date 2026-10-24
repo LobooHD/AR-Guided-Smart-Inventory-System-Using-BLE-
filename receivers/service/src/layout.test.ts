@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allPairs, LayoutFitter, boardNumber, calibrateBoards, cornersOf, fitRectangle, MaxResidualDb } from "./layout.ts";
+import { allPairs, LayoutFitter, boardNumber, calibrateBoards, cornerIndexes, cornersFor, cornersOf, fitRectangle, MaxResidualDb } from "./layout.ts";
 import type { Room } from "./room.ts";
 
 const room: Room = {
@@ -8,9 +8,9 @@ const room: Room = {
   bounds: { minX: 0, maxX: 1, minZ: 0, maxZ: 1 },
   receivers: [
     { id: "r1", key: "k1k1k1k1k1k1k1k1", x: 0, z: 0 },
-    { id: "r2", key: "k2k2k2k2k2k2k2k2", x: 0, z: 0 },
-    { id: "r3", key: "k3k3k3k3k3k3k3k3", x: 0, z: 0 },
-    { id: "r4", key: "k4k4k4k4k4k4k4k4", x: 0, z: 0 },
+    { id: "r2", key: "k2k2k2k2k2k2k2k2", x: 1, z: 0 },
+    { id: "r3", key: "k3k3k3k3k3k3k3k3", x: 1, z: 1 },
+    { id: "r4", key: "k4k4k4k4k4k4k4k4", x: 0, z: 1 },
   ],
   model: { powerAt1m: -60, exponent: 2 },
 };
@@ -38,6 +38,31 @@ describe("allPairs", () => {
   it("counts the pairs the boards make", () => {
     expect(allPairs(4)).toBe(6);
     expect(allPairs(3)).toBe(3);
+  });
+});
+
+describe("cornerIndexes", () => {
+  it("keeps each board in the corner it stands in on the plan, whatever its name", () => {
+    expect(cornerIndexes(room)).toEqual([0, 1, 2, 3]);
+    const flipped: Room = { ...room, bounds: { minX: 0, maxX: 3.9, minZ: 0, maxZ: 6.5 }, receivers: [
+      { id: "r1", key: "k1k1k1k1k1k1k1k1", x: 0, z: 6.5 },
+      { id: "r2", key: "k2k2k2k2k2k2k2k2", x: 3.9, z: 6.5 },
+      { id: "r3", key: "k3k3k3k3k3k3k3k3", x: 3.9, z: 0 },
+      { id: "r4", key: "k4k4k4k4k4k4k4k4", x: 0, z: 0 },
+    ] };
+    expect(cornerIndexes(flipped)).toEqual([3, 2, 1, 0]);
+    expect(cornersFor(flipped, 4, 6)).toEqual([{ x: 0, z: 6 }, { x: 4, z: 6 }, { x: 4, z: 0 }, { x: 0, z: 0 }]);
+  });
+
+  it("fits a room whose boards are named out of order", () => {
+    const flipped: Room = { ...room, receivers: [room.receivers[3]!, room.receivers[2]!, room.receivers[1]!, room.receivers[0]!].map((r, i) => ({ ...r, id: `r${i + 1}` })) };
+    // Board "r1" now stands back-left, "r4" front-left; the signals are between corners as before.
+    const fitter = new LayoutFitter();
+    const cornerOfName = (name: string) => [3, 2, 1, 0][Number(name.slice(1)) - 1]!;
+    for (let s = 1; s <= 10; s++) for (let a = 1; a <= 4; a++) for (let b = 1; b <= 4; b++) if (a !== b) fitter.add(`r${a}`, b, rssiBetween(cornerOfName(`r${a}`), cornerOfName(`r${b}`), 3.9, 6.5, -55, 2.4), s * 1000);
+    const fit = fitter.fit(flipped, 10_000, -55, 2.4)!;
+    expect(Math.abs(fit.width - 3.9)).toBeLessThan(0.6);
+    expect(Math.abs(fit.depth - 6.5)).toBeLessThan(1);
   });
 });
 

@@ -1,6 +1,7 @@
 // The boards measure the room themselves. Each board broadcasts as a beacon (major 3, minor =
-// its number), so every board hears the other three. With the boards in the four corners in the
-// agreed order (r1 front-left, then r2, r3, r4 clockwise seen from the door), six board-to-board
+// its number), so every board hears the other three. With the boards in the four corners (each
+// keeps the corner it is nearest on the plan, so the setup page's corner choice holds; by
+// default r1 front-left, then r2, r3, r4 clockwise seen from the door), six board-to-board
 // signals give the room's width and depth. Two numbers have to be known beforehand: how loud a
 // board reads 1 m from another, and how fast the signal fades (signal strength alone can't tell
 // a small room with quiet boards from a big one with loud boards). Both are measured once, in a
@@ -34,13 +35,35 @@ export type Layout = {
   dropped: string | null;
 };
 
-/** The corner each board stands in, by the order of the room's receivers. */
+/** The four corners: front-left, front-right, back-right, back-left, as fractions of the room. */
 const Corners = [
   { x: 0, z: 0 },
   { x: 1, z: 0 },
   { x: 1, z: 1 },
   { x: 0, z: 1 },
 ];
+
+/**
+ * Which corner each of the room's boards is nearest on its plan, so a board stays in its corner
+ * when the room is resized and two boards whose names got swapped at flashing can simply be
+ * swapped on the setup page. Two boards nearest the same corner is a plan error; the second
+ * one is left out of the fit.
+ */
+export function cornerIndexes(room: Room): number[] {
+  const { bounds } = room;
+  const width = Math.max(0.1, bounds.maxX - bounds.minX), depth = Math.max(0.1, bounds.maxZ - bounds.minZ);
+  const taken = new Set<number>();
+  return room.receivers.map((r) => {
+    const fx = (r.x - bounds.minX) / width, fz = (r.z - bounds.minZ) / depth;
+    let best = -1, bestDist = Infinity;
+    Corners.forEach((c, i) => {
+      const d = Math.hypot(fx - c.x, fz - c.z);
+      if (d < bestDist && !taken.has(i)) { best = i; bestDist = d; }
+    });
+    if (best >= 0) taken.add(best);
+    return best;
+  });
+}
 
 /** Keeps what each board heard of the others, and fits the room from it. */
 export class LayoutFitter {
@@ -69,12 +92,14 @@ export class LayoutFitter {
   pairs(room: Room, now: number): { a: number; b: number; rssi: number }[] {
     const boards = room.receivers;
     if (boards.length < 3 || boards.length > 4) return [];
+    const corners = cornerIndexes(room);
     const pairs: { a: number; b: number; rssi: number }[] = [];
     for (let a = 0; a < boards.length; a++) {
       for (let b = a + 1; b < boards.length; b++) {
+        if (corners[a]! < 0 || corners[b]! < 0) continue;
         const both = [...this.recent(boards[a]!.id, boardNumber(boards[b]!.id), now), ...this.recent(boards[b]!.id, boardNumber(boards[a]!.id), now)];
         if (both.length < MinReadings) continue;
-        pairs.push({ a, b, rssi: median(both) });
+        pairs.push({ a: corners[a]!, b: corners[b]!, rssi: median(both) });
       }
     }
     return pairs;
@@ -198,6 +223,14 @@ export function calibrateBoards(pairs: Pair[], width: number, depth: number): { 
 /** Puts the boards in the corners of a room this size, in the agreed order. */
 export function cornersOf(width: number, depth: number, count: number): { x: number; z: number }[] {
   return Corners.slice(0, count).map((c) => ({ x: round(c.x * width), z: round(c.z * depth) }));
+}
+
+/** Where each of the room's boards goes in a room this size: the corner it already stands in. */
+export function cornersFor(room: Room, width: number, depth: number): { x: number; z: number }[] {
+  return cornerIndexes(room).map((i) => {
+    const c = Corners[i < 0 ? 0 : i]!;
+    return { x: round(c.x * width), z: round(c.z * depth) };
+  });
 }
 
 function median(values: number[]): number {
