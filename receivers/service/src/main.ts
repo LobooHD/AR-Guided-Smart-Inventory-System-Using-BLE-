@@ -6,7 +6,7 @@
 //   DRY_RUN=1 npm start          no Firestore: positions only on GET /positions and in the log
 
 import { readFileSync } from "node:fs";
-import { allPairs, calibrateBoards, cornersOf, LayoutFitter, MaxResidualDb } from "./layout.ts";
+import { allPairs, calibrateBoards, cornersFor, LayoutFitter, MaxResidualDb } from "./layout.ts";
 import { firestorePositions, type PositionsStore } from "./positions-store.ts";
 import { boardsModelOf, saveRooms, validateRooms, type BoardsModel } from "./room.ts";
 import { makeServer } from "./server.ts";
@@ -121,8 +121,8 @@ setInterval(async () => {
     const width = medianOf(fits.map((f) => f.width)), depth = medianOf(fits.map((f) => f.depth));
     const moved = Math.abs(width - (room.bounds.maxX - room.bounds.minX)) > 0.3 || Math.abs(depth - (room.bounds.maxZ - room.bounds.minZ)) > 0.3;
     if (!moved) continue;
+    const corners = cornersFor(room, width, depth);
     room.bounds = { minX: 0, maxX: width, minZ: 0, maxZ: depth };
-    const corners = cornersOf(width, depth, room.receivers.length);
     room.receivers.forEach((r, i) => { r.x = corners[i]!.x; r.z = corners[i]!.z; });
     console.log(`${new Date().toISOString()} ${room.name} measured by its boards: ${width} x ${depth} m (residual ${fit.residualDb} dB, ${fit.pairs} pairs${fit.dropped ? `, pair ${fit.dropped} left out` : ""})`);
     await saveRooms(roomsPath, rooms, boards).catch((e) => console.error(`Couldn't save rooms.json: ${e instanceof Error ? e.message : e}`));
