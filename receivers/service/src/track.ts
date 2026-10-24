@@ -6,6 +6,7 @@
 // still tool stays still and a carried one catches up within a few seconds. Pure, so it is
 // unit tested.
 
+import { kindOf } from "./beacon-kind.ts";
 import { locate, type Heard, type Position } from "./locate.ts";
 import type { Room } from "./room.ts";
 import type { Reading } from "./report.ts";
@@ -79,7 +80,7 @@ export class Tracker {
       if (!room) continue;
 
       const heard: Heard[] = [...w].map(([receiverId, recent]) => ({ receiverId, rssi: median(recent.map((r) => r.rssi)) }));
-      const fresh = locate(room, heard);
+      const fresh = locate(room, heard, kindOf(beacon));
       if (!fresh) continue;
 
       const old = this.shown.get(key);

@@ -11,6 +11,7 @@ const text = (value: unknown): string => (typeof value === "string" ? value : ""
 export function toPosition(beaconId: string, d: Data): ToolPosition {
   return {
     beaconId,
+    kind: d.kind === "person" ? "person" : "tool",
     roomId: text(d.room),
     x: number(d.x),
     z: number(d.z),

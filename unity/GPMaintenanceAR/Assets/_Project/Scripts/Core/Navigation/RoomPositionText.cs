@@ -82,6 +82,22 @@ namespace GP.Core.Navigation
             return string.Join(" · ", parts);
         }
 
+        /// <summary>
+        /// Where the person is, next to the tool: "You're about 3.2 m from it", "You're right by it",
+        /// or why there is no line between the two dots yet. Phones are placed like tools (ADR 0007).
+        /// </summary>
+        public static string YouAre(ToolPosition you, ToolPosition tool, DateTime nowUtc)
+        {
+            if (you == null) return "You're not on the map yet: the receivers haven't heard this phone.";
+            if (IsStale(you, nowUtc)) return $"You were last placed {Ago(you.At, nowUtc)}.";
+            if (you.Confidence < RoughlyFrom) return "You're somewhere in the room; the receivers can't say where yet.";
+            if (tool == null || IsStale(tool, nowUtc) || tool.Confidence < RoughlyFrom) return "You're on the map; the tool isn't placed right now.";
+            if (tool.RoomId != you.RoomId) return "You're in another room from the tool.";
+            var metres = (float)Math.Sqrt((you.X - tool.X) * (you.X - tool.X) + (you.Z - tool.Z) * (you.Z - tool.Z));
+            if (metres < 1.5f) return "You're right by it. Hold the phone next to the tool to confirm.";
+            return string.Format(CultureInfo.InvariantCulture, "You're about {0} m from it.", Metres(metres, you.Confidence >= SureFrom && tool.Confidence >= SureFrom));
+        }
+
         private static string RoomName(ToolPosition position, RoomPlan room) =>
             room?.Name ?? (string.IsNullOrEmpty(position.RoomId) ? "the room" : position.RoomId);
 

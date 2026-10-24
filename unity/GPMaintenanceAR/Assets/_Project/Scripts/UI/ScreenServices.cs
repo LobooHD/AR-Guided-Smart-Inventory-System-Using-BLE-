@@ -10,13 +10,14 @@ namespace GP.UI
     public sealed class ScreenServices
     {
         public ScreenServices(SessionStartup session, IEquipmentRepository equipment, IPositionsRepository positions,
-            IBeaconScanner beacons, NearbyBeacons nearby)
+            IBeaconScanner beacons, NearbyBeacons nearby, string phoneBeaconId)
         {
             Session = session;
             Equipment = equipment;
             Positions = positions;
             Beacons = beacons;
             Nearby = nearby;
+            PhoneBeaconId = phoneBeaconId;
         }
 
         public SessionStartup Session { get; }
@@ -30,6 +31,12 @@ namespace GP.UI
 
         /// <summary>How near each beacon is right now, for "Tools near you".</summary>
         public NearbyBeacons Nearby { get; }
+
+        /// <summary>
+        /// The beacon id this phone broadcasts (<see cref="BeaconId.ForPhone"/>), under which the
+        /// receivers write its place in <c>toolPositions</c>. Fixed for the installation.
+        /// </summary>
+        public string PhoneBeaconId { get; }
 
         /// <summary>Set after sign-in, cleared on sign-out.</summary>
         public UserProfile CurrentUser { get; set; }

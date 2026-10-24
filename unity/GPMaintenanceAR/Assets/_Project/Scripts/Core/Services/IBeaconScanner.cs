@@ -37,5 +37,22 @@ namespace GP.Core.Services
         void Start(string projectUuid);
 
         void Stop();
+
+        /// <summary>
+        /// True if this phone can broadcast as a beacon itself. False on phones whose chipset can't,
+        /// and while Bluetooth is off (Android can't tell until it is on).
+        /// </summary>
+        bool CanAdvertise { get; }
+
+        /// <summary>
+        /// Makes the phone broadcast as an iBeacon (<paramref name="projectUuid"/>,
+        /// <see cref="Domain.BeaconId.PersonMajor"/>, the phone's own minor), so the room's fixed
+        /// receivers place the person on the room map like a tool. Runs exactly while scanning does:
+        /// the app starts it with <see cref="Start"/> and stops it with <see cref="Stop"/>. A phone
+        /// that can't advertise just doesn't; scanning is unaffected.
+        /// </summary>
+        void StartAdvertising(string projectUuid, int major, int minor);
+
+        void StopAdvertising();
     }
 }

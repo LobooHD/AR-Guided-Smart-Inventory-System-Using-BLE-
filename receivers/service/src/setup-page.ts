@@ -106,8 +106,9 @@ function roomForm(room) {
         <div class="row">
           <div><label>Reading 1 m from a beacon (dBm)</label><input name="powerAt1m" type="number" step="1" min="-100" max="-20" value="\${room.model.powerAt1m}" required></div>
           <div><label>Fade with distance (2 open air, 3 cluttered)</label><input name="exponent" type="number" step="0.1" min="1" max="6" value="\${room.model.exponent}" required></div>
+          <div><label>Phone reading 1 m from a board (dBm)</label><input name="personPowerAt1m" type="number" step="1" min="-100" max="-20" value="\${room.model.personPowerAt1m || ""}" placeholder="same as tools"></div>
         </div>
-        <p class="muted small">If every tool shows too far from the boards, raise the 1 m reading a few dB (e.g. -64 to -60). If they bunch in the middle, lower the fade a little.</p>
+        <p class="muted small">If every tool shows too far from the boards, raise the 1 m reading a few dB (e.g. -64 to -60). If they bunch in the middle, lower the fade a little. Phones running the app broadcast too (major 2) and are placed like tools, but a phone's radio reads differently at 1 m: hold one 1 m from a board and type what it reads, or leave the field blank to use the tools' number.</p>
       </details>
       <div class="row" style="margin-top:12px">
         <button type="submit" class="primary">Save and use this layout</button>
@@ -150,7 +151,8 @@ function roomForm(room) {
       name: f.name.value.trim(),
       bounds: { minX: 0, maxX: width, minZ: 0, maxZ: depth },
       receivers,
-      model: { powerAt1m: Number(f.powerAt1m.value), exponent: Number(f.exponent.value) },
+      // A blank phone reading is left out: the service then uses the tools' number for phones too.
+      model: { powerAt1m: Number(f.powerAt1m.value), exponent: Number(f.exponent.value), ...(Number(f.personPowerAt1m.value) ? { personPowerAt1m: Number(f.personPowerAt1m.value) } : {}) },
     };
     msg.className = "msg muted"; msg.textContent = "Saving…";
     const res = await fetch("/rooms/" + encodeURIComponent(room.id), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });

@@ -14,8 +14,9 @@ namespace GP.UI.Screens
     /// Finding a tool, in two steps.
     /// 1. Picker: search the trackable tools; each row shows its beacon's live signal, if heard.
     /// 2. Finder: one tool's details, where the room's receivers place it (a live map of the room
-    ///    with the tool's dot, ADR 0006 and 0007), and its beacon's real signal as the phone hears
-    ///    it (proximity, estimated distance, dBm) for the last metre.
+    ///    with the tool's dot and, when the receivers place the phone too, the person's, ADR 0006
+    ///    and 0007), and its beacon's real signal as the phone hears it (proximity, estimated
+    ///    distance, dBm) for the last metre.
     /// Nothing is made up: with no reading, the screen says the beacon isn't heard; with no fix
     /// from the receivers, it says so.
     /// </summary>
@@ -41,9 +42,11 @@ namespace GP.UI.Screens
 
         // The finder's room card: the receivers' position for the selected tool's beacon, live.
         private VisualElement _roomCard;
-        private Label _roomWhere, _roomDetail;
+        private Label _roomWhere, _roomDetail, _roomYou;
         private RoomPlanView _roomPlan;
-        private IDisposable _positionWatch, _roomsWatch;
+        private IDisposable _positionWatch, _roomsWatch, _youWatch;
+        // Where the receivers place this phone (it broadcasts as a beacon of its own).
+        private ToolPosition _you;
         private string _positionBeaconId;
         private ToolPosition _position;
         private Exception _positionError;
@@ -85,6 +88,7 @@ namespace GP.UI.Screens
             _roomCard = Q<VisualElement>("finder-room");
             _roomWhere = Q<Label>("room-where");
             _roomDetail = Q<Label>("room-detail");
+            _roomYou = Q<Label>("room-you");
             _roomPlan = new RoomPlanView();
             Q<VisualElement>("room-plan-slot").Add(_roomPlan);
 
@@ -152,6 +156,9 @@ namespace GP.UI.Screens
             StopPositionWatch();
             _roomsWatch?.Dispose();
             _roomsWatch = null;
+            _youWatch?.Dispose();
+            _youWatch = null;
+            _you = null;
             _rooms = null;
             _finderToken++;
         }
@@ -303,6 +310,17 @@ namespace GP.UI.Screens
                     ShowRoomPosition();
                 },
                 _ => { });
+            // The phone's own dot. A phone that can't broadcast simply never gets one.
+            if (_services.PhoneBeaconId != null)
+            {
+                _youWatch ??= _services.Positions?.WatchPosition(_services.PhoneBeaconId,
+                    (you, _) =>
+                    {
+                        _you = you;
+                        ShowRoomPosition();
+                    },
+                    _ => { });
+            }
             if (normalized != null && _services.Positions != null)
             {
                 _positionWatch = _services.Positions.WatchPosition(normalized,
@@ -368,7 +386,12 @@ namespace GP.UI.Screens
             _roomWhere.text = RoomPositionText.Where(_position, room, stale);
             _roomDetail.text = RoomPositionText.Detail(_position, room, now, offline);
             SetVisible(_roomPlan, room != null);
-            _roomPlan.Show(room, _position, stale);
+            var youStale = RoomPositionText.IsStale(_you, now);
+            _roomPlan.Show(room, _position, stale, _you, youStale);
+            // The line about the person only once the phone is placed at all; before that it would
+            // only say "not on the map" to every phone that can't broadcast.
+            SetVisible(_roomYou, _you != null && _services.PhoneBeaconId != null);
+            if (_you != null) _roomYou.text = RoomPositionText.YouAre(_you, _position, now);
             if (_selected != null && !_finder.ClassListContains("gp-hidden")) _finderGuidance.text = FinderGuidanceText(_selected);
         }
 

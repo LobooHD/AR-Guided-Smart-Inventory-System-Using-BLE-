@@ -50,6 +50,13 @@ carried tool shows up 5 to 10 s behind: the 6 s median and the smoothing are wha
 tool still. Receivers that stop reporting are named in the service's log
 once a minute.
 
+Phones running the app broadcast as beacons too, on the same UUID with major 2 (tools are major 1),
+so the receivers place the person on the room map the same way; the service writes them to
+`toolPositions` with `kind: "person"`. A phone's radio is not a coin-cell beacon and reads
+differently at 1 m, so the setup page's signal model has its own "Phone reading 1 m from a
+board" field: hold a phone 1 m from a board and type what it reads, or leave it blank to use the
+tools' number.
+
 ## Security
 
 - A report is only accepted from a receiver id in `rooms.json` with that receiver's key; all

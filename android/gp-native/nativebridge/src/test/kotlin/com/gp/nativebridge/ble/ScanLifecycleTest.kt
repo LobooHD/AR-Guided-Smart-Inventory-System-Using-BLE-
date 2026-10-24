@@ -69,4 +69,11 @@ class ScanLifecycleTest {
         assertTrue(android11.containsAll(listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)))
         assertFalse("BLUETOOTH_SCAN doesn't exist before Android 12", android11.contains(Manifest.permission.BLUETOOTH_SCAN))
     }
+
+    @Test
+    fun asksToBroadcastInTheSameBluetoothPrompt() {
+        // The phone's own beacon needs BLUETOOTH_ADVERTISE on Android 12+; before that BLUETOOTH_ADMIN covers it.
+        assertTrue(BleBeaconScanner.permissionsFor(31).contains(Manifest.permission.BLUETOOTH_ADVERTISE))
+        assertFalse(BleBeaconScanner.permissionsFor(30).contains(Manifest.permission.BLUETOOTH_ADVERTISE))
+    }
 }

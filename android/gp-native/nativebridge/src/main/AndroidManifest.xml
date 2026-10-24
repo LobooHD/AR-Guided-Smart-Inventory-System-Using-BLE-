@@ -8,6 +8,11 @@
          We don't mark the scan "neverForLocation", because Android then hides some beacon
          advertisements, and how near a tool is really is location. -->
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
+    <!-- The phone broadcasts as an iBeacon itself (project UUID, major 2) so the room's fixed
+         receivers place the person on the room map like a tool (ADR 0006). Non-connectable, and
+         only while the app scans. Android 12+ asks the user; older versions cover it with
+         BLUETOOTH_ADMIN below. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <!-- Android 12 and newer ignore a request for precise location unless approximate location is
          asked for in the same request, so both are declared and requested together. -->

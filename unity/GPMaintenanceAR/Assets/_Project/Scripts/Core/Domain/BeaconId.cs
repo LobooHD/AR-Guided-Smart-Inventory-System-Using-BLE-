@@ -17,8 +17,27 @@ namespace GP.Core.Domain
         /// </summary>
         public const string ProjectUuid = "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C";
 
+        /// <summary>
+        /// The major number the phone broadcasts with, so the fixed receivers tell a person from a
+        /// tool (the tools' beacons use major 1). The minor is the phone's own number.
+        /// </summary>
+        public const int PersonMajor = 2;
+
         private const int UuidHexLength = 32;
         private const int MaxNumber = 0xFFFF;
+
+        /// <summary>
+        /// The id a phone with <paramref name="minor"/> broadcasts: the project UUID, <see cref="PersonMajor"/>,
+        /// the minor, in the one canonical shape. Throws for a minor outside 0 to 65535.
+        /// </summary>
+        public static string ForPhone(int minor)
+        {
+            if (!TryNormalize($"{ProjectUuid}:{PersonMajor}:{minor.ToString(CultureInfo.InvariantCulture)}", out var id))
+            {
+                throw new ArgumentOutOfRangeException(nameof(minor), minor, "A beacon minor is 0 to 65535.");
+            }
+            return id;
+        }
 
         /// <summary>Accepts a lowercase UUID or one without dashes; refuses anything else.</summary>
         public static bool TryNormalize(string raw, out string normalized)

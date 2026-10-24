@@ -10,6 +10,12 @@ describe("toPosition", () => {
     expect(p.at?.getFullYear()).toBe(2026);
   });
 
+  it("tells a phone from a tool, and takes anything else for a tool", () => {
+    expect(toPosition("9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:2:7", { room: "workshop", x: 1, z: 2, confidence: 0.8, receivers: 4, kind: "person" }).kind).toBe("person");
+    expect(toPosition("b", { room: "workshop", x: 1, z: 2, confidence: 0.8, receivers: 4, kind: "tool" }).kind).toBe("tool");
+    expect(toPosition("b", { room: "workshop", x: 1, z: 2, confidence: 0.8, receivers: 4 }).kind).toBe("tool");
+  });
+
   it("survives a half-written document", () => {
     const p = toPosition(beacon, { x: "far", confidence: 7, receivers: -2 });
     expect(p).toMatchObject({ roomId: "", x: 0, z: 0, confidence: 1, receivers: 0, at: null });

@@ -35,5 +35,21 @@ namespace GP.Core.Tests
             Assert.IsFalse(BeaconId.TryNormalize(raw, out var normalized));
             Assert.IsNull(normalized);
         }
+
+        [Test]
+        public void ThePhoneIsMajorTwoWithItsOwnMinor()
+        {
+            Assert.AreEqual(BeaconId.ProjectUuid + ":2:772", BeaconId.ForPhone(772));
+            Assert.AreEqual(BeaconId.ProjectUuid + ":2:65535", BeaconId.ForPhone(65535));
+            Assert.IsTrue(BeaconId.TryNormalize(BeaconId.ForPhone(1), out var normalized));
+            Assert.AreEqual(BeaconId.ForPhone(1), normalized);
+        }
+
+        [TestCase(-1)]
+        [TestCase(65536)]
+        public void RefusesAMinorThatDoesNotFitTheFrame(int minor)
+        {
+            Assert.Throws<System.ArgumentOutOfRangeException>(() => BeaconId.ForPhone(minor));
+        }
     }
 }

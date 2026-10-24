@@ -100,6 +100,7 @@ keyed by the tool's beacon id so the service needs no lookup; readers join throu
 | Field | Type | Notes |
 |---|---|---|
 | `room` | string | The room id from the service's `rooms.json` |
+| `kind` | string | `"tool"` (beacon major 1) or `"person"` (major 2: a phone running the app, placed the same way) |
 | `x`, `z` | number | Metres from the room's origin, the same frame as the room's AR marker |
 | `confidence` | number | 0 to 1; under about 0.3 means "somewhere in the room" |
 | `receivers` | number | How many receivers the estimate rests on |

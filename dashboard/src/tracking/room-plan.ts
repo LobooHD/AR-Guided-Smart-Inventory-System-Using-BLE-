@@ -1,5 +1,5 @@
 // Draws a room from above as an SVG: its box, the receivers in the corners, and each tool as a
-// dot with its name. Metres map straight onto the drawing, so a 6 m by 8 m room is taller than
+// dot with its name; a phone running the app is a hollow dot, since it is a person, not stock. Metres map straight onto the drawing, so a 6 m by 8 m room is taller than
 // wide, like the real one.
 import type { RoomPlan, ToolPosition } from "../lib/types";
 import { isStale } from "./position-text";
@@ -43,7 +43,7 @@ export function renderRoomPlan(room: RoomPlan, tools: PlanTool[], now: Date, onP
     const stale = isStale(position, now);
     // The dot's halo grows as the service gets less sure, so a vague fix looks vague.
     const halo = 10 + (1 - position.confidence) * 30;
-    const group = svgEl("g", { class: `plan-tool${stale ? " is-stale" : ""}`, transform: `translate(${px(position.x)} ${pz(position.z)})` });
+    const group = svgEl("g", { class: `plan-tool${stale ? " is-stale" : ""}${position.kind === "person" ? " is-person" : ""}`, transform: `translate(${px(position.x)} ${pz(position.z)})` });
     group.append(svgEl("circle", { r: halo, class: "plan-halo" }));
     group.append(svgEl("circle", { r: 6, class: "plan-dot" }));
     group.append(svgEl("text", { x: 10, y: 4, class: "plan-label" }, tool.name));

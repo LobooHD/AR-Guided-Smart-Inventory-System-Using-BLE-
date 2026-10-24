@@ -9,7 +9,7 @@ Hosting for the dashboard. Why: [ADR 0001](../adr/0001-firebase-firestore-over-l
 ```mermaid
 flowchart LR
     subgraph Phone["Samsung phone"]
-      U["Unity app"] --- N["gp-native.aar<br/>BLE beacon scanner"]
+      U["Unity app"] --- N["gp-native.aar<br/>BLE beacon scanner<br/>+ phone's own beacon"]
     end
     B1["BLE beacon<br/>(on each tool)"] -. "iBeacon broadcast<br/>(listen only)" .-> N
     U -- "HTTPS (TLS)" --> FA["Firebase Auth"]
@@ -18,6 +18,7 @@ flowchart LR
     D -- HTTPS --> FS
     Seed["seed script<br/>(admin laptop)"] -- "Admin SDK<br/>service account" --> FS
     B1 -. "iBeacon broadcast" .-> R["Fixed receivers<br/>(ESP32, one per corner)"]
+    N -. "iBeacon broadcast<br/>(major 2, a minor per phone)" .-> R
     R -- "HTTP on the room's Wi-Fi<br/>signal strength, once a second" --> L["Locating service<br/>(laptop)"]
     L -- "Admin SDK<br/>service account" --> FS
 ```

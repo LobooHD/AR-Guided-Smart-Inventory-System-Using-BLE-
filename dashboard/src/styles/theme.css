@@ -544,4 +544,6 @@ a.icon-button:active { transform: scale(0.95); }
 .plan-tool.is-stale .plan-dot { fill: var(--text-3); stroke: var(--surface); }
 .plan-tool.is-stale .plan-halo { fill: color-mix(in srgb, var(--text-3) 12%, transparent); }
 .plan-tool.is-stale .plan-label { fill: var(--text-3); }
+.plan-tool.is-person .plan-dot { fill: var(--surface); stroke: var(--text); stroke-width: 2.5; }
+.plan-tool.is-person .plan-halo { fill: color-mix(in srgb, var(--text) 8%, transparent); }
 .stale { color: var(--text-3); }
