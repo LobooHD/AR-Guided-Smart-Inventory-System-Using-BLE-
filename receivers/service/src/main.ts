@@ -30,8 +30,12 @@ if (problems.length > 0) {
   process.exit(1);
 }
 // How loud a board is at 1 m and how the signal fades between boards: known once a taped room
-// has been calibrated, and needed before any room can be laid out by the boards alone.
+// has been calibrated, and needed before any room can be laid out by the boards alone. In a
+// taped room the calibration keeps running, and what is kept is the median of the last few, so a
+// board still being hung when the first one happened doesn't stick (24 October: it did).
 let boards: BoardsModel | undefined = boardsModelOf(raw);
+const calibrations: BoardsModel[] = [];
+const KeepCalibrations = 5;
 
 const dryRun = process.env.DRY_RUN === "1";
 // The Firestore emulator needs no service account (firebase-admin picks FIRESTORE_EMULATOR_HOST up itself).
@@ -82,15 +86,18 @@ setInterval(async () => {
     const pairs = layoutFitter.pairs(room, now);
     if (pairs.length < 3) continue;
     if (room.layout !== "auto") {
-      if (boards) continue;
       // Only with every board in its corner and heard by every other: calibrating from a board
       // lying on the desk while it is flashed would bake that in for every room after.
       if (pairs.length < allPairs(room.receivers.length)) continue;
       const width = room.bounds.maxX - room.bounds.minX, depth = room.bounds.maxZ - room.bounds.minZ;
       const c = calibrateBoards(pairs, width, depth);
       if (!c) { console.log(`${new Date().toISOString()} boards in ${room.name}: signals don't fit a ${width} x ${depth} m room yet`); continue; }
-      boards = { powerAt1m: c.boardPowerAt1m, exponent: c.exponent };
-      console.log(`${new Date().toISOString()} boards calibrated in ${room.name}: ${c.boardPowerAt1m} dBm at 1 m, fade ${c.exponent} (residual ${c.residualDb} dB); saved`);
+      calibrations.push({ powerAt1m: c.boardPowerAt1m, exponent: c.exponent });
+      if (calibrations.length > KeepCalibrations) calibrations.shift();
+      const settled = { powerAt1m: medianOf(calibrations.map((b) => b.powerAt1m)), exponent: medianOf(calibrations.map((b) => b.exponent)) };
+      if (boards && boards.powerAt1m === settled.powerAt1m && boards.exponent === settled.exponent) continue;
+      boards = settled;
+      console.log(`${new Date().toISOString()} boards calibrated in ${room.name}: ${boards.powerAt1m} dBm at 1 m, fade ${boards.exponent} (this fit: residual ${c.residualDb} dB); saved`);
       await saveRooms(roomsPath, rooms, boards).catch((e) => console.error(`Couldn't save rooms.json: ${e instanceof Error ? e.message : e}`));
       continue;
     }
@@ -109,6 +116,12 @@ setInterval(async () => {
     await store.publishRooms(rooms).catch((e) => console.error(`Couldn't write the room plans: ${e instanceof Error ? e.message : e}`));
   }
 }, 30_000);
+
+function medianOf(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[mid]! : Math.round(((sorted[mid - 1]! + sorted[mid]!) / 2) * 10) / 10;
+}
 
 // Once a minute, say which receivers have gone quiet; a dead receiver is the usual reason positions drift.
 setInterval(() => {
