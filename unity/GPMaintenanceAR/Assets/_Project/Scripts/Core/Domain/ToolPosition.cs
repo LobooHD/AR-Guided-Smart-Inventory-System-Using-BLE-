@@ -39,14 +39,10 @@ namespace GP.Core.Domain
         private static float Finite(float value) => float.IsNaN(value) || float.IsInfinity(value) ? 0f : value;
     }
 
-    /// <summary>
-    /// A room with receivers, from rooms/{roomId}: its box, where the boards are, and where the
-    /// printed AR marker lies, so the phone can turn the receivers' metres into AR metres.
-    /// </summary>
+    /// <summary>A room with receivers, from rooms/{roomId}: its box and where the boards are.</summary>
     public sealed class RoomPlan
     {
-        public RoomPlan(string id, string name, float minX, float maxX, float minZ, float maxZ, IReadOnlyList<RoomReceiver> receivers,
-            MarkerPlacement? marker = null)
+        public RoomPlan(string id, string name, float minX, float maxX, float minZ, float maxZ, IReadOnlyList<RoomReceiver> receivers)
         {
             Id = id;
             Name = string.IsNullOrWhiteSpace(name) ? id : name.Trim();
@@ -55,11 +51,7 @@ namespace GP.Core.Domain
             MinZ = minZ;
             MaxZ = maxZ;
             Receivers = receivers ?? Array.Empty<RoomReceiver>();
-            Marker = marker ?? MarkerPlacement.AtOrigin;
         }
-
-        /// <summary>Where the printed marker lies in this room; the front-left corner unless the plan says otherwise.</summary>
-        public MarkerPlacement Marker { get; }
 
         public string Id { get; }
         public string Name { get; }
@@ -71,28 +63,6 @@ namespace GP.Core.Domain
 
         public float Width => MaxX - MinX;
         public float Depth => MaxZ - MinZ;
-    }
-
-    /// <summary>
-    /// Where the printed AR marker lies on the room's floor, in the room's metres, and which way
-    /// the top of the print points: 0 is into the room along the left wall (the room's +z),
-    /// turning clockwise seen from above, so 90 points along the door wall to the right.
-    /// </summary>
-    public readonly struct MarkerPlacement
-    {
-        /// <summary>Flat in the front-left corner, the top of the print pointing into the room.</summary>
-        public static readonly MarkerPlacement AtOrigin = new MarkerPlacement(0f, 0f, 0f);
-
-        public MarkerPlacement(float x, float z, float headingDegrees)
-        {
-            X = x;
-            Z = z;
-            HeadingDegrees = headingDegrees;
-        }
-
-        public float X { get; }
-        public float Z { get; }
-        public float HeadingDegrees { get; }
     }
 
     public readonly struct RoomReceiver

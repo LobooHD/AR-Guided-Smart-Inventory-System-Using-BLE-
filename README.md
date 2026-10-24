@@ -4,7 +4,7 @@ Shelfinder is the app's working name; the repository and code still use the proj
 
 An Android app that helps oilfield technicians find tools and keep inventory honest.
 Hold the phone next to a tool to open its page (or pick it from "Tools near you"), issue or
-return it, read the technician's condition notes, and follow AR arrows to any tool. An admin dashboard shows the same data live.
+return it, read the technician's condition notes, and see any tool on the room's plan. An admin dashboard shows the same data live.
 
 > Status: **0.2.0 prototype.** The scaffold has been through a bug and security audit; see
 > [docs/security/audit-2026-10.md](docs/security/audit-2026-10.md).
@@ -23,7 +23,7 @@ flowchart LR
 
 | Path | What it is |
 |---|---|
-| `unity/GPMaintenanceAR/` | Unity 6 LTS project: screens, AR guidance, Firebase client |
+| `unity/GPMaintenanceAR/` | Unity 6 LTS project: screens, room plan, Firebase client |
 | `unity/CoreTests/` | Runs the Unity core logic tests with plain .NET (used by CI) |
 | `android/gp-native/` | Kotlin Android library: BLE beacon scanner for Unity |
 | `firebase/` | Firestore rules, rules tests, indexes, seed data |
@@ -48,7 +48,7 @@ Unity creates `.meta` files on first open; commit them.
 ## Key decisions
 
 - **Firebase**, not a local-only database, because the app and dashboard share data. Firestore's offline cache covers dead zones. [ADR 0001](docs/adr/0001-firebase-firestore-over-local-db.md)
-- **One Bluetooth beacon per tool, no RFID chips.** The phone listens for the tools' iBeacons: holding it next to a tool opens the tool's page, "Tools near you" lists what is close, and while tracking the beacon says "tool close" and "reached" next to the AR arrows. Each beacon is set up with "Run in RAM" and never burned. [ADR 0004](docs/adr/0004-ble-beacons-for-proximity.md), [ADR 0005](docs/adr/0005-beacons-replace-rfid.md)
+- **One Bluetooth beacon per tool, no RFID chips.** The phone listens for the tools' iBeacons: holding it next to a tool opens the tool's page, "Tools near you" lists what is close, and on a tool's page the beacon's signal finishes the last metre once the room's plan has brought you close. Each beacon is set up with "Run in RAM" and never burned. [ADR 0004](docs/adr/0004-ble-beacons-for-proximity.md), [ADR 0005](docs/adr/0005-beacons-replace-rfid.md)
 - **UI Toolkit** so the theme is one file (`Theme.uss`), shared in look with the dashboard. [ADR 0003](docs/adr/0003-unity-ui-toolkit.md)
 
 ## Tests

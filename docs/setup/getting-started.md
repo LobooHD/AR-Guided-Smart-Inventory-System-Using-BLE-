@@ -58,18 +58,11 @@ real deployment set the four `VITE_FIREBASE_*` values and `VITE_USE_EMULATORS=fa
 3. **Edit > Project Settings > XR Plug-in Management > Android**: tick **Google ARCore**.
 4. **Player > Android**: Minimum API 24, Scripting Backend IL2CPP, Target ARM64.
 5. Menu **GP > Build Main Scene**. This creates `Scenes/Main.unity`.
-6. The marker is in the project: `Assets/_Project/AR/MarkerLibrary.asset` holds
-   `gp-storage-marker.png` at 180 mm, and Build Main Scene assigns it to the **AR Tracked Image
-   Manager**. Print `docs/setup/gp-storage-marker-A4.pdf` at 100% (the square must measure
-   180 mm) and lay it flat where the room's plan says: the front-left corner, top edge pointing
-   into the room. A marker printed at another size is set in the library's Physical Size.
-7. Press Play. Without Firebase the Editor uses demo data. The email picks the account: `admin@x`,
+6. Press Play. Without Firebase the Editor uses demo data. The email picks the account: `admin@x`,
    `tech@x`, `employee2@x` (Employee Two, who has the pipe wrench), or anything else for
    Employee One. Any password of 6+ characters works.
-8. To try the AR arrow without a phone, open **Tracking** and pick a tool. In the Editor (with
-   no AR running) the app acts as if the marker was seen and draws a simple room: walk with
-   **W/S**, step with **A/D**, turn with the arrow keys, hold the right mouse button to look
-   around, **Shift** to go faster, **R** to start again. This test mode is never in phone builds.
+7. The Tracking tab's finder shows the demo workshop plan with two placed tools, so the room
+   card can be seen without the receivers.
 
 ### Adding Firebase to Unity
 

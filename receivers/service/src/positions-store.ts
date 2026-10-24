@@ -64,8 +64,6 @@ export function positionsStore(db: Firestore): PositionsStore {
           name: room.name,
           bounds: room.bounds,
           receivers: room.receivers.map((r) => ({ id: r.id, x: r.x, z: r.z })),
-          // Where the phone's marker lies; absent means the front-left corner (the phone's default).
-          ...(room.marker ? { marker: { x: room.marker.x, z: room.marker.z, heading: room.marker.heading } } : {}),
           updatedAt: FieldValue.serverTimestamp(),
         });
       }

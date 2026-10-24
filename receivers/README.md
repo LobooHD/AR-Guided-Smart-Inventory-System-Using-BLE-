@@ -2,7 +2,7 @@
 
 Three or four ESP32 boards fixed in a room hear the tools' beacons and report how strongly, once
 a second, to a small service on the laptop. The service works out where each tool is and writes
-`toolPositions/{beaconId}` to Firestore; the dashboard and the phone read it. Why:
+`toolPositions/{beaconId}` to Firestore; the dashboard and the phone draw it on the room's plan. Why:
 [ADR 0006](../docs/adr/0006-fixed-receivers-locate-tools.md).
 
 ```
@@ -30,14 +30,7 @@ service/    the locating service (Node, TypeScript)
    The live readings tell the boards apart: stand next to one holding a beacon and its bar
    climbs. Save: the service places tools with the new layout from the next second, writes it
    back to `rooms.json`, and the dashboard's plan redraws within a few seconds.
-6. **Lay the marker down for the phone.** The app's AR arrow finds its bearings from the
-   printed marker: print `docs/setup/gp-storage-marker-A4.pdf` at 100%, so the square measures
-   180 mm. Put it flat on the floor in the room's front-left corner, the top of the print pointing into the room along the left wall; then the receivers'
-   metres and the arrow's metres are the same. A marker that has to lie elsewhere is entered under
-   "Marker" on the setup page (metres from that corner, and the degrees the top of the print is
-   turned clockwise from "into the room"); it is saved as `marker: { x, z, heading }` in
-   `rooms.json` and in the room's plan in Firestore, and the phone reads it from there.
-7. **Calibrate the signal model** (20 minutes, every new room). Both numbers are under "Signal
+6. **Calibrate the signal model** (20 minutes, every new room). Both numbers are under "Signal
    model" on the setup page, and the formula is distance = 10^((powerAt1m - rssi) / (10 x exponent)).
    - Hold a beacon, out in the open, 1 m from one board for a minute: that board's number on the
      setup page is `powerAt1m` (about -63 on 18 October).

@@ -11,27 +11,19 @@ Add your change under **Unreleased** in the same pull request as the code.
 **Bluetooth beacons replace the RFID chips.** Each tool carries one DFRobot beacon
 broadcasting iBeacon (project UUID, major 1, a minor per tool), set up with "Run in RAM" and
 never burned. Holding the phone next to a tool opens its page, Home lists "Tools near you", and
-while tracking the beacon says "tool close" and "reached" next to the AR arrows.
+on a tool's page the beacon's signal finishes the last metre.
 [ADR 0004](docs/adr/0004-ble-beacons-for-proximity.md), [ADR 0005](docs/adr/0005-beacons-replace-rfid.md)
 (supersedes ADR 0002).
 
 ### Added
-- The printed AR marker, at last in the project: `Assets/_Project/AR/gp-storage-marker.png` in a
-  reference image library at 180 mm, assigned to the scene's tracked image manager, with
-  `docs/setup/gp-storage-marker-A4.pdf` to print at 100%. Until now the app had no image to
-  recognise, so the AR arrow could never line up with a stored shelf or a receiver position.
 - App: a tool's tracking page shows where the room's receivers place it, live: a map of the
   room seen from the door with the boards and the tool's dot (its halo grows when the fix is
   vague, grey once it is over two minutes old), and "About 1.2 m from the left wall, 1.6 m in
   from the door", with the dashboard's words for confidence and age. The card only shows at a
-  site with receivers. Reads `toolPositions` and `rooms`.
-- App: Find with AR points the arrow at where the receivers place the tool, once the camera has
-  seen the printed marker lying in the room's front-left corner (the receivers' metres and the
-  marker's are then the same). The arrow follows the position as the receivers update it, and
-  says "tool close" rather than "reached" from AR distance alone, since the fix is good to about
-  a metre; the beacon held against the tool says "reached". A room's plan may say where the
-  marker lies instead (`marker: { x, z, heading }`). The stored shelf and the turn-based arrow
-  stay as the fallbacks.
+  site with receivers. Reads `toolPositions` and `rooms`. This is how a tool is found now
+  ([ADR 0007](docs/adr/0007-room-map-instead-of-ar-arrow.md)): the AR arrow, the printed marker
+  it needed and the turn-on-the-spot beacon search are gone; the beacon's own signal still
+  finishes the last metre.
 - Receivers service: a room is measured and laid out on the day, not in a file beforehand.
   `http://localhost:8787/setup` (laptop only) takes the room's width and depth and which board
   sits in which corner, with live signal bars to tell the boards apart; the service uses the

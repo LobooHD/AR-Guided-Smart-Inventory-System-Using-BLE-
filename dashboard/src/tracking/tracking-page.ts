@@ -1,6 +1,6 @@
 // Equipment Tracking: where the fixed receivers last placed each tool, drawn on the room plans
-// (ADR 0006), then how finding a tool works in the Shelfinder phone app (Bluetooth beacons and
-// AR arrows), and the beacon and storage place on file for each tool. The dashboard itself never
+// (ADR 0006), then how finding a tool works in the Shelfinder phone app (the same plan, then
+// Bluetooth beacons for the last metre), and the beacon and storage place on file for each tool. The dashboard itself never
 // scans or simulates anything: the positions come from the locating service.
 //
 // There is no "Open the app" button on purpose: the Unity app registers no link or URL scheme a
@@ -22,16 +22,16 @@ export interface TrackingPage {
 }
 
 const STEPS: [IconName, string, string][] = [
-  ["phoneApp", "Open Shelfinder on your phone", "Sign in with the same company account you use here. Bluetooth and the camera need to be allowed."],
+  ["phoneApp", "Open Shelfinder on your phone", "Sign in with the same company account you use here. Bluetooth needs to be allowed."],
   ["search", "Pick the tool", "Go to Equipment, find the tool and open it. Holding the phone right next to a tool's beacon opens its page too."],
-  ["pin", "Tap Find with AR", "Point the camera at the marker by the storage door. The arrow leads to the tool's shelf, or to its beacon if someone has it."],
-  ["beacon", "Follow the signal", "The Tracking screen shows the beacon's signal getting stronger as you get closer. Tap Stop tracking when you've found it."],
+  ["pin", "Tap Find", "The tool's page shows the room from above with the tool's dot, placed by the receivers fixed in the room, and how far it is from the walls."],
+  ["beacon", "Follow the signal", "Walk to the dot. Close to the tool, the beacon's signal takes over: hold the phone next to it to confirm. Tap Stop tracking when you've found it."],
 ];
 
 const DOES_NOT: string[] = [
   "scan for Bluetooth beacons itself",
   "work out how close you are to a tool",
-  "run AR guidance",
+  "draw the route for you",
 ];
 
 const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
@@ -65,7 +65,7 @@ export function createTrackingPage(ctx: { live: LiveData; openTool(id: string): 
         "div",
         { class: "hero-text" },
         el("h2", {}, "Equipment tracking is available through the Unity mobile application."),
-        el("p", {}, "Open the mobile app to locate equipment using BLE beacons and AR guidance. The phone measures each beacon's signal to estimate how close you are; Bluetooth gives distance, not exact map coordinates."),
+        el("p", {}, "Open the mobile app to locate equipment. The receivers fixed in each room place every tool on the room's plan, and the phone's own reading of the beacon finishes the last metre."),
         el(
           "p",
           { class: "muted small" },
@@ -94,7 +94,7 @@ export function createTrackingPage(ctx: { live: LiveData; openTool(id: string): 
         { class: "panel", "aria-labelledby": "split-title" },
         el("h2", { id: "split-title" }, "Who does what"),
         el("p", { class: "split-title" }, icon("phoneApp", "icon icon-sm"), "Phone app"),
-        el("p", { class: "muted small" }, "Detects beacons, identifies the tool, estimates proximity from the signal, and guides you to it with AR."),
+        el("p", { class: "muted small" }, "Shows the room plan with the tool's dot, detects beacons, identifies the tool and tells you when you are right next to it."),
         el("p", { class: "split-title" }, icon("grid", "icon icon-sm"), "This dashboard"),
         el("p", { class: "muted small" }, "Manages the inventory, borrowing, maintenance and accounts. It does not:"),
         el("ul", { class: "plain-list small" }, ...DOES_NOT.map((t) => el("li", {}, icon("close", "icon icon-xs"), t))),
