@@ -120,6 +120,29 @@ namespace GP.Core.Tests
         }
 
         [Test]
+        public void ThePersonIsToldHowFarTheToolIs()
+        {
+            var tool = At(1.5f, 1.4f, 0.9f, Now);
+            var me = new ToolPosition("9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:2:7", "workshop", 1.5f, 4.4f, 0.9f, 4, Now);
+            Assert.AreEqual("You're about 3.0 m from it.", RoomPositionText.YouAre(me, tool, Now));
+            var rough = new ToolPosition("b", "workshop", 1.5f, 4.6f, 0.5f, 4, Now);
+            Assert.AreEqual("You're about 3.0 m from it.", RoomPositionText.YouAre(rough, tool, Now));
+            var close = new ToolPosition("b", "workshop", 2.2f, 2.0f, 0.9f, 4, Now);
+            StringAssert.StartsWith("You're right by it", RoomPositionText.YouAre(close, tool, Now));
+        }
+
+        [Test]
+        public void ThePersonIsToldWhenTheLineCantBeDrawn()
+        {
+            var tool = At(1.5f, 1.4f, 0.9f, Now);
+            StringAssert.StartsWith("You're not on the map yet", RoomPositionText.YouAre(null, tool, Now));
+            StringAssert.StartsWith("You were last placed 5 min ago", RoomPositionText.YouAre(new ToolPosition("b", "workshop", 1f, 1f, 0.9f, 4, Now.AddMinutes(-5)), tool, Now));
+            StringAssert.StartsWith("You're somewhere in the room", RoomPositionText.YouAre(new ToolPosition("b", "workshop", 1f, 1f, 0.1f, 4, Now), tool, Now));
+            StringAssert.StartsWith("You're on the map; the tool isn't placed", RoomPositionText.YouAre(new ToolPosition("b", "workshop", 1f, 1f, 0.9f, 4, Now), null, Now));
+            StringAssert.StartsWith("You're in another room", RoomPositionText.YouAre(new ToolPosition("b", "yard", 1f, 1f, 0.9f, 4, Now), tool, Now));
+        }
+
+        [Test]
         public void NoPositionSaysTheReceiversHaventHeardIt()
         {
             Assert.AreEqual("Not placed by the receivers yet", RoomPositionText.Where(null, Workshop));

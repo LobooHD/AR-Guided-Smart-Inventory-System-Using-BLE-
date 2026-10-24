@@ -16,6 +16,11 @@ on a tool's page the beacon's signal finishes the last metre.
 (supersedes ADR 0002).
 
 ### Added
+- App: the phone broadcasts as a beacon itself while it listens for the tools (project UUID,
+  major 2 for a person, a minor each installation picks once and keeps), so the room's fixed
+  receivers place the person on the room map like a tool. Non-connectable; Android 12+ asks for
+  `BLUETOOTH_ADVERTISE` in the same prompt as scanning, and a phone that can't broadcast scans
+  as before.
 - App: a tool's tracking page shows where the room's receivers place it, live: a map of the
   room seen from the door with the boards and the tool's dot (its halo grows when the fix is
   vague, grey once it is over two minutes old), and "About 1.2 m from the left wall, 1.6 m in

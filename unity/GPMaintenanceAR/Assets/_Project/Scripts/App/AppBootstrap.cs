@@ -24,6 +24,7 @@ namespace GP.App
         private BeaconCoordinator _beaconCoordinator;
         private ScreenServices _services;
         private ScreenRouter _router;
+        private int _phoneMinor;
         private bool _askedForBeacons;
         private bool _recheckingSession;
 
@@ -45,7 +46,8 @@ namespace GP.App
                 _beacons = HardwareFactory.CreateBeaconScanner();
                 var nearby = new NearbyBeacons();
                 var session = new SessionStartup(auth, new PlayerPrefsSessionPreferences());
-                services = new ScreenServices(session, equipment, positions, _beacons, nearby);
+                _phoneMinor = new PhoneBeaconNumber().Minor;
+                services = new ScreenServices(session, equipment, positions, _beacons, nearby, BeaconId.ForPhone(_phoneMinor));
                 _services = services;
                 router = BuildRouter(services);
                 router.Navigated += OnNavigated;
@@ -106,7 +108,7 @@ namespace GP.App
         {
             if (screen == ScreenId.Login)
             {
-                _beacons.Stop();
+                StopBeacons();
                 _services.Nearby.Clear();
                 return;
             }
@@ -114,15 +116,29 @@ namespace GP.App
 
             if (_beacons.HasPermission)
             {
-                _beacons.Start(BeaconId.ProjectUuid);
+                StartBeacons();
                 return;
             }
             if (_askedForBeacons) return;
             _askedForBeacons = true;
             _beacons.RequestPermissions(granted =>
             {
-                if (granted && _services.CurrentUser != null) _beacons.Start(BeaconId.ProjectUuid);
+                if (granted && _services.CurrentUser != null) StartBeacons();
             });
+        }
+
+        // Listening and broadcasting go together: while the phone hears the tools, the room's
+        // receivers hear the phone and place the person on the room map.
+        private void StartBeacons()
+        {
+            _beacons.Start(BeaconId.ProjectUuid);
+            _beacons.StartAdvertising(BeaconId.ProjectUuid, BeaconId.PersonMajor, _phoneMinor);
+        }
+
+        private void StopBeacons()
+        {
+            _beacons.StopAdvertising();
+            _beacons.Stop();
         }
 
         // Scanning stops while the app is in the background, to save the battery and because
@@ -132,12 +148,12 @@ namespace GP.App
             if (_beacons == null || _services == null) return;
             if (paused)
             {
-                _beacons.Stop();
+                StopBeacons();
                 _services.Nearby.Clear();
             }
             else if (_services.CurrentUser != null)
             {
-                if (_beacons.HasPermission) _beacons.Start(BeaconId.ProjectUuid);
+                if (_beacons.HasPermission) StartBeacons();
                 RecheckSession();
             }
         }

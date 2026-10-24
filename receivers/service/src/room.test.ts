@@ -44,6 +44,15 @@ describe("applyLayout", () => {
     expect(r.receivers).toBe(receivers);
   });
 
+  it("takes a phone's own 1 m reading, and drops it when the page sends 0 for blank", () => {
+    const r = room();
+    expect(applyLayout(r, { ...layout, model: { ...layout.model, personPowerAt1m: -55 } })).toEqual([]);
+    expect(r.model).toEqual({ powerAt1m: -60, exponent: 2.5, personPowerAt1m: -55 });
+    expect(applyLayout(r, { ...layout, model: { ...layout.model, personPowerAt1m: 0 } })).toEqual([]);
+    expect(r.model).toEqual({ powerAt1m: -60, exponent: 2.5 });
+    expect(applyLayout(r, { ...layout, model: { ...layout.model, personPowerAt1m: 12 } })).toEqual(["model personPowerAt1m must be negative dBm"]);
+  });
+
   it("leaves the model and name alone when they are not given", () => {
     const r = room();
     expect(applyLayout(r, { bounds: layout.bounds, receivers: layout.receivers })).toEqual([]);

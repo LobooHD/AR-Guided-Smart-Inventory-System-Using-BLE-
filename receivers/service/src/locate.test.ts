@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { estimateDistance, locate, type Heard } from "./locate.ts";
+import { estimateDistance, locate, powerAt1mFor, type Heard } from "./locate.ts";
 import type { Room } from "./room.ts";
 
 // A 6 m by 8 m room with a receiver in each corner, like the workshop plan.
@@ -17,10 +17,10 @@ const room: Room = {
 };
 
 // What each receiver would read with a beacon at (x, z), plus a per-receiver wobble in dB.
-function readings(x: number, z: number, noiseDb: number[] = []): Heard[] {
+function readings(x: number, z: number, noiseDb: number[] = [], powerAt1m = room.model.powerAt1m): Heard[] {
   return room.receivers.map((r, i) => {
     const d = Math.max(0.1, Math.hypot(x - r.x, z - r.z));
-    const rssi = room.model.powerAt1m - 10 * room.model.exponent * Math.log10(d) + (noiseDb[i] ?? 0);
+    const rssi = powerAt1m - 10 * room.model.exponent * Math.log10(d) + (noiseDb[i] ?? 0);
     return { receiverId: r.id, rssi: Math.round(rssi) };
   });
 }
@@ -45,6 +45,7 @@ describe("locate", () => {
     expect(p.z).toBeCloseTo(4, 0);
     expect(p.confidence).toBeGreaterThan(0.8);
     expect(p.receivers).toBe(4);
+    expect(p.kind).toBe("tool");
   });
 
   it("finds a beacon near a wall", () => {
@@ -83,6 +84,39 @@ describe("locate", () => {
     expect(p.x).toBeLessThanOrEqual(6);
     expect(p.z).toBeGreaterThanOrEqual(0);
     expect(p.z).toBeLessThanOrEqual(8);
+  });
+});
+
+describe("a person's phone", () => {
+  // The same room, with a phone measured 6 dB louder than the tools' beacons at 1 m.
+  const withPhone: Room = { ...room, model: { ...room.model, personPowerAt1m: -58 } };
+
+  it("uses the phone's own 1 m reading, and the tools' when there is none", () => {
+    expect(powerAt1mFor(withPhone.model, "person")).toBe(-58);
+    expect(powerAt1mFor(withPhone.model, "tool")).toBe(-64);
+    expect(powerAt1mFor(room.model, "person")).toBe(-64);
+    expect(estimateDistance(-58, withPhone.model, "person")).toBeCloseTo(1, 2);
+    expect(estimateDistance(-58, withPhone.model, "tool")).toBeLessThan(1);
+  });
+
+  it("is placed where it stands, and marked as a person", () => {
+    const heard = readings(2, 6, [], -58);
+    const p = locate(withPhone, heard, "person")!;
+    expect(p.kind).toBe("person");
+    expect(Math.hypot(p.x - 2, p.z - 6)).toBeLessThan(0.5);
+    expect(p.confidence).toBeGreaterThan(0.8);
+    // Fitted as a tool, the louder phone looks nearer every board than it is: the fix is worse and less sure.
+    const asTool = locate(withPhone, heard, "tool")!;
+    expect(asTool.confidence).toBeLessThan(p.confidence);
+  });
+
+  it("still gets a low-hearing board's dB back before the fit", () => {
+    const corrected: Room = JSON.parse(JSON.stringify(withPhone));
+    corrected.receivers.find((r) => r.id === "r2")!.hearsLowDb = 7;
+    const heard = readings(1.4, 1.4, [0, -7, 0, 0], -58);
+    const miss = (p: { x: number; z: number }) => Math.hypot(p.x - 1.4, p.z - 1.4);
+    expect(miss(locate(corrected, heard, "person")!)).toBeLessThan(0.3);
+    expect(miss(locate(withPhone, heard, "person")!)).toBeGreaterThan(miss(locate(corrected, heard, "person")!));
   });
 });
 

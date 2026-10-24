@@ -122,9 +122,16 @@ export function createTrackingPage(ctx: { live: LiveData; openTool(id: string): 
     );
   }
 
-  // The tool a position belongs to, through the beacon id on the tool.
+  // The tool a position belongs to, through the beacon id on the tool. A phone has none.
   function toolOf(position: ToolPosition): Equipment | undefined {
+    if (position.kind === "person") return undefined;
     return ctx.live.equipment()?.find((i) => i.beaconId === position.beaconId);
+  }
+
+  // A phone is named by the number it broadcasts, so two people in a room can be told apart.
+  function labelOf(position: ToolPosition): string {
+    if (position.kind === "person") return `Phone ${position.beaconId.split(":").pop()}`;
+    return toolOf(position)?.name ?? "Unlinked beacon";
   }
 
   function positionRow(position: ToolPosition, now: Date): HTMLTableRowElement {
@@ -133,7 +140,9 @@ export function createTrackingPage(ctx: { live: LiveData; openTool(id: string): 
     const stale = isStale(position, now);
     const name = tool
       ? (() => { const b = el("button", { type: "button", class: "row-select", dir: "auto", "data-focus-key": `pos-${position.beaconId}` }, tool.name); b.addEventListener("click", () => ctx.openTool(tool.id)); return b; })()
-      : el("span", { class: "muted" }, "Beacon not linked to a tool");
+      : position.kind === "person"
+        ? el("span", {}, `${labelOf(position)} `, el("span", { class: "muted small" }, "someone running the app"))
+        : el("span", { class: "muted" }, "Beacon not linked to a tool");
     return el(
       "tr",
       { class: stale ? "stale" : "" },
@@ -163,15 +172,17 @@ export function createTrackingPage(ctx: { live: LiveData; openTool(id: string): 
       return;
     }
     const now = new Date();
-    const list = [...positions.values()].sort((a, b) => (toolOf(a)?.name ?? a.beaconId).localeCompare(toolOf(b)?.name ?? b.beaconId));
-    const heard = list.filter((p) => !isStale(p, now)).length;
-    plansNote.textContent = `${plural(heard, "tool")} heard right now · ${list.length - heard} not heard lately`;
+    const list = [...positions.values()].sort((a, b) => labelOf(a).localeCompare(labelOf(b)));
+    const tools = list.filter((p) => p.kind === "tool");
+    const heard = tools.filter((p) => !isStale(p, now)).length;
+    const phones = list.filter((p) => p.kind === "person" && !isStale(p, now)).length;
+    plansNote.textContent = `${plural(heard, "tool")} heard right now · ${tools.length - heard} not heard lately` + (phones > 0 ? ` · ${plural(phones, "phone")} in the rooms` : "");
 
     const plans = [...rooms.values()].map((room) => {
       const tools: PlanTool[] = list
         .filter((p) => p.roomId === room.id)
-        .map((p) => { const tool = toolOf(p); return { position: p, name: tool?.name ?? "Unlinked beacon", equipmentId: tool?.id ?? null }; });
-      return el("div", { class: "plan-card" }, el("h3", {}, `${room.name} · ${plural(tools.length, "tool")}`), renderRoomPlan(room, tools, now, ctx.openTool));
+        .map((p) => ({ position: p, name: labelOf(p), equipmentId: toolOf(p)?.id ?? null }));
+      return el("div", { class: "plan-card" }, el("h3", {}, `${room.name} · ${plural(tools.filter((t) => t.position.kind === "tool").length, "tool")}`), renderRoomPlan(room, tools, now, ctx.openTool));
     });
 
     keepFocus(plansHost, () => plansHost.replaceChildren(

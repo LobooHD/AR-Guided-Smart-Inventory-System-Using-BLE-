@@ -10,7 +10,8 @@ namespace GP.UI.Components
     /// A room from above, as seen from its doorway (the door wall at the bottom), the way the
     /// dashboard's Tracking page and the service's setup page draw it: the room's box with a
     /// one-metre grid, the receivers, and the tool as a dot whose halo grows as the receivers get
-    /// less sure. A position that has gone stale is drawn grey.
+    /// less sure. A position that has gone stale is drawn grey. The person holding the phone is a
+    /// second, white dot when the receivers place the phone too.
     /// </summary>
     public sealed class RoomPlanView : VisualElement
     {
@@ -25,12 +26,13 @@ namespace GP.UI.Components
         private static readonly Color Receiver = new Color32(0xA3, 0xA5, 0xAA, 0xFF);
         private static readonly Color Dot = new Color32(0xD6, 0xF3, 0x6A, 0xFF);
         private static readonly Color StaleDot = new Color32(0x6B, 0x6D, 0x72, 0xFF);
+        private static readonly Color You = new Color32(0xFF, 0xFF, 0xFF, 0xFF);
 
         private readonly List<Label> _receiverLabels = new List<Label>();
-        private readonly Label _door;
+        private readonly Label _door, _youLabel;
         private RoomPlan _room;
-        private ToolPosition _position;
-        private bool _stale;
+        private ToolPosition _position, _you;
+        private bool _stale, _youStale;
         private float _scale, _left;
 
         public RoomPlanView()
@@ -38,6 +40,8 @@ namespace GP.UI.Components
             AddToClassList("gp-room-plan");
             // The plan knows the door wall, not where on it the door is.
             _door = Tag("Door wall");
+            _youLabel = Tag("You");
+            _youLabel.style.display = DisplayStyle.None;
             generateVisualContent += Draw;
             RegisterCallback<GeometryChangedEvent>(_ =>
             {
@@ -46,8 +50,11 @@ namespace GP.UI.Components
             });
         }
 
-        /// <summary>Draws <paramref name="room"/>, with the tool's dot when it was placed in this room.</summary>
-        public void Show(RoomPlan room, ToolPosition position, bool stale)
+        /// <summary>
+        /// Draws <paramref name="room"/>, with the tool's dot when it was placed in this room, and
+        /// the person's when the receivers place the phone too.
+        /// </summary>
+        public void Show(RoomPlan room, ToolPosition position, bool stale, ToolPosition you = null, bool youStale = false)
         {
             if (!ReferenceEquals(room, _room))
             {
@@ -59,6 +66,8 @@ namespace GP.UI.Components
             _room = room;
             _position = position != null && room != null && position.RoomId == room.Id ? position : null;
             _stale = stale;
+            _you = you != null && room != null && you.RoomId == room.Id ? you : null;
+            _youStale = youStale;
             Relayout();
             MarkDirtyRepaint();
         }
@@ -93,6 +102,12 @@ namespace GP.UI.Components
                 Place(_receiverLabels[i], p.x, back ? Pad - 20f : Pad + _room.Depth * _scale + 20f);
             }
             Place(_door, width / 2f, Pad + _room.Depth * _scale + 20f);
+            _youLabel.style.display = _you != null ? DisplayStyle.Flex : DisplayStyle.None;
+            if (_you != null)
+            {
+                var p = ToView(Mathf.Clamp(_you.X, _room.MinX, _room.MaxX), Mathf.Clamp(_you.Z, _room.MinZ, _room.MaxZ));
+                Place(_youLabel, p.x, p.y + 26f);
+            }
         }
 
         private static void Place(VisualElement label, float x, float y)
@@ -145,6 +160,16 @@ namespace GP.UI.Components
             {
                 var p = ToView(r.X, r.Z);
                 Square(painter, p, 10f);
+            }
+
+            if (_you != null)
+            {
+                var me = ToView(Mathf.Clamp(_you.X, _room.MinX, _room.MaxX), Mathf.Clamp(_you.Z, _room.MinZ, _room.MaxZ));
+                var mine = _youStale ? StaleDot : You;
+                painter.fillColor = new Color(mine.r, mine.g, mine.b, 0.18f);
+                Circle(painter, me, (0.25f + (1f - _you.Confidence) * 0.75f) * _scale);
+                painter.fillColor = mine;
+                Circle(painter, me, 11f);
             }
 
             if (_position == null) return;

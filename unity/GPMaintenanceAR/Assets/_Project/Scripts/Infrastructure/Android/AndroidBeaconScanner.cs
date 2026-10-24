@@ -33,6 +33,8 @@ namespace GP.Infrastructure.Android
         // false "Location is off".
         public bool IsLocationOn => Ask("isLocationEnabled", true);
 
+        public bool CanAdvertise => Ask("canAdvertise", false);
+
         public bool HasPermission
         {
             get
@@ -102,6 +104,33 @@ namespace GP.Infrastructure.Android
             _bridge?.Call("stop");
             // Everything heard so far is stale once we stop listening.
             foreach (var beaconId in new List<string>(_last.Keys)) Raise(beaconId, BeaconProximity.Unknown, 0);
+        }
+
+        public void StartAdvertising(string projectUuid, int major, int minor)
+        {
+            if (!IsSupported) return;
+            Tell("startAdvertising", projectUuid, major, minor);
+        }
+
+        public void StopAdvertising()
+        {
+            if (_bridge != null) Tell("stopAdvertising");
+        }
+
+        // An older AAR without the advertising methods must not take the app down with it: the map is
+        // drawn from the receivers' side, so the phone just isn't on it.
+        private void Tell(string method, params object[] args)
+        {
+            var bridge = Bridge;
+            if (bridge == null) return;
+            try
+            {
+                bridge.Call(method, args);
+            }
+            catch (AndroidJavaException e)
+            {
+                Debug.LogWarning($"Beacon plugin has no {method} ({e.GetType().Name}); the phone won't be on the room map.");
+            }
         }
 
         public void Dispose()

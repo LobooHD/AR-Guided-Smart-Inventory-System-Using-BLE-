@@ -1,5 +1,7 @@
 // Writes tool positions to Firestore, `toolPositions/{beaconId}`. The dashboard and the phone read
-// them; nothing but this service writes them (the rules allow no client writes). Writes only when
+// them; nothing but this service writes them (the rules allow no client writes). A person's phone
+// (a major-2 beacon) goes in the same collection with `kind: "person"`, so the dashboard draws
+// people and tools from one list. Writes only when
 // a position moved enough to matter, its confidence changed, or it is getting old, and never more
 // than every couple of seconds, so a still tool costs one write a minute and a carried one follows
 // in small steps instead of half-metre jumps (the phone's arrow slides between them).
@@ -44,6 +46,7 @@ export function positionsStore(db: Firestore): PositionsStore {
         if (!moved && !changed && !stale) continue;
         batch.set(db.collection("toolPositions").doc(p.beacon), {
           room: p.roomId,
+          kind: p.kind,
           x: round(p.x),
           z: round(p.z),
           confidence: p.confidence,

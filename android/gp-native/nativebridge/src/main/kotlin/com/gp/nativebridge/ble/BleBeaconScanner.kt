@@ -31,6 +31,9 @@ import android.util.Log
  * seconds, so the scan always has the UUID filter, and Unity starts it when the app opens or
  * comes back to the front, not repeatedly. The one restart we do ourselves is when Bluetooth
  * comes back on ([ScanLifecycle]).
+ *
+ * The phone also broadcasts as a beacon itself while it scans ([BeaconAdvertiser]), so the room's
+ * fixed receivers place the person on the room map like a tool.
  */
 class BleBeaconScanner(
     private val activity: Activity,
@@ -39,6 +42,7 @@ class BleBeaconScanner(
     private val tracker = BeaconTracker()
     private val handler = Handler(Looper.getMainLooper())
     private val adapter = (activity.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
+    private val advertiser = BeaconAdvertiser(activity, adapter)
 
     // Only read and written on Android's main thread.
     private val lifecycle = ScanLifecycle()
@@ -63,13 +67,14 @@ class BleBeaconScanner(
         }
     }
 
-    // Once a second while the app wants beacons: report the ones gone quiet, and follow Bluetooth
-    // being switched off and on (Android drops the scan without a word and never restarts it).
+    // Once a second while the app wants beacons (or to be one): report the ones gone quiet, and
+    // follow Bluetooth being switched off and on (Android drops the scan and the advertisement
+    // without a word and never restarts them).
     private val lostCheck = object : Runnable {
         override fun run() {
             tracker.takeLost(SystemClock.elapsedRealtime()).forEach { listener.onBeaconLost(it.toString()) }
             followBluetooth()
-            if (lifecycle.wanted) handler.postDelayed(this, LOST_CHECK_MS)
+            if (lifecycle.wanted || advertiser.wanted) handler.postDelayed(this, LOST_CHECK_MS)
         }
     }
 
@@ -121,17 +126,44 @@ class BleBeaconScanner(
             filters = wanted
             val firstStart = !lifecycle.wanted
             if (lifecycle.onStart(isEnabled())) startRadioScan()
-            if (firstStart) {
-                handler.removeCallbacks(lostCheck)
-                handler.postDelayed(lostCheck, LOST_CHECK_MS)
-            }
+            if (firstStart) scheduleLostCheck()
         }
+    }
+
+    /**
+     * Whether this phone can broadcast as a beacon. False on chipsets that can't, and while
+     * Bluetooth is off (Android can't tell until it is on).
+     */
+    fun canAdvertise(): Boolean = advertiser.canAdvertise()
+
+    /**
+     * Makes the phone broadcast as an iBeacon with [projectUuid], [major] and [minor], so the
+     * fixed receivers place it on the room map. Does nothing if the id is invalid or permission
+     * is missing; with Bluetooth off it waits and starts once Bluetooth is on. A phone that can't
+     * advertise logs a line and carries on scanning.
+     */
+    fun startAdvertising(projectUuid: String, major: Int, minor: Int) {
+        val id = IBeaconId.parse("$projectUuid:$major:$minor") ?: return
+        activity.runOnUiThread {
+            val firstStart = !lifecycle.wanted && !advertiser.wanted
+            advertiser.start(id)
+            if (firstStart) scheduleLostCheck()
+        }
+    }
+
+    fun stopAdvertising() {
+        activity.runOnUiThread { advertiser.stop() }
+    }
+
+    private fun scheduleLostCheck() {
+        handler.removeCallbacks(lostCheck)
+        handler.postDelayed(lostCheck, LOST_CHECK_MS)
     }
 
     @SuppressLint("MissingPermission")
     fun stop() {
         activity.runOnUiThread {
-            handler.removeCallbacks(lostCheck)
+            if (!advertiser.wanted) handler.removeCallbacks(lostCheck)
             if (!lifecycle.onStop()) return@runOnUiThread
             try {
                 adapter?.bluetoothLeScanner?.stopScan(callback)
@@ -162,7 +194,9 @@ class BleBeaconScanner(
     }
 
     private fun followBluetooth() {
-        if (isEnabled()) {
+        val on = isEnabled()
+        advertiser.followBluetooth(on)
+        if (on) {
             if (lifecycle.onBluetoothOn() && hasPermissions()) startRadioScan()
         } else if (lifecycle.onBluetoothOff()) {
             // Nothing will be heard until Bluetooth is back, so say so now rather than in 5 seconds.
@@ -185,13 +219,16 @@ class BleBeaconScanner(
          * The permissions to ask for on Android [sdkInt]. Approximate location is asked for together
          * with precise: Android 12 and newer ignore a request for precise location on its own, so
          * the prompt never showed. Precise is what scanning needs; approximate comes with it.
+         * Android 12+ also wants BLUETOOTH_ADVERTISE for the phone's own beacon; it is asked for
+         * in the same prompt, so there is one Bluetooth question, not two.
          */
-        // BLUETOOTH_SCAN is only handed out for Android 12+ (the sdkInt check); lint can't follow a parameter.
+        // The Bluetooth permissions are only handed out for Android 12+ (the sdkInt check); lint can't follow a parameter.
         @SuppressLint("InlinedApi")
         fun permissionsFor(sdkInt: Int): Array<String> =
             if (sdkInt >= Build.VERSION_CODES.S) {
                 arrayOf(
                     Manifest.permission.BLUETOOTH_SCAN,
+                    Manifest.permission.BLUETOOTH_ADVERTISE,
                     Manifest.permission.ACCESS_FINE_LOCATION,
                     Manifest.permission.ACCESS_COARSE_LOCATION,
                 )

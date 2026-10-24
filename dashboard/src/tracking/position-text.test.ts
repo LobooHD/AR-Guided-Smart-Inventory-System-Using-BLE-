@@ -3,7 +3,7 @@ import type { ToolPosition } from "../lib/types";
 import { agoText, confidenceWord, coordinatesText, isStale } from "./position-text";
 
 const now = new Date(2026, 9, 22, 12, 0, 0);
-const position = (at: Date | null): ToolPosition => ({ beaconId: "b", roomId: "workshop", x: 2.46, z: 4, confidence: 0.8, receivers: 4, at });
+const position = (at: Date | null): ToolPosition => ({ beaconId: "b", kind: "tool", roomId: "workshop", x: 2.46, z: 4, confidence: 0.8, receivers: 4, at });
 
 describe("position wording", () => {
   it("turns confidence into a word", () => {

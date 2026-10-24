@@ -1,0 +1,19 @@
+import { describe, expect, it } from "vitest";
+import { kindOf } from "./beacon-kind.ts";
+
+const uuid = "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C";
+
+describe("kindOf", () => {
+  it("calls major 1 a tool and major 2 a person", () => {
+    expect(kindOf(`${uuid}:1:1`)).toBe("tool");
+    expect(kindOf(`${uuid}:1:37`)).toBe("tool");
+    expect(kindOf(`${uuid}:2:1`)).toBe("person");
+    expect(kindOf(`${uuid}:2:4812`)).toBe("person");
+  });
+
+  it("treats anything else as a tool rather than dropping it", () => {
+    expect(kindOf(`${uuid}:0:1`)).toBe("tool");
+    expect(kindOf(`${uuid}:3:1`)).toBe("tool");
+    expect(kindOf("not-a-beacon")).toBe("tool");
+  });
+});

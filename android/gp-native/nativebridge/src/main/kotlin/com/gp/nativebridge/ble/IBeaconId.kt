@@ -21,6 +21,24 @@ data class IBeaconId(val uuid: String, val major: Int, val minor: Int) {
 
     override fun toString(): String = "$uuid:$major:$minor"
 
+    /**
+     * The Apple manufacturer data that broadcasts this id (the bytes after the company id), the
+     * mirror of [fromManufacturerData]. [measuredPower] is the signal strength at one metre that
+     * the frame claims; the phone can't calibrate, so [BeaconAdvertiser] sends the usual -59.
+     */
+    fun toManufacturerData(measuredPower: Byte): ByteArray {
+        val data = ByteArray(IBEACON_LENGTH)
+        data[0] = TYPE
+        data[1] = LENGTH
+        hexToBytes(uuid.replace("-", "")).copyInto(data, 2)
+        data[18] = (major ushr 8).toByte()
+        data[19] = major.toByte()
+        data[20] = (minor ushr 8).toByte()
+        data[21] = minor.toByte()
+        data[22] = measuredPower
+        return data
+    }
+
     companion object {
         /** Bluetooth SIG company id for Apple; iBeacon data travels under it. */
         const val APPLE_COMPANY_ID = 0x004C

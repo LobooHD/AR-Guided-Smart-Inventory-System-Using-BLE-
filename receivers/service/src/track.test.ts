@@ -85,6 +85,15 @@ describe("Tracker", () => {
     expect(t.tick(10000)[0]?.receivers).toBe(3);
   });
 
+  it("tells a phone from a tool by the beacon's major", () => {
+    const t = new Tracker([room]);
+    const phone = "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:2:1";
+    for (const id of room.receivers.map((r) => r.id)) t.add(room.id, id, [{ beacon, rssi: rssiAt(3, 4, id), n: 8 }, { beacon: phone, rssi: rssiAt(1, 1, id), n: 8 }], 1000);
+    const shown = t.tick(1000);
+    expect(shown.find((p) => p.beacon === beacon)?.kind).toBe("tool");
+    expect(shown.find((p) => p.beacon === phone)?.kind).toBe("person");
+  });
+
   it("forgets a beacon nobody hears any more", () => {
     const t = new Tracker([room]);
     hear(t, 3, 4, 1000);

@@ -1,4 +1,4 @@
-// Writes a demo room and a few tool positions to the Firestore EMULATOR, to look at the dashboard's
+// Writes a demo room, a few tool positions and one person to the Firestore EMULATOR, to look at the dashboard's
 // room plan without receivers. Refuses to run against a real project.
 //
 //   FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 npx tsx src/demo-positions.ts
@@ -18,7 +18,7 @@ const room = {
   id: "workshop",
   name: "Workshop",
   bounds: { minX: 0, maxX: 6, minZ: 0, maxZ: 8 },
-  model: { powerAt1m: -64, exponent: 2.8 },
+  model: { powerAt1m: -64, exponent: 2.8, personPowerAt1m: -58 },
   receivers: [
     { id: "r1", key: "demo-key-r1-0000000000", x: 0, z: 0 },
     { id: "r2", key: "demo-key-r2-0000000000", x: 6, z: 0 },
@@ -31,11 +31,13 @@ const now = Date.now();
 await store.publishRooms([room]);
 await store.publish(
   [
-    { beacon: `${uuid}:1:1`, roomId: "workshop", x: 1.4, z: 6.2, confidence: 0.85, receivers: 4, residualMetres: 0.4, at: now },
-    { beacon: `${uuid}:1:2`, roomId: "workshop", x: 4.6, z: 2.1, confidence: 0.45, receivers: 3, residualMetres: 1.6, at: now },
-    { beacon: `${uuid}:1:3`, roomId: "workshop", x: 3.0, z: 4.0, confidence: 0.15, receivers: 3, residualMetres: 2.8, at: now },
+    { beacon: `${uuid}:1:1`, kind: "tool", roomId: "workshop", x: 1.4, z: 6.2, confidence: 0.85, receivers: 4, residualMetres: 0.4, at: now },
+    { beacon: `${uuid}:1:2`, kind: "tool", roomId: "workshop", x: 4.6, z: 2.1, confidence: 0.45, receivers: 3, residualMetres: 1.6, at: now },
+    { beacon: `${uuid}:1:3`, kind: "tool", roomId: "workshop", x: 3.0, z: 4.0, confidence: 0.15, receivers: 3, residualMetres: 2.8, at: now },
+    // A phone running the app, broadcasting as a major-2 beacon: a person on the plan.
+    { beacon: `${uuid}:2:1`, kind: "person", roomId: "workshop", x: 2.2, z: 3.1, confidence: 0.7, receivers: 4, residualMetres: 0.9, at: now },
   ],
   now,
 );
-console.log("demo room and three positions written to the emulator");
+console.log("demo room, three tool positions and one person written to the emulator");
 process.exit(0);

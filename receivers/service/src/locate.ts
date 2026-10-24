@@ -6,8 +6,12 @@
 // centre and improving it a few steps (Gauss-Newton). Signal strength indoors is noisy, so the
 // answer comes with a confidence: how well the distances agree, and how many receivers heard the
 // beacon. Expect 1 to 3 m; the antenna-array receivers (ADR-0006) are the way to half a metre.
+//
+// A person's phone is placed the same way as a tool, with its own 1 m reading when the room has
+// one (a phone's radio is not a coin-cell beacon).
 
-import type { Room } from "./room.ts";
+import type { BeaconKind } from "./beacon-kind.ts";
+import type { Room, SignalModel } from "./room.ts";
 
 export type Heard = {
   receiverId: string;
@@ -16,6 +20,8 @@ export type Heard = {
 };
 
 export type Position = {
+  /** What was placed: a tool's beacon or a person's phone. */
+  kind: BeaconKind;
   x: number;
   z: number;
   /** 0 to 1: how much to trust it. Under about 0.3 the tool is "somewhere in the room". */
@@ -29,20 +35,26 @@ export type Position = {
 const MinReceivers = 3;
 const Steps = 12;
 
+/** The 1 m reading for this kind of beacon: a phone's own when the room has measured one. */
+export function powerAt1mFor(model: SignalModel, kind: BeaconKind): number {
+  return kind === "person" && model.personPowerAt1m !== undefined ? model.personPowerAt1m : model.powerAt1m;
+}
+
 /** Metres from a receiver for one reading, 0.1 to 40. */
-export function estimateDistance(rssi: number, model: Room["model"]): number {
-  const metres = Math.pow(10, (model.powerAt1m - rssi) / (10 * model.exponent));
+export function estimateDistance(rssi: number, model: SignalModel, kind: BeaconKind = "tool"): number {
+  const metres = Math.pow(10, (powerAt1mFor(model, kind) - rssi) / (10 * model.exponent));
   return Math.min(40, Math.max(0.1, metres));
 }
 
 /** The best point for these readings, or null when fewer than three receivers heard the beacon. */
-export function locate(room: Room, heard: Heard[]): Position | null {
+export function locate(room: Room, heard: Heard[], kind: BeaconKind = "tool"): Position | null {
+  const powerAt1m = powerAt1mFor(room.model, kind);
   // A board known to hear low gets its dB back before its distance is worked out.
   const points = heard
     .map((h) => {
       const r = room.receivers.find((rc) => rc.id === h.receiverId);
       const rssi = h.rssi + (r?.hearsLowDb ?? 0);
-      return { r, d: estimateDistance(rssi, room.model), rssi };
+      return { r, d: estimateDistance(rssi, room.model, kind), rssi };
     })
     .filter((p): p is { r: NonNullable<typeof p.r>; d: number; rssi: number } => p.r !== undefined);
   if (points.length < MinReceivers) return null;
@@ -92,7 +104,7 @@ export function locate(room: Room, heard: Heard[]): Position | null {
     const dist = Math.hypot(x - r.x, z - r.z);
     const e = dist - d;
     sqMetres += e * e;
-    const expected = room.model.powerAt1m - 10 * room.model.exponent * Math.log10(Math.max(0.1, dist));
+    const expected = powerAt1m - 10 * room.model.exponent * Math.log10(Math.max(0.1, dist));
     sqDb += (rssi - expected) ** 2;
   }
   const residual = Math.sqrt(sqMetres / points.length);
@@ -100,7 +112,7 @@ export function locate(room: Room, heard: Heard[]): Position | null {
   // A few dB of disagreement is normal indoors; twelve means the room is lying to us.
   const agreement = Math.max(0, 1 - residualDb / 12);
   const coverage = Math.min(1, points.length / 4);
-  return { x, z, confidence: round(agreement * coverage), receivers: points.length, residualMetres: round(residual) };
+  return { kind, x, z, confidence: round(agreement * coverage), receivers: points.length, residualMetres: round(residual) };
 }
 
 function round(v: number): number {

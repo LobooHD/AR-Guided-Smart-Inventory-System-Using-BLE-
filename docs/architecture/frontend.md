@@ -85,6 +85,15 @@ instead of "listening". The plugin checks Bluetooth every second: switching it o
 beacon lost at once, and switching it back on restarts the scan. Frames without a real signal
 (Android's RSSI 127) are ignored, and a beacon link only opens a tool that carries that beacon.
 
+While it scans, the phone also broadcasts as an iBeacon itself (`BeaconAdvertiser` in the
+plugin, started and stopped together with the scan): the project UUID, major 2 for "a person"
+(the tools are major 1) and a minor each installation picks at random once and keeps in
+PlayerPrefs (`PhoneBeaconNumber`), so the fixed receivers place the phone on the room map the
+way they place a tool, under `BeaconId.ForPhone(minor)`. The frame is non-connectable, with the
+usual -59 dBm measured power. Android 12+ asks for `BLUETOOTH_ADVERTISE` in the same prompt as
+scanning; a phone whose chipset can't advertise logs a line and scans as before. Screens read
+the phone's own id from `ScreenServices.PhoneBeaconId`.
+
 ### Remember me
 
 `SessionStartup` owns the rule, and it is unit tested:

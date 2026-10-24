@@ -21,6 +21,11 @@ export type SignalModel = {
   powerAt1m: number;
   /** How fast the signal fades with distance: 2 is open air, 2.5 to 3 a room with furniture. */
   exponent: number;
+  /**
+   * What a receiver reads 1 m from a phone (dBm). A phone's radio is not the tools' coin-cell
+   * beacon, so at the same distance it reads differently; absent, the tools' value is used.
+   */
+  personPowerAt1m?: number;
 };
 
 export type Room = {
@@ -67,6 +72,9 @@ export function applyLayout(room: Room, layout: unknown): string[] {
   if (m !== undefined && (!m || !Number.isFinite(m.powerAt1m) || m.powerAt1m >= 0 || !Number.isFinite(m.exponent) || m.exponent <= 0)) {
     problems.push("model needs powerAt1m (negative dBm) and exponent (> 0)");
   }
+  // 0 from the setup page's blank field means "same as the tools", like leaving it out.
+  const personPower = m?.personPowerAt1m || undefined;
+  if (personPower !== undefined && (!Number.isFinite(personPower) || personPower >= 0)) problems.push("model personPowerAt1m must be negative dBm");
 
   const placed = new Map<string, { x: number; z: number; hearsLowDb: number }>();
   if (!Array.isArray(l.receivers)) {
@@ -88,7 +96,7 @@ export function applyLayout(room: Room, layout: unknown): string[] {
 
   if (l.name !== undefined) room.name = l.name.trim();
   room.bounds = { minX: b!.minX, maxX: b!.maxX, minZ: b!.minZ, maxZ: b!.maxZ };
-  if (m) room.model = { powerAt1m: m.powerAt1m, exponent: m.exponent };
+  if (m) room.model = { powerAt1m: m.powerAt1m, exponent: m.exponent, ...(personPower !== undefined ? { personPowerAt1m: personPower } : {}) };
   for (const r of room.receivers) {
     const p = placed.get(r.id)!;
     r.x = p.x;
@@ -129,6 +137,9 @@ export function validateRooms(data: unknown): { rooms: Room[]; problems: string[
     const m = room.model;
     if (!m || !Number.isFinite(m.powerAt1m) || m.powerAt1m >= 0 || !Number.isFinite(m.exponent) || m.exponent <= 0) {
       problems.push(`${where}.model needs powerAt1m (negative dBm) and exponent (> 0)`);
+    }
+    if (m?.personPowerAt1m !== undefined && (!Number.isFinite(m.personPowerAt1m) || m.personPowerAt1m >= 0)) {
+      problems.push(`${where}.model.personPowerAt1m must be negative dBm`);
     }
     if (!Array.isArray(room.receivers) || room.receivers.length < 3) {
       problems.push(`${where} needs at least three receivers to place a tool`);

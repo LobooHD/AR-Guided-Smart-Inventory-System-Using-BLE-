@@ -18,5 +18,8 @@ namespace GP.Infrastructure.Demo
         public void RequestPermissions(Action<bool> onDone) => onDone?.Invoke(false);
         public void Start(string projectUuid) { }
         public void Stop() { }
+        public bool CanAdvertise => false;
+        public void StartAdvertising(string projectUuid, int major, int minor) { }
+        public void StopAdvertising() { }
     }
 }

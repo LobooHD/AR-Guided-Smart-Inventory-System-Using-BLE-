@@ -34,7 +34,8 @@
                     <ui:Label name="room-where" class="gp-label" />
                     <ui:Label name="room-detail" class="gp-label--muted" style="margin-top: 4px;" />
                     <ui:VisualElement name="room-plan-slot" />
-                    <ui:Label text="The ring grows when the receivers are less sure. A grey dot hasn't been updated lately." class="gp-label--muted" style="margin-top: 8px; font-size: 24px;" />
+                    <ui:Label name="room-you" class="gp-label gp-hidden" style="margin-top: 8px;" />
+                    <ui:Label text="The lime dot is the tool, the white one is you. A ring grows when the receivers are less sure; grey hasn't been updated lately." class="gp-label--muted" style="margin-top: 8px; font-size: 24px;" />
                 </ui:VisualElement>
                 <ui:VisualElement name="finder-signal" class="gp-card gp-signal">
                     <ui:Label text="BEACON SIGNAL" class="gp-section-title" />

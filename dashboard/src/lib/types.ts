@@ -55,6 +55,8 @@ export interface ConditionNote {
 /** Where the fixed receivers last placed a tool, from toolPositions/{beaconId} (ADR 0006). */
 export interface ToolPosition {
   beaconId: string;
+  /** A tool's beacon, or a phone running the app (it broadcasts as a major-2 beacon). */
+  kind: "tool" | "person";
   roomId: string;
   x: number;
   z: number;
