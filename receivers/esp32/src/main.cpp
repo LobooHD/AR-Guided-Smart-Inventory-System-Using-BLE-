@@ -228,7 +228,8 @@ void loop() {
         sendReport();
         // Joined the Wi-Fi but nothing answers: the service may be down (nothing to do about
         // that) or this board's connection may be dead on its side; a restart tells them apart.
-        if (g_lastAnswer != 0 && now - g_lastAnswer > kGiveUpMs) {
+        // Read the clock again: sendReport() may just have moved g_lastAnswer past `now`.
+        if (g_lastAnswer != 0 && millis() - g_lastAnswer > kGiveUpMs) {
             Serial.println("report: no answer for two minutes, restarting the board");
             delay(100);
             ESP.restart();
