@@ -36,6 +36,10 @@ if (problems.length > 0) {
 let boards: BoardsModel | undefined = boardsModelOf(raw);
 const calibrations: BoardsModel[] = [];
 const KeepCalibrations = 5;
+// The last few auto fits per room: what is applied is their median, so one odd half minute
+// (a pair dropped, a person standing between two boards) doesn't resize the room.
+const recentFits = new Map<string, { width: number; depth: number }[]>();
+const KeepFits = 3;
 
 const dryRun = process.env.DRY_RUN === "1";
 // The Firestore emulator needs no service account (firebase-admin picks FIRESTORE_EMULATOR_HOST up itself).
@@ -105,13 +109,19 @@ setInterval(async () => {
     const fit = layoutFitter.fit(room, now, boards.powerAt1m, boards.exponent);
     if (!fit) continue;
     if (fit.residualDb > MaxResidualDb) { console.warn(`${new Date().toISOString()} ${room.name}: boards' signals don't make a rectangle (residual ${fit.residualDb} dB); is one off its corner?`); continue; }
-    const moved = Math.abs(fit.width - (room.bounds.maxX - room.bounds.minX)) > 0.3 || Math.abs(fit.depth - (room.bounds.maxZ - room.bounds.minZ)) > 0.3;
     room.layoutResidualDb = fit.residualDb;
+    const fits = recentFits.get(room.id) ?? [];
+    fits.push({ width: fit.width, depth: fit.depth });
+    if (fits.length > KeepFits) fits.shift();
+    recentFits.set(room.id, fits);
+    if (fits.length < KeepFits) continue;
+    const width = medianOf(fits.map((f) => f.width)), depth = medianOf(fits.map((f) => f.depth));
+    const moved = Math.abs(width - (room.bounds.maxX - room.bounds.minX)) > 0.3 || Math.abs(depth - (room.bounds.maxZ - room.bounds.minZ)) > 0.3;
     if (!moved) continue;
-    room.bounds = { minX: 0, maxX: fit.width, minZ: 0, maxZ: fit.depth };
-    const corners = cornersOf(fit.width, fit.depth, room.receivers.length);
+    room.bounds = { minX: 0, maxX: width, minZ: 0, maxZ: depth };
+    const corners = cornersOf(width, depth, room.receivers.length);
     room.receivers.forEach((r, i) => { r.x = corners[i]!.x; r.z = corners[i]!.z; });
-    console.log(`${new Date().toISOString()} ${room.name} measured by its boards: ${fit.width} x ${fit.depth} m (residual ${fit.residualDb} dB, ${fit.pairs} pairs)`);
+    console.log(`${new Date().toISOString()} ${room.name} measured by its boards: ${width} x ${depth} m (residual ${fit.residualDb} dB, ${fit.pairs} pairs${fit.dropped ? `, pair ${fit.dropped} left out` : ""})`);
     await saveRooms(roomsPath, rooms, boards).catch((e) => console.error(`Couldn't save rooms.json: ${e instanceof Error ? e.message : e}`));
     await store.publishRooms(rooms).catch((e) => console.error(`Couldn't write the room plans: ${e instanceof Error ? e.message : e}`));
   }
