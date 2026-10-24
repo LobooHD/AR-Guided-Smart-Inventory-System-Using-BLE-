@@ -87,6 +87,20 @@ setInterval(() => {
 setInterval(async () => {
   const now = Date.now();
   for (const room of rooms) {
+    // First, how each board hears, from the boards' own reciprocity: a board on metal or by a
+    // door frame hears everything low, and that would push every fix away from it.
+    const hearing = layoutFitter.hearingOffsets(room, now);
+    if (hearing) {
+      let changed = false;
+      for (const r of room.receivers) {
+        const low = Math.max(-15, Math.min(15, hearing.get(r.id) ?? 0));
+        if (Math.abs(low - (r.hearsLowDb ?? 0)) >= 2) { r.hearsLowDb = low; changed = true; }
+      }
+      if (changed) {
+        console.log(`${new Date().toISOString()} ${room.name}: boards hear low by ${room.receivers.map((r) => `${r.id} ${r.hearsLowDb ?? 0} dB`).join(", ")} (from the boards hearing each other)`);
+        await saveRooms(roomsPath, rooms, boards).catch((e) => console.error(`Couldn't save rooms.json: ${e instanceof Error ? e.message : e}`));
+      }
+    }
     const pairs = layoutFitter.pairs(room, now);
     if (pairs.length < 3) continue;
     if (room.layout !== "auto") {

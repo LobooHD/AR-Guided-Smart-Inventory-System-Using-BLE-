@@ -66,6 +66,25 @@ describe("cornerIndexes", () => {
   });
 });
 
+describe("hearingOffsets", () => {
+  it("finds the board that hears low from the boards hearing each other", () => {
+    const fitter = new LayoutFitter();
+    // r2 sits on a steel case and hears everything 8 dB down; the others hear true.
+    for (let s = 1; s <= 10; s++) for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) if (a !== b) fitter.add(`r${a + 1}`, b + 1, rssiBetween(a, b, 3.9, 6.5, -55, 2.4) - (a === 1 ? 8 : 0), s * 1000);
+    const offsets = fitter.hearingOffsets(room, 10_000)!;
+    expect(offsets).not.toBeNull();
+    expect(offsets.get("r2")).toBe(6);
+    expect(offsets.get("r1")).toBe(-2);
+    expect([...offsets.values()].reduce((a, v) => a + v, 0)).toBe(0);
+  });
+
+  it("is null until every board has heard every other", () => {
+    const fitter = new LayoutFitter();
+    for (let s = 1; s <= 10; s++) for (let a = 0; a < 3; a++) for (let b = 0; b < 4; b++) if (a !== b) fitter.add(`r${a + 1}`, b + 1, -60, s * 1000);
+    expect(fitter.hearingOffsets(room, 10_000)).toBeNull();
+  });
+});
+
 describe("boardNumber", () => {
   it("is the number in the receiver's id", () => {
     expect(boardNumber("r2")).toBe(2);
