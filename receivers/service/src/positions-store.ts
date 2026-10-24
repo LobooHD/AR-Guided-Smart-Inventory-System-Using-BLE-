@@ -52,6 +52,7 @@ export function positionsStore(db: Firestore): PositionsStore {
           confidence: p.confidence,
           receivers: p.receivers,
           residualMetres: p.residualMetres,
+          loudnessDb: p.loudnessDb,
           at: FieldValue.serverTimestamp(),
         });
         written.set(p.beacon, { x: p.x, z: p.z, confidence: p.confidence, receivers: p.receivers, at: now });

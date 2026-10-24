@@ -20,8 +20,8 @@ function fakeFirestore(): { db: Firestore; writes: Map<string, Record<string, un
 }
 
 const uuid = "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C";
-const tool: Tracked = { beacon: `${uuid}:1:1`, kind: "tool", roomId: "workshop", x: 1.4, z: 6.2, confidence: 0.85, receivers: 4, residualMetres: 0.4, at: 1000 };
-const person: Tracked = { beacon: `${uuid}:2:1`, kind: "person", roomId: "workshop", x: 2.2, z: 3.1, confidence: 0.7, receivers: 4, residualMetres: 0.9, at: 1000 };
+const tool: Tracked = { beacon: `${uuid}:1:1`, kind: "tool", roomId: "workshop", x: 1.4, z: 6.2, confidence: 0.85, receivers: 4, residualMetres: 0.4, loudnessDb: 0, at: 1000 };
+const person: Tracked = { beacon: `${uuid}:2:1`, kind: "person", roomId: "workshop", x: 2.2, z: 3.1, confidence: 0.7, receivers: 4, residualMetres: 0.9, loudnessDb: -11, at: 1000 };
 
 describe("positionsStore.publish", () => {
   it("writes each position under its beacon id with its kind", async () => {

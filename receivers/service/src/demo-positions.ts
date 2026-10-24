@@ -31,11 +31,11 @@ const now = Date.now();
 await store.publishRooms([room]);
 await store.publish(
   [
-    { beacon: `${uuid}:1:1`, kind: "tool", roomId: "workshop", x: 1.4, z: 6.2, confidence: 0.85, receivers: 4, residualMetres: 0.4, at: now },
-    { beacon: `${uuid}:1:2`, kind: "tool", roomId: "workshop", x: 4.6, z: 2.1, confidence: 0.45, receivers: 3, residualMetres: 1.6, at: now },
-    { beacon: `${uuid}:1:3`, kind: "tool", roomId: "workshop", x: 3.0, z: 4.0, confidence: 0.15, receivers: 3, residualMetres: 2.8, at: now },
+    { beacon: `${uuid}:1:1`, kind: "tool", roomId: "workshop", x: 1.4, z: 6.2, confidence: 0.85, receivers: 4, residualMetres: 0.4, loudnessDb: 0, at: now },
+    { beacon: `${uuid}:1:2`, kind: "tool", roomId: "workshop", x: 4.6, z: 2.1, confidence: 0.45, receivers: 3, residualMetres: 1.6, loudnessDb: -4, at: now },
+    { beacon: `${uuid}:1:3`, kind: "tool", roomId: "workshop", x: 3.0, z: 4.0, confidence: 0.15, receivers: 3, residualMetres: 2.8, loudnessDb: -8, at: now },
     // A phone running the app, broadcasting as a major-2 beacon: a person on the plan.
-    { beacon: `${uuid}:2:1`, kind: "person", roomId: "workshop", x: 2.2, z: 3.1, confidence: 0.7, receivers: 4, residualMetres: 0.9, at: now },
+    { beacon: `${uuid}:2:1`, kind: "person", roomId: "workshop", x: 2.2, z: 3.1, confidence: 0.7, receivers: 4, residualMetres: 0.9, loudnessDb: -12, at: now },
   ],
   now,
 );
