@@ -11,7 +11,7 @@
 // one (a phone's radio is not a coin-cell beacon).
 
 import type { BeaconKind } from "./beacon-kind.ts";
-import type { Room, SignalModel } from "./room.ts";
+import type { Receiver, Room, SignalModel } from "./room.ts";
 
 export type Heard = {
   receiverId: string;
@@ -30,6 +30,8 @@ export type Position = {
   receivers: number;
   /** Typical disagreement between the fitted point and the receivers' distances (m). */
   residualMetres: number;
+  /** How much quieter (negative) or louder the beacon turned out than the room's 1 m reading, dB. */
+  loudnessDb: number;
 };
 
 const MinReceivers = 3;
@@ -46,18 +48,47 @@ export function estimateDistance(rssi: number, model: SignalModel, kind: BeaconK
   return Math.min(40, Math.max(0.1, metres));
 }
 
+/**
+ * How much quieter or louder than the room's 1 m reading a beacon may turn out to be, in dB.
+ * A beacon lying flat, behind a TV, under a hand or on a tired cell can read 10 dB down at
+ * every board at once; a phone's radio is not a coin-cell beacon's. Trusting the level then puts
+ * it "far from every board" and the fit breaks. So the level is fitted too, from the range
+ * below, and the position comes from how the boards compare.
+ */
+const LoudnessMinDb = -14;
+const LoudnessMaxDb = 6;
+const LoudnessStepDb = 2;
+
 /** The best point for these readings, or null when fewer than three receivers heard the beacon. */
 export function locate(room: Room, heard: Heard[], kind: BeaconKind = "tool"): Position | null {
   const powerAt1m = powerAt1mFor(room.model, kind);
-  // A board known to hear low gets its dB back before its distance is worked out.
-  const points = heard
-    .map((h) => {
-      const r = room.receivers.find((rc) => rc.id === h.receiverId);
-      const rssi = h.rssi + (r?.hearsLowDb ?? 0);
-      return { r, d: estimateDistance(rssi, room.model, kind), rssi };
-    })
-    .filter((p): p is { r: NonNullable<typeof p.r>; d: number; rssi: number } => p.r !== undefined);
-  if (points.length < MinReceivers) return null;
+  // A board known to hear low gets its dB back first.
+  const readings = heard
+    .map((h) => ({ r: room.receivers.find((rc) => rc.id === h.receiverId), rssi: h.rssi + (room.receivers.find((rc) => rc.id === h.receiverId)?.hearsLowDb ?? 0) }))
+    .filter((p): p is { r: NonNullable<typeof p.r>; rssi: number } => p.r !== undefined);
+  if (readings.length < MinReceivers) return null;
+
+  // Try each loudness and keep the one the boards agree on best. The room's own level wins a
+  // tie, so a beacon in the open isn't quietly re-labelled.
+  let best: Fit | null = null;
+  for (let loudness = LoudnessMinDb; loudness <= LoudnessMaxDb; loudness += LoudnessStepDb) {
+    const fit = fitAt(room, readings, powerAt1m + loudness, loudness);
+    if (!best || fit.residualDb + Math.abs(fit.loudnessDb) * 0.05 < best.residualDb + Math.abs(best.loudnessDb) * 0.05) best = fit;
+  }
+  const { x, z, residualDb, residualMetres, loudnessDb } = best!;
+
+  // A few dB of disagreement is normal indoors; twelve means the room is lying to us.
+  const agreement = Math.max(0, 1 - residualDb / 12);
+  const coverage = Math.min(1, readings.length / 4);
+  return { kind, x, z, confidence: round(agreement * coverage), receivers: readings.length, residualMetres: round(residualMetres), loudnessDb };
+}
+
+type Fit = { x: number; z: number; residualDb: number; residualMetres: number; loudnessDb: number };
+
+// The point whose distances to the receivers best match what they heard, for one 1 m level.
+function fitAt(room: Room, readings: { r: Receiver; rssi: number }[], powerAt1m: number, loudnessDb: number): Fit {
+  const model = { ...room.model, powerAt1m };
+  const points = readings.map(({ r, rssi }) => ({ r, rssi, d: estimateDistance(rssi, model) }));
 
   // Start at the centre weighted towards the receivers that hear it best.
   let x = 0, z = 0, wsum = 0;
@@ -107,12 +138,7 @@ export function locate(room: Room, heard: Heard[], kind: BeaconKind = "tool"): P
     const expected = powerAt1m - 10 * room.model.exponent * Math.log10(Math.max(0.1, dist));
     sqDb += (rssi - expected) ** 2;
   }
-  const residual = Math.sqrt(sqMetres / points.length);
-  const residualDb = Math.sqrt(sqDb / points.length);
-  // A few dB of disagreement is normal indoors; twelve means the room is lying to us.
-  const agreement = Math.max(0, 1 - residualDb / 12);
-  const coverage = Math.min(1, points.length / 4);
-  return { kind, x, z, confidence: round(agreement * coverage), receivers: points.length, residualMetres: round(residual) };
+  return { x, z, residualDb: Math.sqrt(sqDb / points.length), residualMetres: Math.sqrt(sqMetres / points.length), loudnessDb };
 }
 
 function round(v: number): number {

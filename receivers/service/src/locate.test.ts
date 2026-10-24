@@ -105,9 +105,11 @@ describe("a person's phone", () => {
     expect(p.kind).toBe("person");
     expect(Math.hypot(p.x - 2, p.z - 6)).toBeLessThan(0.5);
     expect(p.confidence).toBeGreaterThan(0.8);
-    // Fitted as a tool, the louder phone looks nearer every board than it is: the fix is worse and less sure.
+    // Fitted as a tool, the phone's own level is found by the loudness search instead: same spot,
+    // and the difference shows up as its loudness.
     const asTool = locate(withPhone, heard, "tool")!;
-    expect(asTool.confidence).toBeLessThan(p.confidence);
+    expect(Math.hypot(asTool.x - 2, asTool.z - 6)).toBeLessThan(0.5);
+    expect(asTool.loudnessDb).toBe(withPhone.model.personPowerAt1m! - withPhone.model.powerAt1m);
   });
 
   it("still gets a low-hearing board's dB back before the fit", () => {
@@ -130,5 +132,20 @@ describe("a board that hears low", () => {
     const miss = (p: { x: number; z: number }) => Math.hypot(p.x - 1.4, p.z - 1.4);
     expect(miss(fixed)).toBeLessThan(0.3);
     expect(miss(skewed)).toBeGreaterThan(miss(fixed));
+  });
+});
+
+describe("a shaded or weak beacon", () => {
+  it("is placed from how the boards compare, not how loud it is", () => {
+    // Every board hears it 10 dB down, as a beacon lying behind a TV does.
+    const quiet = readings(2.0, 5.0, [-10, -10, -10, -10]);
+    const fix = locate(room, quiet)!;
+    expect(Math.hypot(fix.x - 2.0, fix.z - 5.0)).toBeLessThan(0.5);
+    expect(fix.loudnessDb).toBe(-10);
+    expect(fix.confidence).toBeGreaterThan(0.6);
+  });
+
+  it("keeps the room's own level for a beacon in the open", () => {
+    expect(locate(room, readings(2.0, 5.0))!.loudnessDb).toBe(0);
   });
 });
