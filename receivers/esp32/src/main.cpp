@@ -21,6 +21,11 @@
 namespace {
 const unsigned long kReportEveryMs = 1000;
 const size_t kMaxBeacons = 64;
+// A board that can't reach the Wi-Fi or the service for this long restarts itself: on 24 October
+// a board sat powered and silent for an hour after a dropped connection, and only a power cycle
+// brought it back. A restart costs ten seconds; a wedged board costs the whole room.
+const unsigned long kGiveUpMs = 120000;
+unsigned long g_lastAnswer = 0;
 // Boards broadcast with major 3; tools are major 1, phones major 2.
 const unsigned kBoardMajor = 3;
 const signed char kMeasuredPower = -59;
@@ -148,6 +153,12 @@ void connectWifi() {
             WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
             started = millis();
         }
+        // And after a few of those, the radio itself may be the problem: begin from scratch.
+        if (millis() - g_lastAnswer > kGiveUpMs && g_lastAnswer != 0) {
+            Serial.println("wifi: no luck for two minutes, restarting the board");
+            delay(100);
+            ESP.restart();
+        }
     }
     Serial.printf("wifi: joined, address %s\n", WiFi.localIP().toString().c_str());
 }
@@ -184,13 +195,15 @@ void sendReport() {
     http.addHeader("Content-Type", "application/json");
     int status = http.POST(String(body.c_str()));
     http.end();
-    if (status != 200) Serial.printf("report: service answered %d\n", status);
+    if (status == 200) g_lastAnswer = millis();
+    else Serial.printf("report: service answered %d\n", status);
 }
 }  // namespace
 
 void setup() {
     Serial.begin(115200);
     g_lock = xSemaphoreCreateMutex();
+    g_lastAnswer = millis();
     connectWifi();
 
     NimBLEDevice::init("");
@@ -213,6 +226,13 @@ void loop() {
         lastReport = now;
         connectWifi();
         sendReport();
+        // Joined the Wi-Fi but nothing answers: the service may be down (nothing to do about
+        // that) or this board's connection may be dead on its side; a restart tells them apart.
+        if (g_lastAnswer != 0 && now - g_lastAnswer > kGiveUpMs) {
+            Serial.println("report: no answer for two minutes, restarting the board");
+            delay(100);
+            ESP.restart();
+        }
     }
     delay(20);
 }

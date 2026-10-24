@@ -16,6 +16,14 @@ on a tool's page the beacon's signal finishes the last metre.
 (supersedes ADR 0002).
 
 ### Added
+- The boards measure the room themselves. Each receiver also broadcasts as a beacon (major 3,
+  minor = its number), so the boards hear each other; the service calibrates the boards once in
+  a taped room (`boards` in `rooms.json`) and then, for a room on `"layout": "auto"`, sets its
+  width, depth and corners from the boards' signals every half minute (`GET /layout`), good to
+  about a metre. Nothing to tape at a venue: boards high in the corners in order, r1 front-left
+  then clockwise. The setup page has the switch; a taped layout still wins when there is time.
+- Receiver firmware: a board that can't get back on the Wi-Fi for two minutes, or whose reports
+  the service hasn't answered for two minutes, restarts itself instead of staying wedged.
 - App: the phone broadcasts as a beacon itself while it listens for the tools (project UUID,
   major 2 for a person, a minor each installation picks once and keeps), so the room's fixed
   receivers place the person on the room map like a tool. Non-connectable; Android 12+ asks for
