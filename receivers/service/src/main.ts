@@ -106,6 +106,9 @@ setInterval(async () => {
       continue;
     }
     if (!boards) { console.warn(`${room.name} is on auto layout but the boards aren't calibrated yet: tape a room, set its size on /setup with layout "measured", and wait a minute`); continue; }
+    // With a board silent the room must keep its last size: three boards' pairs can't tell a
+    // wall from a diagonal well enough, and on 24 October a quiet r1 stretched the room by 2 m.
+    if (pairs.length < allPairs(room.receivers.length)) { recentFits.delete(room.id); console.warn(`${new Date().toISOString()} ${room.name}: only ${pairs.length} of ${allPairs(room.receivers.length)} board pairs heard; keeping the last size`); continue; }
     const fit = layoutFitter.fit(room, now, boards.powerAt1m, boards.exponent);
     if (!fit) continue;
     if (fit.residualDb > MaxResidualDb) { console.warn(`${new Date().toISOString()} ${room.name}: boards' signals don't make a rectangle (residual ${fit.residualDb} dB); is one off its corner?`); continue; }
