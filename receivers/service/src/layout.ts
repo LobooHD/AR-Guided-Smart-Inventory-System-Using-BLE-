@@ -86,6 +86,11 @@ export class LayoutFitter {
   }
 }
 
+/** How many pairs this many boards make: all of them must be heard before the boards are calibrated. */
+export function allPairs(boards: number): number {
+  return (boards * (boards - 1)) / 2;
+}
+
 /** The number in a receiver's id ("r2" -> 2), which is the minor it broadcasts. */
 export function boardNumber(receiverId: string): number {
   const digits = receiverId.replace(/\D/g, "");
