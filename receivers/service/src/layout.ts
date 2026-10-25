@@ -97,11 +97,11 @@ export class LayoutFitter {
    * between them, each board's reading corrected by how it hears (hearsLowDb, which
    * hearingOffsets can set from the boards' own reciprocity).
    */
-  pairs(room: Room, now: number): { a: number; b: number; rssi: number }[] {
+  pairs(room: Room, now: number): Pair[] {
     const boards = room.receivers;
     if (boards.length < 3 || boards.length > 4) return [];
     const corners = cornerIndexes(room);
-    const pairs: { a: number; b: number; rssi: number }[] = [];
+    const pairs: Pair[] = [];
     for (let a = 0; a < boards.length; a++) {
       for (let b = a + 1; b < boards.length; b++) {
         if (corners[a]! < 0 || corners[b]! < 0) continue;
@@ -110,7 +110,8 @@ export class LayoutFitter {
           ...this.recent(boards[b]!.id, boardNumber(boards[a]!.id), now).map((r) => r + (boards[b]!.hearsLowDb ?? 0)),
         ];
         if (both.length < MinReadings) continue;
-        pairs.push({ a: corners[a]!, b: corners[b]!, rssi: median(both) });
+        const ya = boards[a]!.y, yb = boards[b]!.y;
+        pairs.push({ a: corners[a]!, b: corners[b]!, rssi: median(both), ...(ya !== undefined && yb !== undefined && ya !== yb ? { rise: Math.abs(ya - yb) } : {}) });
       }
     }
     return pairs;
@@ -197,11 +198,12 @@ export function fitRectangle(pairs: Pair[], boardPowerAt1m: number, exponent: nu
   return fit;
 }
 
-export type Pair = { a: number; b: number; rssi: number };
+/** Two boards' corners and the signal between them; rise is how much higher one is fixed than the other (m), when known. */
+export type Pair = { a: number; b: number; rssi: number; rise?: number };
 
 function expectedRssi(p: Pair, width: number, depth: number, power: number, exponent: number): number {
   const ca = Corners[p.a]!, cb = Corners[p.b]!;
-  const metres = Math.hypot((ca.x - cb.x) * width, (ca.z - cb.z) * depth);
+  const metres = Math.hypot((ca.x - cb.x) * width, (ca.z - cb.z) * depth, p.rise ?? 0);
   return power - 10 * exponent * Math.log10(Math.max(0.1, metres));
 }
 

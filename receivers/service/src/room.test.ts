@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyLayout, publicRoom, type Room } from "./room.ts";
+import { applyLayout, DefaultToolHeight, publicRoom, riseOf, type Room } from "./room.ts";
 
 const room = (): Room => ({
   id: "workshop",
@@ -93,5 +93,36 @@ describe("publicRoom", () => {
     expect(p.receivers).toEqual([{ id: "r1", x: 0, z: 0 }, { id: "r2", x: 6, z: 0 }, { id: "r3", x: 6, z: 8 }, { id: "r4", x: 0, z: 8 }]);
     expect(JSON.stringify(p)).not.toContain("key");
     expect(p).toMatchObject({ id: "workshop", name: "Workshop", model: { powerAt1m: -64 } });
+  });
+});
+
+describe("heights", () => {
+  it("are taken from a layout and kept when a later layout leaves them out", () => {
+    const r = room();
+    const high = { ...layout, toolHeight: 0.75, receivers: layout.receivers.map((x) => ({ ...x, y: 2.2 })) };
+    expect(applyLayout(r, high)).toEqual([]);
+    expect(r.toolHeight).toBe(0.75);
+    expect(r.receivers.every((x) => x.y === 2.2)).toBe(true);
+    // The setup page doesn't ask for heights, so its save must not drop them.
+    expect(applyLayout(r, layout)).toEqual([]);
+    expect(r.toolHeight).toBe(0.75);
+    expect(r.receivers.every((x) => x.y === 2.2)).toBe(true);
+    expect(publicRoom(r).receivers[0]).toEqual({ id: "r1", x: 9, z: 0, y: 2.2 });
+  });
+
+  it("refuse a height that can't be right, leaving the room as it was", () => {
+    const r = room();
+    const bad = { ...layout, toolHeight: -1, receivers: layout.receivers.map((x, i) => ({ ...x, y: i === 0 ? 40 : 2.2 })) };
+    const problems = applyLayout(r, bad);
+    expect(problems).toContain("toolHeight must be between 0 and 10 metres");
+    expect(problems).toContain("receivers: r1 y must be between 0 and 10 metres");
+    expect(r.receivers.some((x) => x.y !== undefined)).toBe(false);
+  });
+
+  it("give a board's rise above a tool, 0 when the board's height isn't known", () => {
+    const r: Room = { ...room(), toolHeight: 0.75 };
+    expect(riseOf(r, { ...r.receivers[0]!, y: 2.22 })).toBeCloseTo(1.47, 5);
+    expect(riseOf(r, r.receivers[0]!)).toBe(0);
+    expect(riseOf(room(), { ...r.receivers[0]!, y: 2.2 })).toBeCloseTo(2.2 - DefaultToolHeight, 5);
   });
 });

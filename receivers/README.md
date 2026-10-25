@@ -41,6 +41,10 @@ service/    the locating service (Node, TypeScript)
    The live readings tell the boards apart: stand next to one holding a beacon and its bar
    climbs. Save: the service places tools with the new layout from the next second, writes it
    back to `rooms.json`, and the dashboard's plan redraws within a few seconds.
+   Boards high on the wall: give each receiver its height in metres as `y` and the room the
+   height tools usually sit at as `toolHeight` (1 m when left out). The setup page doesn't ask for
+   them yet; send them with `PUT /rooms/{id}` (it keeps everything the page sets), and a later
+   save on the page keeps them.
 7. **Calibrate the signal model** (20 minutes, every new room). Both numbers are under "Signal
    model" on the setup page, and the formula is distance = 10^((powerAt1m - rssi) / (10 x exponent)).
    - Hold a beacon, out in the open, 1 m from one board for a minute: that board's number on the

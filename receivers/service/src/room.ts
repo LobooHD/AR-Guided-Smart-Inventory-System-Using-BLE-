@@ -14,7 +14,21 @@ export type Receiver = {
    * others". Measured on the setup page: a beacon 1 m from each board in turn.
    */
   hearsLowDb?: number;
+  /**
+   * How high the board is fixed, in metres above the floor. Boards go above head height, so a tool
+   * on a bench under one is still a couple of metres from it, and the signal says so; without
+   * the height that reads as "a couple of metres across the floor". Absent: as high as the tools.
+   */
+  y?: number;
 };
+
+/** A tool's usual height above the floor when the room doesn't say (a bench or a shelf, metres). */
+export const DefaultToolHeight = 1;
+
+/** How far above (or below) a typical tool this board sits, in metres; 0 when its height isn't known. */
+export function riseOf(room: Room, r: Receiver): number {
+  return r.y === undefined ? 0 : r.y - (room.toolHeight ?? DefaultToolHeight);
+}
 
 export type SignalModel = {
   /** What a receiver reads 1 m from a beacon (dBm). -64 was measured for beacon #1 on 18 October 2026. */
@@ -43,6 +57,8 @@ export type Room = {
   layout?: "auto" | "measured";
   /** How well the auto layout fits, when it is in use (dB; under 6 is usable). */
   layoutResidualDb?: number;
+  /** Where the tools usually are, in metres above the floor; DefaultToolHeight when absent. Only used with boards' heights. */
+  toolHeight?: number;
 };
 
 /**
@@ -56,19 +72,27 @@ export type BoardsModel = { powerAt1m: number; exponent: number };
 export type RoomsFile = { rooms: Room[]; boards?: BoardsModel };
 
 /** A room as anyone may see it: the same, minus the receivers' keys. */
-export type PublicRoom = Omit<Room, "receivers"> & { receivers: { id: string; x: number; z: number; hearsLowDb?: number }[] };
+export type PublicRoom = Omit<Room, "receivers"> & { receivers: { id: string; x: number; z: number; hearsLowDb?: number; y?: number }[] };
 
-/** What the setup page sends: the room measured and laid out at the venue. Receivers are placed, never added or removed. */
+/**
+ * What the setup page sends: the room measured and laid out at the venue. Receivers are placed, never added or removed.
+ * Heights (y, toolHeight) left out keep what the room has: the page doesn't ask for them, and a save there must not drop them.
+ */
 export type Layout = {
   name?: string;
   bounds: Room["bounds"];
-  receivers: { id: string; x: number; z: number; hearsLowDb?: number }[];
+  receivers: { id: string; x: number; z: number; hearsLowDb?: number; y?: number }[];
   model?: SignalModel;
   layout?: "auto" | "measured";
+  toolHeight?: number;
 };
 
+/** Heights a board can be fixed at, or a tool kept at, in metres; anything else is a typo. */
+const MaxHeightMetres = 10;
+const heightOk = (h: unknown) => h === undefined || (typeof h === "number" && Number.isFinite(h) && h >= 0 && h <= MaxHeightMetres);
+
 export function publicRoom(room: Room): PublicRoom {
-  return { ...room, receivers: room.receivers.map((r) => ({ id: r.id, x: r.x, z: r.z, ...(r.hearsLowDb ? { hearsLowDb: r.hearsLowDb } : {}) })) };
+  return { ...room, receivers: room.receivers.map((r) => ({ id: r.id, x: r.x, z: r.z, ...(r.hearsLowDb ? { hearsLowDb: r.hearsLowDb } : {}), ...(r.y !== undefined ? { y: r.y } : {}) })) };
 }
 
 /**
@@ -92,8 +116,9 @@ export function applyLayout(room: Room, layout: unknown): string[] {
   // 0 from the setup page's blank field means "same as the tools", like leaving it out.
   const personPower = m?.personPowerAt1m || undefined;
   if (personPower !== undefined && (!Number.isFinite(personPower) || personPower >= 0)) problems.push("model personPowerAt1m must be negative dBm");
+  if (!heightOk(l.toolHeight)) problems.push(`toolHeight must be between 0 and ${MaxHeightMetres} metres`);
 
-  const placed = new Map<string, { x: number; z: number; hearsLowDb: number }>();
+  const placed = new Map<string, { x: number; z: number; hearsLowDb: number; y?: number }>();
   if (!Array.isArray(l.receivers)) {
     problems.push("receivers must be a list");
   } else {
@@ -101,10 +126,11 @@ export function applyLayout(room: Room, layout: unknown): string[] {
       if (!r || typeof r.id !== "string" || !Number.isFinite(r.x) || !Number.isFinite(r.z)) { problems.push("receivers: each needs id, x and z"); continue; }
       const low = r.hearsLowDb ?? 0;
       if (!Number.isFinite(low) || low < -30 || low > 30) { problems.push(`receivers: ${r.id} hearsLowDb must be between -30 and 30`); continue; }
+      if (!heightOk(r.y)) { problems.push(`receivers: ${r.id} y must be between 0 and ${MaxHeightMetres} metres`); continue; }
       if (!room.receivers.some((known) => known.id === r.id)) { problems.push(`receivers: ${r.id} is not a receiver of this room`); continue; }
       if (boxOk && b && (r.x < b.minX || r.x > b.maxX || r.z < b.minZ || r.z > b.maxZ)) problems.push(`receivers: ${r.id} is outside the room`);
       for (const [otherId, other] of placed) if (other.x === r.x && other.z === r.z) problems.push(`receivers: ${otherId} and ${r.id} are in the same place`);
-      placed.set(r.id, { x: r.x, z: r.z, hearsLowDb: low });
+      placed.set(r.id, { x: r.x, z: r.z, hearsLowDb: low, y: r.y });
     }
     const missing = room.receivers.filter((known) => !placed.has(known.id)).map((known) => known.id);
     if (missing.length > 0) problems.push(`receivers: every receiver needs a place (missing ${missing.join(", ")})`);
@@ -115,10 +141,12 @@ export function applyLayout(room: Room, layout: unknown): string[] {
   room.bounds = { minX: b!.minX, maxX: b!.maxX, minZ: b!.minZ, maxZ: b!.maxZ };
   if (m) room.model = { powerAt1m: m.powerAt1m, exponent: m.exponent, ...(personPower !== undefined ? { personPowerAt1m: personPower } : {}) };
   if (l.layout === "auto" || l.layout === "measured") room.layout = l.layout;
+  if (l.toolHeight !== undefined) room.toolHeight = l.toolHeight;
   for (const r of room.receivers) {
     const p = placed.get(r.id)!;
     r.x = p.x;
     r.z = p.z;
+    if (p.y !== undefined) r.y = p.y;
     if (p.hearsLowDb) r.hearsLowDb = p.hearsLowDb;
     else delete r.hearsLowDb;
   }
@@ -167,6 +195,7 @@ export function validateRooms(data: unknown): { rooms: Room[]; problems: string[
       problems.push(`${where}.model.personPowerAt1m must be negative dBm`);
     }
     if (room.layout !== undefined && room.layout !== "auto" && room.layout !== "measured") problems.push(`${where}.layout must be "auto" or "measured"`);
+    if (!heightOk(room.toolHeight)) problems.push(`${where}.toolHeight must be between 0 and ${MaxHeightMetres} metres`);
     if (!Array.isArray(room.receivers) || room.receivers.length < 3) {
       problems.push(`${where} needs at least three receivers to place a tool`);
     } else {
@@ -178,6 +207,7 @@ export function validateRooms(data: unknown): { rooms: Room[]; problems: string[
         else keys.add(r.key);
         if (!Number.isFinite(r.x) || !Number.isFinite(r.z)) problems.push(`${rw} needs x and z in metres`);
         if (r.hearsLowDb !== undefined && (!Number.isFinite(r.hearsLowDb) || r.hearsLowDb < -30 || r.hearsLowDb > 30)) problems.push(`${rw}.hearsLowDb must be between -30 and 30`);
+        if (!heightOk(r.y)) problems.push(`${rw}.y must be between 0 and ${MaxHeightMetres} metres`);
       }
     }
     if (problems.length === 0) rooms.push(room);

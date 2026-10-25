@@ -176,3 +176,29 @@ describe("LayoutFitter", () => {
     expect(fitter.fit(room, 130_000, -55, 2.4)!.width).toBeCloseTo(8, 0);
   });
 });
+
+describe("boards at different heights", () => {
+  it("calibrate from the straight line between them, not the floor distance", () => {
+    // Two short-wall pairs where one board of each is fixed 1.5 m higher than the other.
+    const pairs = [];
+    for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) {
+      const rise = (a < 2) !== (b < 2) ? 0 : 1.5;
+      const c = cornersOf(3.9, 6.5, 4);
+      const metres = Math.hypot(c[a]!.x - c[b]!.x, c[a]!.z - c[b]!.z, rise);
+      pairs.push({ a, b, rssi: Math.round(-55 - 10 * 2.4 * Math.log10(metres)), ...(rise ? { rise } : {}) });
+    }
+    const c = calibrateBoards(pairs, 3.9, 6.5)!;
+    expect(Math.abs(c.boardPowerAt1m + 55)).toBeLessThanOrEqual(2);
+    expect(Math.abs(c.exponent - 2.4)).toBeLessThan(0.3);
+  });
+
+  it("are paired with the difference in their heights", () => {
+    const fitter = new LayoutFitter();
+    hearEachOther(fitter, 3.9, 6.5, -55, 2.4, 10);
+    const high: Room = { ...room, receivers: room.receivers.map((r, i) => ({ ...r, y: i < 2 ? 2.22 : 2.15 })) };
+    const pairs = fitter.pairs(high, 10_000);
+    expect(pairs.find((p) => p.a === 0 && p.b === 1)!.rise).toBeUndefined();
+    expect(pairs.find((p) => p.a === 1 && p.b === 2)!.rise).toBeCloseTo(0.07, 5);
+    expect(fitter.pairs(room, 10_000).every((p) => p.rise === undefined)).toBe(true);
+  });
+});

@@ -16,6 +16,12 @@ on a tool's page the beacon's signal finishes the last metre.
 (supersedes ADR 0002).
 
 ### Added
+- Locating: boards' mounting heights. A receiver in `rooms.json` can have `y` (metres above the
+  floor) and a room `toolHeight` (default 1 m), set through `PUT /rooms/{id}`; the service then
+  matches each signal against the straight line up to the board instead of the floor distance,
+  so a tool under a board high on the wall is no longer pushed away from it. Board-to-board
+  calibration uses the height difference too. Rooms without heights behave as before, and a
+  setup-page save keeps the heights.
 - The boards measure the room themselves. Each receiver also broadcasts as a beacon (major 3,
   minor = its number), so the boards hear each other; the service calibrates the boards once in
   a taped room (`boards` in `rooms.json`) and then, for a room on `"layout": "auto"`, sets its

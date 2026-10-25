@@ -11,7 +11,7 @@
 // one (a phone's radio is not a coin-cell beacon).
 
 import type { BeaconKind } from "./beacon-kind.ts";
-import type { Receiver, Room, SignalModel } from "./room.ts";
+import { riseOf, type Receiver, type Room, type SignalModel } from "./room.ts";
 
 export type Heard = {
   receiverId: string;
@@ -88,7 +88,9 @@ type Fit = { x: number; z: number; residualDb: number; residualMetres: number; l
 // The point whose distances to the receivers best match what they heard, for one 1 m level.
 function fitAt(room: Room, readings: { r: Receiver; rssi: number }[], powerAt1m: number, loudnessDb: number): Fit {
   const model = { ...room.model, powerAt1m };
-  const points = readings.map(({ r, rssi }) => ({ r, rssi, d: estimateDistance(rssi, model) }));
+  // The signal gives the straight-line distance to the board, which is up on the wall; the fit
+  // matches it against that, not the distance across the floor (rise 0 when heights aren't known).
+  const points = readings.map(({ r, rssi }) => ({ r, rssi, d: estimateDistance(rssi, model), rise: riseOf(room, r) }));
 
   // Start at the centre weighted towards the receivers that hear it best.
   let x = 0, z = 0, wsum = 0;
@@ -103,9 +105,9 @@ function fitAt(room: Room, readings: { r: Receiver; rssi: number }[], powerAt1m:
   // of error grow with distance).
   for (let step = 0; step < Steps; step++) {
     let a11 = 0, a12 = 0, a22 = 0, b1 = 0, b2 = 0;
-    for (const { r, d } of points) {
+    for (const { r, d, rise } of points) {
       const dx = x - r.x, dz = z - r.z;
-      const dist = Math.max(0.05, Math.hypot(dx, dz));
+      const dist = Math.max(0.05, Math.hypot(dx, dz, rise));
       const ux = dx / dist, uz = dz / dist;
       const w = 1 / Math.max(0.5, d);
       const e = d - dist;
@@ -131,8 +133,8 @@ function fitAt(room: Room, readings: { r: Receiver; rssi: number }[], powerAt1m:
   // point against what it did hear. Metres would mislead here: in a room where the signal fades
   // slowly, a few dB of noise is metres of distance, yet the point can still be right.
   let sqMetres = 0, sqDb = 0;
-  for (const { r, d, rssi } of points) {
-    const dist = Math.hypot(x - r.x, z - r.z);
+  for (const { r, d, rssi, rise } of points) {
+    const dist = Math.hypot(x - r.x, z - r.z, rise);
     const e = dist - d;
     sqMetres += e * e;
     const expected = powerAt1m - 10 * room.model.exponent * Math.log10(Math.max(0.1, dist));

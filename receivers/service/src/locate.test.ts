@@ -149,3 +149,33 @@ describe("a shaded or weak beacon", () => {
     expect(locate(room, readings(2.0, 5.0))!.loudnessDb).toBe(0);
   });
 });
+
+describe("boards fixed high on the wall", () => {
+  // The same room with every board 2.2 m up and tools on 0.75 m tables, as in the workshop.
+  const high: Room = { ...room, toolHeight: 0.75, receivers: room.receivers.map((r) => ({ ...r, y: 2.2 })) };
+  // What each board reads of a beacon on a table at (x, z): the straight line up to it, not across the floor.
+  const fromTable = (x: number, z: number): Heard[] => high.receivers.map((r) => {
+    const d = Math.hypot(x - r.x, z - r.z, 2.2 - 0.75);
+    return { receiverId: r.id, rssi: Math.round(high.model.powerAt1m - 10 * high.model.exponent * Math.log10(d)) };
+  });
+
+  it("places a tool near a board where it is, not pushed away by the board's height", () => {
+    const near = { x: 1, z: 1 };
+    const withHeights = locate(high, fromTable(near.x, near.z))!;
+    const flat = locate(room, fromTable(near.x, near.z))!;
+    const miss = (p: { x: number; z: number }) => Math.hypot(p.x - near.x, p.z - near.z);
+    expect(miss(withHeights)).toBeLessThan(0.4);
+    expect(miss(flat)).toBeGreaterThan(miss(withHeights));
+  });
+
+  it("still finds the middle of the room", () => {
+    const p = locate(high, fromTable(3, 4))!;
+    expect(Math.hypot(p.x - 3, p.z - 4)).toBeLessThan(0.4);
+    expect(p.confidence).toBeGreaterThan(0.8);
+  });
+
+  it("changes nothing for a room whose boards have no height", () => {
+    const tooHigh: Room = { ...room, toolHeight: 0.75 };
+    expect(locate(tooHigh, readings(2, 6, [3, -3, 2, -2]))).toEqual(locate(room, readings(2, 6, [3, -3, 2, -2])));
+  });
+});
