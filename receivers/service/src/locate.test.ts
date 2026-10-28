@@ -179,3 +179,60 @@ describe("boards fixed high on the wall", () => {
     expect(locate(tooHigh, readings(2, 6, [3, -3, 2, -2]))).toEqual(locate(room, readings(2, 6, [3, -3, 2, -2])));
   });
 });
+
+describe("how sure the fit says it is", () => {
+  // The presentation room (2026-10-25): 3.7 x 7.35 m, a board in each corner, -46 dBm at 1 m, fade 3.6.
+  const hall: Room = {
+    id: "hall",
+    name: "Hall",
+    bounds: { minX: 0, maxX: 3.7, minZ: 0, maxZ: 7.35 },
+    receivers: [
+      { id: "r1", key: "k1k1k1k1k1k1k1k1", x: 0, z: 0 },
+      { id: "r2", key: "k2k2k2k2k2k2k2k2", x: 3.7, z: 0 },
+      { id: "r3", key: "k3k3k3k3k3k3k3k3", x: 3.7, z: 7.35 },
+      { id: "r4", key: "k4k4k4k4k4k4k4k4", x: 0, z: 7.35 },
+    ],
+    model: { powerAt1m: -46, exponent: 3.6 },
+  };
+  const Sure = 0.7, Roughly = 0.3; // the phone's and the dashboard's words (RoomPositionText.cs)
+  const heardAt = (x: number, z: number, db: number[] = []): Heard[] =>
+    hall.receivers.map((r, i) => ({ receiverId: r.id, rssi: Math.round(-46 - 36 * Math.log10(Math.max(0.1, Math.hypot(x - r.x, z - r.z))) + (db[i] ?? 0)) }));
+
+  it("is never sure with three boards: nothing is left over to check the answer", () => {
+    const p = locate(hall, heardAt(1, 2).slice(0, 3))!;
+    expect(p.confidence).toBeLessThan(Sure);
+    expect(p.confidence).toBeGreaterThanOrEqual(Roughly);
+  });
+
+  it("stays sure of a clean fix from four boards", () => {
+    expect(locate(hall, heardAt(1, 2))!.confidence).toBeGreaterThan(0.8);
+  });
+
+  it("is much less sure when one board is shaded, though the dB residual stays small", () => {
+    // r1 10 dB down (a TV, a body): the dot lands about 1.5 m off. Before 2026-10-28 this read 0.9.
+    const clean = locate(hall, heardAt(1, 2))!;
+    const p = locate(hall, heardAt(1, 2, [-10]))!;
+    expect(Math.hypot(p.x - 1, p.z - 2)).toBeGreaterThan(1);
+    expect(p.confidence).toBeLessThan(clean.confidence - 0.15);
+  });
+
+  it("says sure far more often for good fixes than for fixes a metre or more off", () => {
+    // 600 spots, 2 dB of wobble, half of them with one board shaded by 6 to 14 dB.
+    let seed = 7;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const gauss = () => Math.sqrt(-2 * Math.log(rnd())) * Math.cos(2 * Math.PI * rnd());
+    const good: number[] = [], bad: number[] = [];
+    for (let k = 0; k < 600; k++) {
+      const x = 0.3 + rnd() * 3.1, z = 0.3 + rnd() * 6.7;
+      const shaded = rnd() < 0.5 ? Math.floor(rnd() * 4) : -1, depth = 6 + rnd() * 8;
+      const p = locate(hall, heardAt(x, z, [0, 1, 2, 3].map((i) => 2 * gauss() - (i === shaded ? depth : 0))))!;
+      const error = Math.hypot(p.x - x, p.z - z);
+      if (error < 0.5) good.push(p.confidence);
+      if (error > 1.2) bad.push(p.confidence);
+    }
+    const sureShare = (c: number[]) => c.filter((v) => v >= Sure).length / c.length;
+    // Before 2026-10-28 about 7 in 10 of the bad fixes said "Sure".
+    expect(sureShare(bad)).toBeLessThan(0.3);
+    expect(sureShare(good)).toBeGreaterThan(0.55);
+  });
+});

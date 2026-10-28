@@ -68,25 +68,60 @@ export function locate(room: Room, heard: Heard[], kind: BeaconKind = "tool"): P
     .filter((p): p is { r: NonNullable<typeof p.r>; rssi: number } => p.r !== undefined);
   if (readings.length < MinReceivers) return null;
 
-  // Try each loudness and keep the one the boards agree on best. The room's own level wins a
-  // tie, so a beacon in the open isn't quietly re-labelled.
+  const { x, z, residualDb, residualMetres, loudnessDb } = bestFit(room, readings, powerAt1m);
+
+  // A few dB of disagreement is normal indoors; twelve means the room is lying to us.
+  const agreement = Math.max(0, 1 - residualDb / 12);
+  const coverage = Math.min(1, readings.length / 4);
+  const confidence = agreement * coverage * steadiness(room, readings, powerAt1m, x, z);
+  return { kind, x, z, confidence: round(confidence), receivers: readings.length, residualMetres: round(residualMetres), loudnessDb };
+}
+
+type Reading = { r: Receiver; rssi: number };
+
+// Try each loudness and keep the one the boards agree on best. The room's own level wins a tie,
+// so a beacon in the open isn't quietly re-labelled.
+function bestFit(room: Room, readings: Reading[], powerAt1m: number): Fit {
   let best: Fit | null = null;
   for (let loudness = LoudnessMinDb; loudness <= LoudnessMaxDb; loudness += LoudnessStepDb) {
     const fit = fitAt(room, readings, powerAt1m + loudness, loudness);
     if (!best || fit.residualDb + Math.abs(fit.loudnessDb) * 0.05 < best.residualDb + Math.abs(best.loudnessDb) * 0.05) best = fit;
   }
-  const { x, z, residualDb, residualMetres, loudnessDb } = best!;
-
-  // A few dB of disagreement is normal indoors; twelve means the room is lying to us.
-  const agreement = Math.max(0, 1 - residualDb / 12);
-  const coverage = Math.min(1, readings.length / 4);
-  return { kind, x, z, confidence: round(agreement * coverage), receivers: readings.length, residualMetres: round(residualMetres), loudnessDb };
+  return best!;
 }
+
+/**
+ * How little the answer depends on any one board, 0 to 1. The fit solves three things (x, z and
+ * the beacon's loudness), so with four boards only one reading is spare, and a board shaded by a
+ * TV or a body is partly absorbed: the residual stays small while the dot is a metre or more off.
+ * Leaving each board out in turn shows it: if dropping one board moves the answer far, the answer
+ * rests on that board. With three boards nothing is spare and nothing can be checked, so the
+ * answer is never more than "roughly".
+ */
+function steadiness(room: Room, readings: Reading[], powerAt1m: number, x: number, z: number): number {
+  if (readings.length <= MinReceivers) return NothingSpare;
+  let spread = 0;
+  for (let i = 0; i < readings.length; i++) {
+    const without = bestFit(room, readings.filter((_, j) => j !== i), powerAt1m);
+    spread = Math.max(spread, Math.hypot(without.x - x, without.z - z));
+  }
+  return Math.max(0, 1 - Math.max(0, spread - FreeSpreadMetres) / SpreadScaleMetres);
+}
+
+/** With three boards: under the phone's "Sure" (0.7), above "somewhere in the room" (0.3). */
+const NothingSpare = 0.65;
+/**
+ * Leaving one board out moves even a good answer by up to this much from noise alone (2 dB of
+ * wobble in a 3.7 x 7.35 m room), so it costs nothing.
+ */
+const FreeSpreadMetres = 0.8;
+/** Each metre of spread past that takes a third off. */
+const SpreadScaleMetres = 3;
 
 type Fit = { x: number; z: number; residualDb: number; residualMetres: number; loudnessDb: number };
 
 // The point whose distances to the receivers best match what they heard, for one 1 m level.
-function fitAt(room: Room, readings: { r: Receiver; rssi: number }[], powerAt1m: number, loudnessDb: number): Fit {
+function fitAt(room: Room, readings: Reading[], powerAt1m: number, loudnessDb: number): Fit {
   const model = { ...room.model, powerAt1m };
   // The signal gives the straight-line distance to the board, which is up on the wall; the fit
   // matches it against that, not the distance across the floor (rise 0 when heights aren't known).
