@@ -83,23 +83,23 @@ setInterval(() => {
   if (dryRun) for (const p of positions) console.log(`${p.beacon} in ${p.roomId} at (${p.x.toFixed(1)}, ${p.z.toFixed(1)}) confidence ${p.confidence}`);
 }, 1000);
 
+const loggedSpread = new Map<string, string>(); // room id -> the last spread logged
+
 // Every half minute the boards' own signals are looked at. In a room taped by hand they calibrate
 // the boards (once); in a room on "auto" they set its size, so nobody measures anything.
 setInterval(async () => {
   const now = Date.now();
   for (const room of rooms) {
-    // First, how each board hears, from the boards' own reciprocity: a board on metal or by a
-    // door frame hears everything low, and that would push every fix away from it.
-    const hearing = layoutFitter.hearingOffsets(room, now);
-    if (hearing) {
-      let changed = false;
-      for (const r of room.receivers) {
-        const low = Math.max(-15, Math.min(15, hearing.get(r.id) ?? 0));
-        if (Math.abs(low - (r.hearsLowDb ?? 0)) >= 2) { r.hearsLowDb = low; changed = true; }
-      }
-      if (changed) {
-        console.log(`${new Date().toISOString()} ${room.name}: boards hear low by ${room.receivers.map((r) => `${r.id} ${r.hearsLowDb ?? 0} dB`).join(", ")} (from the boards hearing each other)`);
-        await saveRooms(roomsPath, rooms, boards).catch((e) => console.error(`Couldn't save rooms.json: ${e instanceof Error ? e.message : e}`));
+    // What the boards hearing each other say about how each one sends against how it hears. Only
+    // logged: it cancels each board's antenna and mounting, so it can't say how a board hears, and
+    // applied as hearsLowDb it pushed a loud-sending board's fixes the wrong way. The hearing comes
+    // from a beacon at known spots instead (POST /rooms/{id}/hearing, src/hearing.ts).
+    const spread = layoutFitter.hearingOffsets(room, now);
+    if (spread) {
+      const line = room.receivers.map((r) => `${r.id} ${spread.get(r.id) ?? 0} dB`).join(", ");
+      if (line !== loggedSpread.get(room.id)) {
+        loggedSpread.set(room.id, line);
+        console.log(`${new Date().toISOString()} ${room.name}: boards' send-against-hear spread ${line} (not applied)`);
       }
     }
     const pairs = layoutFitter.pairs(room, now);

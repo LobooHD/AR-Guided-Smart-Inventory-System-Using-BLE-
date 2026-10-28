@@ -65,6 +65,16 @@ board waits up to 3 s after joining for an announcement before falling back). A 
    - Check at two known spots for a minute each: `/positions` within 1.5 m, confidence 0.3 or better.
      Every fix hugging the walls means the boards hear less than the model expects: lower
      `powerAt1m` or raise `exponent`. Fixes bunching in the middle mean the opposite.
+   - One board pulling every fix towards it or away from it may hear high or low. Measure it
+     with the beacon resting (not held: a hand and body take 5 dB) at four or more known spots
+     spread over the room, 30 s each, and send each spot's place and every board's median from
+     `/readings` to `POST /rooms/{id}/hearing` from the laptop:
+     `{"spots": [{"x": 0.7, "z": 1.0, "y": 0.73, "readings": {"r1": -60, "r2": -78, "r3": -75, "r4": -75}}, ...]}`.
+     It answers each board's `hearsLowDb`, how far its readings still stray (`residualDb`) and
+     `consistent`; add `"apply": true` to save them. When `consistent` is false the spots disagree
+     by more than any board's offset, and 0 for every board is the better guess. The boards
+     hearing each other can't measure this (it cancels each board's antenna and can't tell a
+     board that sends loud from one that hears low), so the service only logs it now.
 
 ## What to expect
 

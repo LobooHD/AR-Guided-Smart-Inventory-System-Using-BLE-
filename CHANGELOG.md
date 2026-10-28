@@ -134,6 +134,12 @@ on a tool's page the beacon's signal finishes the last metre.
   `tags/{chipId}`, the `nfcTagId` field and the dashboard's chip line.
 
 ### Fixed
+- Locating: the service no longer sets each board's `hearsLowDb` from the boards hearing each
+  other. That comparison cancels each board's antenna and mounting and can't tell a board that
+  sends loud from one that hears low; in the home room it gave r4 -8 dB that the beacon didn't
+  bear out. It is only logged now, and `POST /rooms/{id}/hearing` works the offsets out from a
+  beacon at known spots instead, saying when the spots are too scattered for them to mean
+  anything. Values already in `rooms.json` stay until replaced (the endpoint, or the setup page).
 - Receivers firmware: `src/network.h` and `network.cpp` are now `service_link.h` and
   `service_link.cpp`. On Windows (case-insensitive paths) the Arduino WiFi library's
   `#include "Network.h"` picked up our header instead of its own Network library, and the board

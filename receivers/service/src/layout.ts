@@ -94,8 +94,8 @@ export class LayoutFitter {
 
   /**
    * Each pair of the room's boards that has heard each other lately, with the median signal
-   * between them, each board's reading corrected by how it hears (hearsLowDb, which
-   * hearingOffsets can set from the boards' own reciprocity).
+   * between them, each board's reading corrected by how it hears (hearsLowDb, measured with a
+   * beacon at known spots).
    */
   pairs(room: Room, now: number): Pair[] {
     const boards = room.receivers;
@@ -118,11 +118,12 @@ export class LayoutFitter {
   }
 
   /**
-   * How much each board hears above or below the others, in dB, from reciprocity: the boards
-   * transmit alike, so when A hears B 10 dB louder than B hears A, A's ear is 10 dB keener (or
-   * sits better). With every board hearing every other, the offsets come out exactly, summing
-   * to zero. Returned as hearsLowDb per board id (positive = hears low), or null until every
-   * direction has been heard. A board on metal or behind a door frame shows up here by itself.
+   * How each board sends against how it hears, in dB, from reciprocity: when A hears B 10 dB
+   * louder than B hears A, A reads 10 dB higher for what it sends than B does. Antenna and
+   * mounting cancel out (an antenna gains as much sending as receiving), so a board on metal does
+   * NOT show here, and a board that sends loud looks the same as one that hears low. So this is a
+   * diagnostic only, never a hearsLowDb (that comes from a beacon at known spots, hearing.ts).
+   * Summing to zero, positive = reads low for what it sends; null until every direction is heard.
    */
   hearingOffsets(room: Room, now: number): Map<string, number> | null {
     const boards = room.receivers;

@@ -4,6 +4,7 @@
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { kindOf, minorOf } from "./beacon-kind.ts";
+import { hearingFromSpots, type Spot } from "./hearing.ts";
 import type { LayoutFitter } from "./layout.ts";
 import { parseReport } from "./report.ts";
 import { applyLayout, publicRoom, type Room } from "./room.ts";
@@ -40,6 +41,9 @@ export function makeServer(options: ServerOptions): Server {
         if (!fromThisMachine(req)) return json(res, 403, { error: "setup is only available from the laptop running the service" });
         if (req.method === "GET" && req.url === "/setup") return html(res, setupPageHtml());
         if (req.method === "GET" && req.url === "/rooms") return json(res, 200, options.rooms.map(publicRoom));
+        if (req.method === "POST" && req.url.startsWith("/rooms/") && req.url.endsWith("/hearing")) {
+          return await hearing(req, res, decodeURIComponent(req.url.slice("/rooms/".length, -"/hearing".length)));
+        }
         if (req.method === "PUT" && req.url.startsWith("/rooms/")) return await layout(req, res, decodeURIComponent(req.url.slice("/rooms/".length)));
       }
       json(res, 404, { error: "not found" });
@@ -61,6 +65,38 @@ export function makeServer(options: ServerOptions): Server {
     log(`room ${room.id} laid out: ${room.bounds.maxX - room.bounds.minX} x ${room.bounds.maxZ - room.bounds.minZ} m, ${room.receivers.map((r) => `${r.id} at (${r.x}, ${r.z})`).join(", ")}`);
     await options.onRoomsChanged?.(options.rooms);
     json(res, 200, publicRoom(room));
+  }
+
+  // How each board hears, from a beacon held at known spots: { spots: [{ x, z, y?, readings: { r1: -61, ... } }], apply? }.
+  // Without "apply": true it only answers what it found, so the numbers can be looked at first.
+  async function hearing(req: IncomingMessage, res: ServerResponse, roomId: string): Promise<void> {
+    const room = options.rooms.find((r) => r.id === roomId);
+    if (!room) return json(res, 404, { error: "no such room" });
+    const body = await readBody(req);
+    if (body === null) return json(res, 413, { error: "too large" });
+    let parsed: { spots?: unknown; apply?: unknown };
+    try { parsed = JSON.parse(body); } catch { return json(res, 400, { error: "bad json" }); }
+    const spots = parsed?.spots;
+    const spotOk = (s: unknown): s is Spot => {
+      const t = s as Spot;
+      return !!t && Number.isFinite(t.x) && Number.isFinite(t.z) && (t.y === undefined || Number.isFinite(t.y)) &&
+        !!t.readings && typeof t.readings === "object" && Object.values(t.readings).every((v) => Number.isFinite(v) && v < 0 && v > -120);
+    };
+    if (!Array.isArray(spots) || spots.length > 50 || !spots.every(spotOk)) {
+      return json(res, 400, { error: "spots must be a list of { x, z, y?, readings: { receiverId: dBm } }" });
+    }
+    const found = hearingFromSpots(room, spots);
+    if ("problem" in found) return json(res, 400, { error: found.problem });
+    if (parsed.apply === true) {
+      for (const r of room.receivers) {
+        const low = found.hearsLowDb[r.id] ?? 0;
+        if (low) r.hearsLowDb = low;
+        else delete r.hearsLowDb;
+      }
+      log(`room ${room.id} hearing from ${spots.length} spots: ${room.receivers.map((r) => `${r.id} ${r.hearsLowDb ?? 0} dB`).join(", ")}`);
+      await options.onRoomsChanged?.(options.rooms);
+    }
+    json(res, 200, { ...found, applied: parsed.apply === true });
   }
 
   async function report(req: IncomingMessage, res: ServerResponse): Promise<void> {

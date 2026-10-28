@@ -67,7 +67,7 @@ describe("cornerIndexes", () => {
 });
 
 describe("hearingOffsets", () => {
-  it("finds the board that hears low from the boards hearing each other", () => {
+  it("shows a board that reads low for what it sends", () => {
     const fitter = new LayoutFitter();
     // r2 sits on a steel case and hears everything 8 dB down; the others hear true.
     for (let s = 1; s <= 10; s++) for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) if (a !== b) fitter.add(`r${a + 1}`, b + 1, rssiBetween(a, b, 3.9, 6.5, -55, 2.4) - (a === 1 ? 8 : 0), s * 1000);
@@ -76,6 +76,17 @@ describe("hearingOffsets", () => {
     expect(offsets.get("r2")).toBe(6);
     expect(offsets.get("r1")).toBe(-2);
     expect([...offsets.values()].reduce((a, v) => a + v, 0)).toBe(0);
+  });
+
+  it("can't tell a board that sends loud from one that hears low", () => {
+    const loud = new LayoutFitter(), deaf = new LayoutFitter();
+    for (let s = 1; s <= 10; s++) for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) if (a !== b) {
+      const rssi = rssiBetween(a, b, 3.9, 6.5, -55, 2.4);
+      loud.add(`r${a + 1}`, b + 1, rssi + (b === 3 ? 8 : 0), s * 1000); // r4 sends 8 dB loud
+      deaf.add(`r${a + 1}`, b + 1, rssi - (a === 3 ? 8 : 0), s * 1000); // r4 hears 8 dB low
+    }
+    // Why the service no longer applies it: a beacon heard by these two r4s reads 8 dB apart.
+    expect(loud.hearingOffsets(room, 10_000)).toEqual(deaf.hearingOffsets(room, 10_000));
   });
 
   it("is null until every board has heard every other", () => {
