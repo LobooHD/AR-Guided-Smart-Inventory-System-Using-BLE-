@@ -101,4 +101,14 @@ describe("Tracker", () => {
     expect(t.tick(20_000)).toHaveLength(1);
     expect(t.tick(40_000)).toHaveLength(0);
   });
+
+  it("reads the positions without moving them", () => {
+    const t = new Tracker([room]);
+    hear(t, 1, 1, 1000);
+    t.tick(1000);
+    hear(t, 5, 7, 2000);
+    const [ticked] = t.tick(2000);
+    // However often /positions is read, the dot stays where the last tick put it.
+    for (let i = 0; i < 20; i++) expect(t.current()[0]).toEqual(ticked);
+  });
 });

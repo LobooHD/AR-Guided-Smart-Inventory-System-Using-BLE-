@@ -17,6 +17,11 @@ const MovedEnoughMetres = 0.2;
 // A confidence swing this big changes the word on screen ("Roughly" to "Sure"), so it is worth a write.
 const ConfidenceStep = 0.1;
 const MinGapMs = 2_000;
+// A position whose last fit is older than this has lapsed (fewer than three boards hear it): it is
+// left as last written, so its age keeps growing on the phone and the dashboard. Rewriting it would
+// stamp it with a fresh server time and make a dot nobody can place look current. The tracker fits
+// once a second, so three seconds allows for a slow tick.
+const LapsedAfterMs = 3_000;
 const RefreshMs = 60_000;
 
 export type PositionsStore = {
@@ -38,6 +43,7 @@ export function positionsStore(db: Firestore): PositionsStore {
       const batch = db.batch();
       let count = 0;
       for (const p of positions) {
+        if (now - p.at > LapsedAfterMs) continue;
         const last = written.get(p.beacon);
         if (last && now - last.at < MinGapMs) continue;
         const moved = !last || Math.hypot(p.x - last.x, p.z - last.z) >= MovedEnoughMetres;

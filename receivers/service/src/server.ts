@@ -31,7 +31,7 @@ export function makeServer(options: ServerOptions): Server {
   return createServer(async (req, res) => {
     try {
       if (req.method === "POST" && req.url === "/report") return await report(req, res);
-      if (req.method === "GET" && req.url === "/positions") return json(res, 200, options.tracker.tick(Date.now()));
+      if (req.method === "GET" && req.url === "/positions") return json(res, 200, options.tracker.current());
       if (req.method === "GET" && req.url === "/readings") return json(res, 200, options.tracker.heard(Date.now()));
       if (req.method === "GET" && req.url === "/layout") return json(res, 200, options.layoutStatus?.() ?? []);
       if (req.method === "GET" && req.url === "/health") return json(res, 200, { ok: true });

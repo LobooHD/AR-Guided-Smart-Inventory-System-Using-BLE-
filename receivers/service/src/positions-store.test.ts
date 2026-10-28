@@ -41,4 +41,17 @@ describe("positionsStore.publish", () => {
     await store.publish([{ ...person, x: person.x + 0.5, at: 7000 }], 7000);
     expect(writes.get(`toolPositions/${uuid}:2:1`)).toMatchObject({ kind: "person", x: 2.7 });
   });
+
+  it("leaves a lapsed position as last written instead of making it look fresh", async () => {
+    const { db, writes } = fakeFirestore();
+    const store = positionsStore(db);
+    await store.publish([tool], 1000);
+    writes.clear();
+    // The boards stopped placing it at 1000; a minute later the refresh would have rewritten it.
+    await store.publish([tool], 62_000);
+    expect(writes.size).toBe(0);
+    // Placed again: written again.
+    await store.publish([{ ...tool, at: 63_000 }], 63_000);
+    expect(writes.get(`toolPositions/${uuid}:1:1`)).toMatchObject({ kind: "tool" });
+  });
 });

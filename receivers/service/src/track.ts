@@ -75,7 +75,16 @@ export class Tracker {
     return out;
   }
 
-  /** Recomputes every beacon's position from what was heard recently. Call about once a second. */
+  /**
+   * The positions as the last tick left them, without moving anything. Reading must not tick: the
+   * smoothing assumes one tick a second, and a page or script polling GET /positions would
+   * otherwise speed the dot up and skew whatever it was measuring.
+   */
+  current(): Tracked[] {
+    return [...this.shown.values()];
+  }
+
+  /** Recomputes every beacon's position from what was heard recently. Call about once a second, from one place only. */
   tick(now: number): Tracked[] {
     for (const [key, w] of this.windows) {
       for (const [receiverId, recent] of w) {
