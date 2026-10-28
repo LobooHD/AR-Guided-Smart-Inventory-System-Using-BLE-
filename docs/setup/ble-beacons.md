@@ -85,6 +85,37 @@ page and means "reached"). Walls, shelves and metal tools change that, so measur
    first one. "Held against it" must sit between the two, or the wrong tool could open.
 5. Repeat for two or three tools and send the numbers to the team.
 
+## Optional: one advertising set per channel (for the fixed receivers)
+
+A beacon advertises on Bluetooth's three advertising channels (37, 38, 39) in turn, and a
+receiver board can't tell which channel a packet came on. The channels read up to about 6 dB
+apart at the same spot, because each frequency fades in its own places, so mixing them adds
+spread to every reading (Cambridge, IPIN 2017; see `docs/research/2026-10-28-receivers-assessment.md`).
+Giving each channel its own advertising set fixes that: the locating service then counts each
+board's least-faded channel. The phone treats the three sets as the one tool.
+
+Do step 1 as above, but instead of one advertising set make three, all iBeacon with the same UUID
+and measured power, and with the tool's minor:
+
+| Advertising set | Channel | Major | Minor |
+|---|---|---|---|
+| #1 | 37 only | `0001` | the tool's minor |
+| #2 | 38 only | `0038` (hex `0026` if the tool wants hex) | the same minor |
+| #3 | 39 only | `0039` (hex `0027`) | the same minor |
+
+Set #1 keeps the tool's id (`UUID:1:minor`), so nothing changes in Firestore or the seed. Keep the
+same interval on all three (100 ms for demos); the battery cost is about the same as one set on
+three channels, since each set sends on one channel only.
+
+UNVERIFIED: the exact NanoBeacon Config menus for the per-set channel choice. InPlay's config
+tool guide says up to three advertising sets, each with its own channel selection and an
+interval from 20 ms; check it in the tool and correct this step.
+
+Check it worked: nRF Connect lists three iBeacons with majors 1, 38 and 39, and the setup page
+(`http://localhost:8787/setup`) shows the tool once, with "/s" per board about the same as before.
+Then redo the signal-model calibration (receivers/README.md, step 7): each board now counts its
+loudest channel, which reads a few dB above the old mixed median.
+
 ## Changing a battery
 
 Taking the coin cell out wipes the settings. Do step 1 and step 2 again with the same minor.

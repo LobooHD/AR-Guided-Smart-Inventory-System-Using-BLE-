@@ -16,6 +16,15 @@ on a tool's page the beacon's signal finishes the last metre.
 (supersedes ADR 0002).
 
 ### Added
+- Locating: a tool's beacon can broadcast one advertising set per channel (majors 1, 38 and 39,
+  same minor, `docs/setup/ble-beacons.md`); the service counts each board's least-faded channel and
+  the phone treats the three as the one tool (`BeaconTwins`). A beacon with one set works as before.
+- Receivers find the locating service by itself: it broadcasts "SHELFINDER 1 <port>" on UDP 8788
+  every 2 s and the boards report to the sender, so a new laptop address needs no reflash.
+  `SERVICE_URL` stays as the fallback; `DISCOVERY=0` / `SERVICE_DISCOVERY 0` turn it off.
+- Receivers: `BOARD_ADVERTISE 0` in `config.h` makes a board listen only, and the setup page shows
+  how many adverts per second each board catches, to measure what the board's Wi-Fi and its own
+  advertising cost the scan.
 - Locating: boards' mounting heights. A receiver in `rooms.json` can have `y` (metres above the
   floor) and a room `toolHeight` (default 1 m), set through `PUT /rooms/{id}`; the service then
   matches each signal against the straight line up to the board instead of the floor distance,
@@ -124,6 +133,20 @@ on a tool's page the beacon's signal finishes the last metre.
   `tags/{chipId}`, the `nfcTagId` field and the dashboard's chip line.
 
 ### Fixed
+- Locating: confidence no longer says "Sure" for a dot that rests on one shaded board. With four
+  boards the fit has one reading to spare, so a board 10 dB down (a TV, a body) moved the dot
+  1.5 m and still read 0.9; the service now refits with each board left out and lowers the
+  confidence by how far that moves the dot, never "Sure" with three boards, smoothed over about
+  five seconds. Simulated in the presentation room: "Sure" on fixes over 1.2 m off went from
+  about 7 in 10 to 3 in 10, on fixes within 0.5 m from 9 in 10 to 2 in 3.
+- Locating: reading `GET /positions` advanced the dot's smoothing, so anything polling it sped
+  the dot up; it now shows the last second's result.
+- Locating: a tool the boards could no longer place could be rewritten with a fresh time for up
+  to 30 s and look current; it is now left as last written.
+- Receivers: a board no longer stops scanning and reporting while it rejoins the Wi-Fi, and drops
+  the readings of a second it couldn't send instead of sending them late. It keeps one connection
+  to the service open instead of a new one every second (the service keeps idle connections 30 s),
+  and no longer sets `WiFi.setSleep(false)`, which buys nothing with Bluetooth on.
 - Phone app: the AR arrow showed pink, because the arrow material the scene points at was
   missing from the project; it is restored. "Tool close" no longer stays on screen after walking
   away from a tool tracked by its beacon.

@@ -19,7 +19,13 @@ service/    the locating service (Node, TypeScript)
    any USB charger. Note which board is in which corner.
 3. **Flash each receiver.** Copy `esp32/include/config.example.h` to `config.h`, set the Wi-Fi,
    the laptop's address, and that receiver's id and key, then `pio run -t upload` with the board on
-   USB. `pio device monitor` shows it connecting and listening.
+   USB. `pio device monitor` shows it connecting and listening. The laptop's address is only a
+   fallback: the service announces itself on the Wi-Fi every two seconds (UDP broadcast, port
+   8788) and the boards report to whoever announced, so a new address from the hotspot or router
+   needs no reflash ("service: found at ..." in the monitor). A Wi-Fi that drops broadcasts falls
+   back to `SERVICE_URL`; `DISCOVERY=0` on the service or `SERVICE_DISCOVERY 0` in `config.h`
+   turns it off. The pure parts of the firmware have a host test:
+   `g++ -std=c++17 -Isrc host-test/discovery_test.cpp src/discovery.cpp && ./a.out` in `esp32/`.
 4. **Run the service.** In `service/`: `npm install`, then `DRY_RUN=1 npm start` to check the
    receivers are reporting (`http://localhost:8787/positions` lists what it hears). For real,
    `GOOGLE_APPLICATION_CREDENTIALS=<service account file> npm start`; the file must never be
@@ -61,6 +67,21 @@ service/    the locating service (Node, TypeScript)
 Positions within 1 to 3 m, updated every second, smoothed so a still tool stays still. The
 service only writes to Firestore when a tool moved 0.2 m, its confidence changed, or a minute
 passed, and at most every 2 s per tool, so a quiet room costs a handful of writes a minute. A
+tool the boards can no longer place (fewer than three hear it) is not rewritten, so its age on
+the phone and the dashboard keeps growing until it shows grey.
+
+Confidence says how far to trust a dot. It falls when the boards disagree and also when the answer
+rests on one board: the service refits with each board left out, and if that moves the dot far, one
+board (shaded by a TV or a body) is carrying it. With only three boards there is nothing to check
+against, so the dot is never "Sure". In simulation of the presentation room, about 3 in 10 fixes
+more than 1.2 m off still say "Sure" (it was 7 in 10), and about 2 in 3 fixes within half a metre
+do (it was 9 in 10).
+
+The setup page shows, per board, how many of a beacon's adverts it caught per second ("/s"). A
+100 ms beacon offers about 30 on three channels; a board that catches far fewer is losing radio
+time to its Wi-Fi or its own advertising. To measure that, flash one board with
+`#define BOARD_ADVERTISE 0` in `config.h`, compare its "/s" with the others' for ten minutes with
+the beacon in the middle of the room, and flash it back (auto layout needs every board advertising). A
 carried tool shows up 5 to 10 s behind: the 6 s median and the smoothing are what keep a still
 tool still. Receivers that stop reporting are named in the service's log
 once a minute.
