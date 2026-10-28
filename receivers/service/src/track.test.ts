@@ -111,4 +111,29 @@ describe("Tracker", () => {
     // However often /positions is read, the dot stays where the last tick put it.
     for (let i = 0; i < 20; i++) expect(t.current()[0]).toEqual(ticked);
   });
+
+  it("treats a tool's channel sets as one tool, each board counting its loudest channel", () => {
+    const t = new Tracker([room]);
+    const uuid = beacon.split(":")[0];
+    for (let s = 1; s <= 3; s++) {
+      for (const id of room.receivers.map((r) => r.id)) {
+        // Channel 38 is faded 9 dB at r1 (a reflection that cancels on that frequency only).
+        const fade = id === "r1" ? 9 : 0;
+        t.add(room.id, id, [
+          { beacon, rssi: rssiAt(3, 4, id) - 1, n: 9 },
+          { beacon: `${uuid}:38:1`, rssi: rssiAt(3, 4, id) - fade, n: 8 },
+          { beacon: `${uuid}:39:1`, rssi: rssiAt(3, 4, id) - 2, n: 9 },
+        ], s * 1000);
+      }
+      t.tick(s * 1000);
+    }
+    const placed = t.current();
+    expect(placed).toHaveLength(1);
+    expect(placed[0]!.beacon).toBe(beacon);
+    expect(Math.hypot(placed[0]!.x - 3, placed[0]!.z - 4)).toBeLessThan(0.3);
+    const [readings] = t.heard(3000);
+    expect(readings!.beacon).toBe(beacon);
+    // All three sets' adverts together, per report.
+    expect(readings!.receivers.find((r) => r.id === "r1")!.perSecond).toBe(26);
+  });
 });

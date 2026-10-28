@@ -21,3 +21,21 @@ export function kindOf(beaconId: string): BeaconKind {
 export function minorOf(beaconId: string): number {
   return Number(beaconId.split(":")[2]) || 0;
 }
+
+/**
+ * A tool beacon can broadcast three advertising sets, one per advertising channel, so each reading
+ * says which channel it came from (a board's scanner can't tell otherwise, and the channels read
+ * up to 6 dB apart). The set on channel 37 keeps the tool's own id (major 1), which is what the
+ * phone and Firestore know; the sets on 38 and 39 use majors 38 and 39 with the same minor. A tool
+ * with a single set (all channels, major 1) is simply one channel. docs/setup/ble-beacons.md.
+ */
+export const ChannelMajors: readonly number[] = [38, 39];
+const ToolMajor = 1;
+
+/** The tool an id belongs to, and which of its advertising sets it is (the set's major). */
+export function twinOf(beaconId: string): { beacon: string; channel: number } {
+  const [uuid, majorText, minor] = beaconId.split(":");
+  const major = Number(majorText);
+  if (!ChannelMajors.includes(major)) return { beacon: beaconId, channel: major };
+  return { beacon: `${uuid}:${ToolMajor}:${minor}`, channel: major };
+}

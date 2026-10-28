@@ -181,7 +181,7 @@ async function refreshReadings() {
     box.className = "";
     box.innerHTML = heard.map((h) => \`
       <table><caption class="muted small" style="text-align:left">Beacon \${esc(h.beacon.split(":").slice(1).join(":"))} in \${esc(h.room)}</caption>
-      \${h.receivers.map((r) => \`<tr><th>\${esc(r.id)}</th><td style="width:50%"><div class="bar"><i style="width:\${Math.max(0, Math.min(100, (r.rssi + 100) * 1.6))}%"></i></div></td><td class="rssi">\${r.rssi} dBm</td><td class="muted small">\${(r.ageMs / 1000).toFixed(1)} s ago</td></tr>\`).join("")}
+      \${h.receivers.map((r) => \`<tr><th>\${esc(r.id)}</th><td style="width:50%"><div class="bar"><i style="width:\${Math.max(0, Math.min(100, (r.rssi + 100) * 1.6))}%"></i></div></td><td class="rssi">\${r.rssi} dBm</td><td class="muted small">\${(r.ageMs / 1000).toFixed(1)} s ago</td><td class="muted small" title="Adverts caught per second">\${r.perSecond}/s</td></tr>\`).join("")}
       </table>\`).join("");
     // The strongest beacon's reading next to each board's corner picker, so you can tell boards apart.
     const strongest = new Map();

@@ -6,7 +6,7 @@
 // still tool stays still and a carried one catches up within a few seconds. Pure, so it is
 // unit tested.
 
-import { kindOf } from "./beacon-kind.ts";
+import { kindOf, twinOf } from "./beacon-kind.ts";
 import { locate, type Heard, type Position } from "./locate.ts";
 import type { Room } from "./room.ts";
 import type { Reading } from "./report.ts";
@@ -36,7 +36,10 @@ const AwayTicks = 3;
 /** Forget a beacon nobody has heard for this long. */
 const ForgetMs = 30_000;
 
-type Window = Map<string, { rssi: number; at: number }[]>; // receiverId -> recent readings, oldest first
+type Sample = { rssi: number; at: number; n: number };
+// receiverId -> channel -> recent readings, oldest first. The channel is the advertising set the
+// reading came from (beacon-kind.ts twinOf); a beacon with one set has one channel per receiver.
+type Window = Map<string, Map<number, Sample[]>>;
 
 export class Tracker {
   private readonly windows = new Map<string, Window>(); // beacon -> readings
@@ -50,17 +53,26 @@ export class Tracker {
     for (const r of readings) {
       // A board heard another board: that is for the room's layout, never a dot on the map.
       if (kindOf(r.beacon) === "board") continue;
-      const key = `${roomId}/${r.beacon}`;
+      // A tool's channel sets are one tool: they share its window, a channel each.
+      const { beacon, channel } = twinOf(r.beacon);
+      const key = `${roomId}/${beacon}`;
       let w = this.windows.get(key);
       if (!w) this.windows.set(key, (w = new Map()));
-      let recent = w.get(receiverId);
-      if (!recent) w.set(receiverId, (recent = []));
-      recent.push({ rssi: r.rssi, at });
+      let channels = w.get(receiverId);
+      if (!channels) w.set(receiverId, (channels = new Map()));
+      let recent = channels.get(channel);
+      if (!recent) channels.set(channel, (recent = []));
+      recent.push({ rssi: r.rssi, at, n: r.n });
     }
   }
 
-  /** What each receiver heard last, per beacon: the raw material, for setting a room up. */
-  heard(now: number): { room: string; beacon: string; receivers: { id: string; rssi: number; ageMs: number }[] }[] {
+  /**
+   * What each receiver heard last, per beacon: the raw material, for setting a room up. `perSecond`
+   * is how many of the beacon's adverts the board caught per report, on average over the window,
+   * all channels together: the measure of how much scanning time the board's Wi-Fi and its own
+   * advertising leave (a 100 ms beacon on three channels offers up to about 30).
+   */
+  heard(now: number): { room: string; beacon: string; receivers: { id: string; rssi: number; ageMs: number; perSecond: number }[] }[] {
     const out = [];
     for (const [key, w] of this.windows) {
       const slash = key.indexOf("/");
@@ -68,7 +80,16 @@ export class Tracker {
         room: key.slice(0, slash),
         beacon: key.slice(slash + 1),
         receivers: [...w]
-          .map(([id, recent]) => ({ id, rssi: recent[recent.length - 1]!.rssi, ageMs: now - recent[recent.length - 1]!.at }))
+          .map(([id, channels]) => {
+            const lists = [...channels.values()];
+            const latest = (l: Sample[]) => l[l.length - 1]!;
+            return {
+              id,
+              rssi: Math.max(...lists.map((l) => latest(l).rssi)),
+              ageMs: now - Math.max(...lists.map((l) => latest(l).at)),
+              perSecond: Math.round(lists.reduce((sum, l) => sum + l.reduce((s, x) => s + x.n, 0) / l.length, 0) * 10) / 10,
+            };
+          })
           .sort((a, b) => b.rssi - a.rssi),
       });
     }
@@ -87,11 +108,14 @@ export class Tracker {
   /** Recomputes every beacon's position from what was heard recently. Call about once a second, from one place only. */
   tick(now: number): Tracked[] {
     for (const [key, w] of this.windows) {
-      for (const [receiverId, recent] of w) {
-        // The newest reading outlives the window, so a board that missed a few seconds still counts
-        // with what it last heard, until KeepMs says it has really gone quiet.
-        while (recent.length > 1 && now - recent[0]!.at > WindowMs) recent.shift();
-        if (now - recent[recent.length - 1]!.at > KeepMs) w.delete(receiverId);
+      for (const [receiverId, channels] of w) {
+        for (const [channel, recent] of channels) {
+          // The newest reading outlives the window, so a board that missed a few seconds still counts
+          // with what it last heard, until KeepMs says it has really gone quiet.
+          while (recent.length > 1 && now - recent[0]!.at > WindowMs) recent.shift();
+          if (now - recent[recent.length - 1]!.at > KeepMs) channels.delete(channel);
+        }
+        if (channels.size === 0) w.delete(receiverId);
       }
       if (w.size === 0) { this.windows.delete(key); continue; }
 
@@ -101,7 +125,12 @@ export class Tracker {
       const room = this.rooms.find((r) => r.id === roomId);
       if (!room) continue;
 
-      const heard: Heard[] = [...w].map(([receiverId, recent]) => ({ receiverId, rssi: median(recent.map((r) => r.rssi)) }));
+      // Each channel fades in its own places (a reflection that cancels on 2402 MHz may not on
+      // 2480), so a board counts with its least-faded channel: the loudest channel median.
+      const heard: Heard[] = [...w].map(([receiverId, channels]) => ({
+        receiverId,
+        rssi: Math.max(...[...channels.values()].map((recent) => median(recent.map((r) => r.rssi)))),
+      }));
       const fresh = locate(room, heard, kindOf(beacon));
       if (!fresh) continue;
 

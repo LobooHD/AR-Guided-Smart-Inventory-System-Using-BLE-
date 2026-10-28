@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { kindOf, minorOf } from "./beacon-kind.ts";
+import { kindOf, twinOf, minorOf } from "./beacon-kind.ts";
 
 const uuid = "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C";
 
@@ -21,5 +21,13 @@ describe("kindOf", () => {
     expect(kindOf(`${uuid}:9:1`)).toBe("tool");
     expect(kindOf("not-a-beacon")).toBe("tool");
     expect(minorOf("not-a-beacon")).toBe(0);
+  });
+
+  it("maps a tool's channel sets to the tool, and leaves every other id alone", () => {
+    const u = "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C";
+    expect(twinOf(`${u}:38:4`)).toEqual({ beacon: `${u}:1:4`, channel: 38 });
+    expect(twinOf(`${u}:39:4`)).toEqual({ beacon: `${u}:1:4`, channel: 39 });
+    expect(twinOf(`${u}:1:4`)).toEqual({ beacon: `${u}:1:4`, channel: 1 });
+    expect(twinOf(`${u}:2:7`)).toEqual({ beacon: `${u}:2:7`, channel: 2 });
   });
 });
