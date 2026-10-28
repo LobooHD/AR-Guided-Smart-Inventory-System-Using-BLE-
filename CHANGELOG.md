@@ -134,6 +134,10 @@ on a tool's page the beacon's signal finishes the last metre.
   `tags/{chipId}`, the `nfcTagId` field and the dashboard's chip line.
 
 ### Fixed
+- Phone app: holding the phone next to a receiver board or another phone no longer opens "This
+  beacon isn't linked to any tool yet". Boards (major 3) and phones (major 2) send the project
+  UUID too, and any of them reading "immediate" was looked up as a tool; now only tool beacons
+  (major 1, after the channel sets are folded in) open a tool page or count as tools near you.
 - Locating: the service no longer sets each board's `hearsLowDb` from the boards hearing each
   other. That comparison cancels each board's antenna and mounting and can't tell a board that
   sends loud from one that hears low; in the home room it gave r4 -8 dB that the beacon didn't
