@@ -19,8 +19,13 @@ export type Tracked = Position & { beacon: string; roomId: string; at: number };
  * the fit shifts it by metres, so a board is kept through a couple of missed seconds.
  */
 const KeepMs = 8_000;
-/** Readings this old still count towards a receiver's median. */
-const WindowMs = 6_000;
+/**
+ * Readings this old still count towards a receiver's median. 6 s until 28 October 2026; 4 s with
+ * the faster catch-up below took a carried tool's dot to within 1 m of its new spot in about 4 s
+ * instead of 6 in simulation (4 boards, 3 dB of noise), the still dot wandering as before at
+ * 3 dB and 0.3 m instead of 0.2 at 5 dB.
+ */
+const WindowMs = 4_000;
 /**
  * How much of a new estimate goes into the shown position each second (0 to 1). A fit that
  * lands near the shown spot is most likely the same tool wobbling in the noise, so it moves the
@@ -28,7 +33,7 @@ const WindowMs = 6_000;
  * and the dot follows it faster.
  */
 const SettledSmoothing = 0.1;
-const MovingSmoothing = 0.35;
+const MovingSmoothing = 0.5;
 /** A fit this far from the shown spot counts as "away". */
 const AwayMetres = 1.0;
 /**
@@ -39,7 +44,7 @@ const AwayMetres = 1.0;
  */
 const ConfidenceSmoothing = 0.2;
 /** This many ticks away in a row before the dot follows at the faster rate. */
-const AwayTicks = 3;
+const AwayTicks = 2;
 /** Forget a beacon nobody has heard for this long. */
 const ForgetMs = 30_000;
 

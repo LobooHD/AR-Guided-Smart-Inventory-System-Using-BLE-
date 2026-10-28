@@ -134,6 +134,10 @@ on a tool's page the beacon's signal finishes the last metre.
   `tags/{chipId}`, the `nfcTagId` field and the dashboard's chip line.
 
 ### Fixed
+- Locating: the map follows a carried tool or person faster. Each board's median now covers 4 s
+  (was 6), and the dot switches to its faster follow (half the gap each second, was 0.35) after 2
+  seconds away (was 3). In simulation a dot reached within 1 m of a tool moved 3.7 m in about 4 s
+  instead of 6; a still dot wanders about as much at 3 dB of noise, 0.3 m instead of 0.2 at 5 dB.
 - Locating: the service no longer sets each board's `hearsLowDb` from the boards hearing each
   other. That comparison cancels each board's antenna and mounting and can't tell a board that
   sends loud from one that hears low; in the home room it gave r4 -8 dB that the beacon didn't

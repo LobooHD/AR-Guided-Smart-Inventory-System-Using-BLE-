@@ -101,7 +101,8 @@ whatever the channels; the number is for comparing boards, not against a target.
 below the others is losing radio time to its Wi-Fi or its own advertising. To measure that, flash one board with
 `#define BOARD_ADVERTISE 0` in `config.h`, compare its "/s" with the others' for ten minutes with
 the beacon in the middle of the room, and flash it back (auto layout needs every board advertising). A
-carried tool shows up 5 to 10 s behind: the 6 s median and the smoothing are what keep a still
+carried tool shows up about 4 to 7 s behind (estimated: about 4 s in simulation, plus up to 3 s
+for the board's report, the Firestore write and the redraw): the 4 s median and the smoothing are what keep a still
 tool still. Receivers that stop reporting are named in the service's log
 once a minute.
 
