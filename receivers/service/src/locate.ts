@@ -79,14 +79,19 @@ export function locate(room: Room, heard: Heard[], kind: BeaconKind = "tool"): P
 
 type Reading = { r: Receiver; rssi: number };
 
-// Try each loudness and keep the one the boards agree on best. The room's own level wins a tie,
-// so a beacon in the open isn't quietly re-labelled.
+// Try each loudness and keep the one the boards agree on best, then the odd dB either side of it:
+// a 2 dB grid alone leaves a beacon 1 dB off the grid looking unsteady when one board is left out.
+// The room's own level wins a tie, so a beacon in the open isn't quietly re-labelled.
 function bestFit(room: Room, readings: Reading[], powerAt1m: number): Fit {
+  const score = (f: Fit) => f.residualDb + Math.abs(f.loudnessDb) * 0.05;
   let best: Fit | null = null;
-  for (let loudness = LoudnessMinDb; loudness <= LoudnessMaxDb; loudness += LoudnessStepDb) {
+  const tryLoudness = (loudness: number) => {
     const fit = fitAt(room, readings, powerAt1m + loudness, loudness);
-    if (!best || fit.residualDb + Math.abs(fit.loudnessDb) * 0.05 < best.residualDb + Math.abs(best.loudnessDb) * 0.05) best = fit;
-  }
+    if (!best || score(fit) < score(best)) best = fit;
+  };
+  for (let loudness = LoudnessMinDb; loudness <= LoudnessMaxDb; loudness += LoudnessStepDb) tryLoudness(loudness);
+  const centre = best!.loudnessDb;
+  for (const loudness of [centre - 1, centre + 1]) if (loudness >= LoudnessMinDb && loudness <= LoudnessMaxDb) tryLoudness(loudness);
   return best!;
 }
 
@@ -105,18 +110,25 @@ function steadiness(room: Room, readings: Reading[], powerAt1m: number, x: numbe
     const without = bestFit(room, readings.filter((_, j) => j !== i), powerAt1m);
     spread = Math.max(spread, Math.hypot(without.x - x, without.z - z));
   }
-  return Math.max(0, 1 - Math.max(0, spread - FreeSpreadMetres) / SpreadScaleMetres);
+  // Noise alone moves a left-out fit further in a bigger room (dB of wobble are more metres far
+  // from the boards), so the allowance grows with the room's diagonal.
+  const { bounds } = room;
+  const diagonal = Math.hypot(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ);
+  return Math.max(0, 1 - Math.max(0, spread - FreeSpread * diagonal) / (SpreadScale * diagonal));
 }
 
-/** With three boards: under the phone's "Sure" (0.7), above "somewhere in the room" (0.3). */
+/**
+ * With three boards. Times the coverage (3 of 4) that is 0.49 at best: "Roughly", never "Sure"
+ * (the phone's 0.7), and above "somewhere in the room" (0.3) while the boards agree.
+ */
 const NothingSpare = 0.65;
 /**
- * Leaving one board out moves even a good answer by up to this much from noise alone (2 dB of
- * wobble in a 3.7 x 7.35 m room), so it costs nothing.
+ * Leaving one board out moves even a good answer by up to a tenth of the room's diagonal from
+ * noise alone (0.8 m in the 3.7 x 7.35 m presentation room, 2 dB of wobble), so that costs nothing;
+ * each further 0.36 diagonals (3 m there) takes the rest.
  */
-const FreeSpreadMetres = 0.8;
-/** Each metre of spread past that takes a third off. */
-const SpreadScaleMetres = 3;
+const FreeSpread = 0.1;
+const SpreadScale = 0.36;
 
 type Fit = { x: number; z: number; residualDb: number; residualMetres: number; loudnessDb: number };
 

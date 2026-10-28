@@ -136,4 +136,19 @@ describe("Tracker", () => {
     // All three sets' adverts together, per report.
     expect(readings!.receivers.find((r) => r.id === "r1")!.perSecond).toBe(26);
   });
+
+  it("keeps a still tool's confidence steady through noise", () => {
+    const t = new Tracker([room]);
+    let seed = 3;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const shown: number[] = [];
+    for (let s = 1; s <= 120; s++) {
+      for (const id of room.receivers.map((r) => r.id)) t.add(room.id, id, [{ beacon, rssi: rssiAt(2, 3, id) + Math.round((rnd() - 0.5) * 6), n: 8 }], s * 1000);
+      const [p] = t.tick(s * 1000);
+      if (s > 20) shown.push(p!.confidence);
+    }
+    // No second-to-second swings of a tenth or more, which is what makes a Firestore write.
+    const swings = shown.slice(1).filter((c, i) => Math.abs(c - shown[i]!) >= 0.1).length;
+    expect(swings).toBe(0);
+  });
 });

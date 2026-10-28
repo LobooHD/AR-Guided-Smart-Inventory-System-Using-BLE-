@@ -31,6 +31,13 @@ const SettledSmoothing = 0.1;
 const MovingSmoothing = 0.35;
 /** A fit this far from the shown spot counts as "away". */
 const AwayMetres = 1.0;
+/**
+ * How much of a new fit's confidence goes into the shown one each second. The leave-one-out check
+ * (locate.ts) swings a few tenths from one second's noise to the next; unsmoothed, a still tool
+ * flipped between "Sure" and "Roughly" about twice a minute and cost several times the Firestore
+ * writes. A tool that really became hard to place still shows it within ten seconds or so.
+ */
+const ConfidenceSmoothing = 0.2;
 /** This many ticks away in a row before the dot follows at the faster rate. */
 const AwayTicks = 3;
 /** Forget a beacon nobody has heard for this long. */
@@ -146,6 +153,7 @@ export class Tracker {
           ...fresh,
           x: old.x + (fresh.x - old.x) * smoothing,
           z: old.z + (fresh.z - old.z) * smoothing,
+          confidence: Math.round((old.confidence + (fresh.confidence - old.confidence) * ConfidenceSmoothing) * 100) / 100,
           beacon,
           roomId,
           at: now,
