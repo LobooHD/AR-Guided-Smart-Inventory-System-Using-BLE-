@@ -88,6 +88,8 @@ namespace GP.Core.Domain
         /// True for a tool's own id (<see cref="ToolMajor"/>), as <see cref="ToolOf"/> returns it. The
         /// project UUID is also sent by phones (<see cref="PersonMajor"/>) and by the room's receiver
         /// boards (major 3); those are not tools, and holding the phone to one must not open a tool page.
+        /// Only for ids after the channel sets are folded in (AndroidBeaconScanner does that before
+        /// raising an event): a check moved ahead of the fold must accept <see cref="ChannelMajors"/> too.
         /// </summary>
         public static bool IsTool(string normalizedId)
         {
