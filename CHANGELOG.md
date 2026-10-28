@@ -134,6 +134,10 @@ on a tool's page the beacon's signal finishes the last metre.
   `tags/{chipId}`, the `nfcTagId` field and the dashboard's chip line.
 
 ### Fixed
+- Receivers firmware: `src/network.h` and `network.cpp` are now `service_link.h` and
+  `service_link.cpp`. On Windows (case-insensitive paths) the Arduino WiFi library's
+  `#include "Network.h"` picked up our header instead of its own Network library, and the board
+  firmware didn't compile.
 - Locating: confidence no longer says "Sure" for a dot that rests on one shaded board. With four
   boards the fit has one reading to spare, so a board 10 dB down (a TV, a body) moved the dot
   1.5 m and still read 0.9; the service now refits with each board left out and lowers the

@@ -15,7 +15,7 @@
 
 #include "config.h"
 #include "ibeacon.h"
-#include "network.h"
+#include "service_link.h"
 
 // Settings a config.h from before these existed doesn't have, with the behaviour boards had then.
 #ifndef BOARD_ADVERTISE

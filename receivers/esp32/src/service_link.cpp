@@ -1,7 +1,7 @@
 // The board's side of the Wi-Fi: joining it without ever blocking the scan, finding the locating
 // service (discovery.h), and sending it a report over one kept-open connection.
 
-#include "network.h"
+#include "service_link.h"
 
 #include <Arduino.h>
 #include <HTTPClient.h>

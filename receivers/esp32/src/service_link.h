@@ -1,4 +1,4 @@
-// The board's Wi-Fi and its link to the locating service; see network.cpp.
+// The board's Wi-Fi and its link to the locating service; see service_link.cpp.
 #pragma once
 
 #include <string>
