@@ -146,7 +146,12 @@ on a tool's page the beacon's signal finishes the last metre.
 - Receivers: a board no longer stops scanning and reporting while it rejoins the Wi-Fi, and drops
   the readings of a second it couldn't send instead of sending them late. It keeps one connection
   to the service open instead of a new one every second (the service keeps idle connections 30 s),
-  and no longer sets `WiFi.setSleep(false)`, which buys nothing with Bluetooth on.
+  and no longer sets `WiFi.setSleep(false)`, which buys nothing with Bluetooth on. It stays with
+  a service that answers and moves to another announcer, or back to `SERVICE_URL`, only after three
+  failed reports; a failed report is retried once on a fresh connection; a quiet second still
+  posts an empty report so the board's two-minute restart doesn't fire in an empty room. A dry run
+  of the service no longer announces itself (`DISCOVERY=1` to test it), so it can't pull the boards
+  away from the real service.
 - Phone app: the AR arrow showed pink, because the arrow material the scene points at was
   missing from the project; it is restored. "Tool close" no longer stays on screen after walking
   away from a tool tracked by its beacon.

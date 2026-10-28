@@ -24,7 +24,10 @@ service/    the locating service (Node, TypeScript)
    8788) and the boards report to whoever announced, so a new address from the hotspot or router
    needs no reflash ("service: found at ..." in the monitor). A Wi-Fi that drops broadcasts falls
    back to `SERVICE_URL`; `DISCOVERY=0` on the service or `SERVICE_DISCOVERY 0` in `config.h`
-   turns it off. The pure parts of the firmware have a host test:
+   turns it off. A board stays with a service that answers and only moves after three failed
+   reports. `DRY_RUN=1` doesn't announce (add `DISCOVERY=1` to test discovery), so a test run on
+   another computer can't take the boards from the real one; still, run only one service per
+   Wi-Fi. The pure parts of the firmware have a host test:
    `g++ -std=c++17 -Isrc host-test/discovery_test.cpp src/discovery.cpp && ./a.out` in `esp32/`.
 4. **Run the service.** In `service/`: `npm install`, then `DRY_RUN=1 npm start` to check the
    receivers are reporting (`http://localhost:8787/positions` lists what it hears). For real,

@@ -37,20 +37,22 @@ export function broadcastAddresses(interfaces: Record<string, NetworkInterfaceIn
 export function announce(httpPort: number, log: (line: string) => void): () => void {
   const message = Buffer.from(announcement(httpPort));
   const socket: Socket = createSocket({ type: "udp4", reuseAddr: true });
-  let warned = false;
-  socket.on("error", (e) => {
-    if (!warned) log(`discovery: can't broadcast (${e.message}); boards fall back to their SERVICE_URL`);
-    warned = true;
-  });
+  // Each failure is said once per address: one adapter going away shouldn't hide another's.
+  const warned = new Set<string>();
+  const warn = (key: string, line: string) => { if (!warned.has(key)) { warned.add(key); log(line); } };
+  socket.on("error", (e) => warn("socket", `discovery: can't broadcast (${e.message}); boards fall back to their SERVICE_URL`));
   socket.bind(() => {
     socket.setBroadcast(true);
     log(`discovery: announcing port ${httpPort} on UDP ${DiscoveryPort} to ${broadcastAddresses(networkInterfaces()).join(", ")}`);
   });
   const send = () => {
     for (const address of broadcastAddresses(networkInterfaces())) {
-      socket.send(message, DiscoveryPort, address, (e) => {
-        if (e && !warned) { log(`discovery: send to ${address} failed (${e.message})`); warned = true; }
-      });
+      // send() throws at once on a closed socket; inside a timer that would take the service down.
+      try {
+        socket.send(message, DiscoveryPort, address, (e) => { if (e) warn(address, `discovery: send to ${address} failed (${e.message})`); });
+      } catch (e) {
+        warn(address, `discovery: send to ${address} failed (${e instanceof Error ? e.message : e})`);
+      }
     }
   };
   const timer = setInterval(send, EveryMs);

@@ -165,8 +165,10 @@ setInterval(() => {
 // The boards report every second over one kept-open connection; Node's default 5 s idle timeout
 // would close it whenever a board misses a few reports, and the next one would fail on the dead socket.
 server.keepAliveTimeout = 30_000;
-// Tell the boards where to report, so a new laptop address needs no reflash (discovery.ts).
-if (process.env.DISCOVERY !== "0") announce(port, (line) => console.log(`${new Date().toISOString()} ${line}`));
+// Tell the boards where to report, so a new laptop address needs no reflash (discovery.ts). A dry
+// run stays quiet unless asked (DISCOVERY=1): it is usually a second laptop, and the boards' reports
+// belong with the real service.
+if (dryRun ? process.env.DISCOVERY === "1" : process.env.DISCOVERY !== "0") announce(port, (line) => console.log(`${new Date().toISOString()} ${line}`));
 
 server.listen(port, () => {
   console.log(`locating service on port ${port}, ${rooms.length} room(s), ${rooms.reduce((n, r) => n + r.receivers.length, 0)} receivers${dryRun ? ", dry run" : ""}`);

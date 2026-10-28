@@ -110,6 +110,12 @@ bool wifiReady() {
     if (wasConnected) {
         wasConnected = false;
         g_discoveryListening = false;
+        // The socket to the service died with the link; reusing it after the rejoin would cost
+        // a report and a timeout.
+        g_tcp.stop();
+        // The driver reconnects by itself first; the fresh join below is the backstop for when
+        // it gives up, not a second attempt on top of it.
+        g_lastJoin = millis();
         Serial.println("wifi: connection lost");
     }
     unsigned long now = millis();
@@ -127,14 +133,17 @@ bool wifiReady() {
 void listenForService() {
 #if SERVICE_DISCOVERY
     if (!g_discoveryListening) g_discoveryListening = g_discovery.begin(kDiscoveryPort) == 1;
-    int size;
-    while ((size = g_discovery.parsePacket()) > 0) {
+    // A few packets a pass at most, so a flood on the port can't hold up the scan's reports.
+    for (int i = 0; i < 4 && g_discovery.parsePacket() > 0; i++) {
         char packet[32];
         int got = g_discovery.read(packet, sizeof packet);
+        // The rest of a long packet has to be read out, or the next parsePacket() says nothing.
+        while (g_discovery.read() >= 0) {
+        }
         unsigned port = got > 0 ? parseAnnouncement(packet, static_cast<size_t>(got)) : 0;
         if (port == 0) continue;
         std::string url = reportUrl(g_discovery.remoteIP().toString().c_str(), port);
-        if (url != g_discoveredUrl) Serial.printf("service: found at %s\n", url.c_str());
+        if (url != g_discoveredUrl) Serial.printf("service: heard at %s\n", url.c_str());
         g_discoveredUrl = url;
         g_discoveredAt = millis();
     }
@@ -142,35 +151,60 @@ void listenForService() {
 }
 
 namespace {
-// Where reports go: the service that announced itself lately, else the compiled SERVICE_URL.
-std::string serviceUrl() {
-    if (!g_discoveredUrl.empty() && millis() - g_discoveredAt < kForgetServiceMs) return g_discoveredUrl;
-    return SERVICE_URL;
-}
-}  // namespace
+// Where reports go. A board stays with the service it reports to while that service answers, and
+// only after a few failed reports in a row moves to the one announcing itself lately (or back to
+// SERVICE_URL). So a second service on the Wi-Fi (a laptop running a dry run) can't pull the
+// boards away from a working one, and one stray announcement can't take a board's reports and key.
+const int kSwitchAfterFailures = 3;
+std::string g_target;
+int g_failures = 0;
 
-bool postReport(const std::string& body) {
-    static std::string lastUrl;
-    std::string url = serviceUrl();
-    if (url != lastUrl) {
-        // A different service: the open connection is to the old one.
-        g_tcp.stop();
-        lastUrl = url;
-    }
+bool heardLately() { return !g_discoveredUrl.empty() && millis() - g_discoveredAt < kForgetServiceMs; }
+
+void pickTarget() {
+    std::string next = heardLately() && g_discoveredUrl != g_target ? g_discoveredUrl : std::string(SERVICE_URL);
+    if (next == g_target) return;
+    Serial.printf("service: reporting to %s\n", next.c_str());
+    g_target = next;
+    // The open connection is to the old one.
+    g_tcp.stop();
+}
+
+int post(const std::string& body) {
     g_http.setReuse(true);
     g_http.setConnectTimeout(1000);
     g_http.setTimeout(1500);
-    if (!g_http.begin(g_tcp, url.c_str())) {
-        Serial.printf("report: bad service address %s\n", url.c_str());
-        return false;
+    if (!g_http.begin(g_tcp, g_target.c_str())) {
+        Serial.printf("report: bad service address %s\n", g_target.c_str());
+        return -1;
     }
     g_http.addHeader("Content-Type", "application/json");
     int status = g_http.POST(String(body.c_str()));
     // end() keeps the connection open for the next report when the service allowed it.
     g_http.end();
-    if (status == 200) return true;
-    Serial.printf("report: %s answered %d\n", url.c_str(), status);
+    return status;
+}
+}  // namespace
+
+bool postReport(const std::string& body) {
+    if (g_target.empty()) pickTarget();
+    int status = post(body);
+    // A negative status is the connection, not the service: a kept-open socket the service had
+    // already closed. Try once more on a fresh one rather than lose the second.
+    if (status < 0) {
+        g_tcp.stop();
+        status = post(body);
+    }
+    if (status == 200) {
+        g_failures = 0;
+        return true;
+    }
+    Serial.printf("report: %s answered %d\n", g_target.c_str(), status);
     // A refused or timed-out connection is not worth reusing.
     g_tcp.stop();
+    if (++g_failures >= kSwitchAfterFailures) {
+        g_failures = 0;
+        pickTarget();
+    }
     return false;
 }

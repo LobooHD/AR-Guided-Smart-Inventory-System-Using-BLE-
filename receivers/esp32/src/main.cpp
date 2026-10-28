@@ -100,14 +100,16 @@ int median(std::vector<int>& values) {
     return values[values.size() / 2];
 }
 
-// Sends the last second's readings. Taken every second whether or not they can be sent: a
+// Sends the last second's readings, or none. Taken every second whether or not they can be sent: a
 // reading held through a Wi-Fi drop and sent a minute late would place the tool where it was.
 void sendReport(bool online) {
     std::map<std::string, std::vector<int>> heard;
     if (xSemaphoreTake(g_lock, pdMS_TO_TICKS(50)) != pdTRUE) return;
     heard.swap(g_heard);
     xSemaphoreGive(g_lock);
-    if (!online || heard.empty()) return;
+    // An empty report still goes out: it tells the service the board is alive, and keeps the
+    // restart watchdog from rebooting a board that simply hears no tool right now.
+    if (!online) return;
 
     JsonDocument doc;
     doc["receiver"] = RECEIVER_ID;
