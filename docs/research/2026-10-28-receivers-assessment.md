@@ -23,7 +23,7 @@ weak points, and would an MQTT broker help. Code read: `receivers/` on branch
 | `GET /positions` ticked the tracker | Fixed: it reads the last tick |
 | A lapsed fix could be rewritten with a fresh time | Fixed: not rewritten |
 | Confidence "Sure" on fixes resting on one shaded board (4 boards = 1 spare reading after fitting x, z, loudness) | Fixed: leave-one-out refit lowers it; 3 boards never "Sure"; smoothed |
-| A new TCP connection every second; blocking 2 s POST | Fixed: one kept-open connection, 1.5 s timeout |
+| A new TCP connection every second; blocking 2 s POST | Better: one kept-open connection, 1 s connect and 1.5 s answer timeouts. A post still blocks the loop (scanning goes on in the Bluetooth task) for up to about 2.5 s when the service hangs |
 | Wi-Fi rejoin blocked the scan and the reports | Fixed: non-blocking; late readings dropped |
 | Laptop address compiled into each board | Fixed: the service announces itself (UDP 8788); `SERVICE_URL` is the fallback |
 | `WiFi.setSleep(false)` | Removed: no effect with Bluetooth on (Espressif coexistence guide) |
@@ -48,7 +48,7 @@ weak points, and would an MQTT broker help. Code read: `receivers/` on branch
 
 - Measure `/s` per board with `BOARD_ADVERTISE` on and off.
 - Re-set the beacon with three advertising sets and recalibrate the signal model.
-- UNVERIFIED: whether the iPhone hotspot and the NaserDSL router forward UDP broadcasts.
+- UNVERIFIED: whether the iPhone hotspot and the home router forward UDP broadcasts.
 - The firmware changes were syntax-checked against stub headers only; build and flash on the
   laptop.
 

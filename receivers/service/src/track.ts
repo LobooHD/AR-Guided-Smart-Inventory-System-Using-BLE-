@@ -52,6 +52,7 @@ export class Tracker {
   private readonly windows = new Map<string, Window>(); // beacon -> readings
   private readonly shown = new Map<string, Tracked>();
   private readonly awayFor = new Map<string, number>(); // beacon -> ticks the fit has sat away from the shown spot
+  private readonly sureness = new Map<string, number>(); // beacon -> smoothed confidence, unrounded so it can close small gaps
 
   constructor(private readonly rooms: Room[]) {}
 
@@ -77,7 +78,8 @@ export class Tracker {
    * What each receiver heard last, per beacon: the raw material, for setting a room up. `perSecond`
    * is how many of the beacon's adverts the board caught per report, on average over the window,
    * all channels together: the measure of how much scanning time the board's Wi-Fi and its own
-   * advertising leave (a 100 ms beacon on three channels offers up to about 30).
+   * advertising leave. A board scans one channel at a time, so a 100 ms beacon gives about 10 at
+   * best: compare boards with each other, not with a target.
    */
   heard(now: number): { room: string; beacon: string; receivers: { id: string; rssi: number; ageMs: number; perSecond: number }[] }[] {
     const out = [];
@@ -145,22 +147,26 @@ export class Tracker {
       if (!old || old.roomId !== roomId) {
         this.shown.set(key, { ...fresh, beacon, roomId, at: now });
         this.awayFor.set(key, 0);
+        this.sureness.set(key, fresh.confidence);
       } else {
         const away = Math.hypot(fresh.x - old.x, fresh.z - old.z) >= AwayMetres ? (this.awayFor.get(key) ?? 0) + 1 : 0;
         this.awayFor.set(key, away);
         const smoothing = away >= AwayTicks ? MovingSmoothing : SettledSmoothing;
+        const was = this.sureness.get(key) ?? old.confidence;
+        const sure = was + (fresh.confidence - was) * ConfidenceSmoothing;
+        this.sureness.set(key, sure);
         this.shown.set(key, {
           ...fresh,
           x: old.x + (fresh.x - old.x) * smoothing,
           z: old.z + (fresh.z - old.z) * smoothing,
-          confidence: Math.round((old.confidence + (fresh.confidence - old.confidence) * ConfidenceSmoothing) * 100) / 100,
+          confidence: Math.round(sure * 100) / 100,
           beacon,
           roomId,
           at: now,
         });
       }
     }
-    for (const [key, t] of this.shown) if (now - t.at > ForgetMs) { this.shown.delete(key); this.awayFor.delete(key); }
+    for (const [key, t] of this.shown) if (now - t.at > ForgetMs) { this.shown.delete(key); this.awayFor.delete(key); this.sureness.delete(key); }
     return [...this.shown.values()];
   }
 }

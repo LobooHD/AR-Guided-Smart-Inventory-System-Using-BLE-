@@ -23,7 +23,8 @@ on a tool's page the beacon's signal finishes the last metre.
   every 2 s and the boards report to the sender, so a new laptop address needs no reflash.
   `SERVICE_URL` stays as the fallback; `DISCOVERY=0` / `SERVICE_DISCOVERY 0` turn it off.
 - Receivers: `BOARD_ADVERTISE 0` in `config.h` makes a board listen only, and the setup page shows
-  how many adverts per second each board catches, to measure what the board's Wi-Fi and its own
+  how many adverts per second each board catches (about 10 at best from a 100 ms beacon, as a board
+  scans one channel at a time), to measure what the board's Wi-Fi and its own
   advertising cost the scan.
 - Locating: boards' mounting heights. A receiver in `rooms.json` can have `y` (metres above the
   floor) and a room `toolHeight` (default 1 m), set through `PUT /rooms/{id}`; the service then
@@ -148,7 +149,8 @@ on a tool's page the beacon's signal finishes the last metre.
   to the service open instead of a new one every second (the service keeps idle connections 30 s),
   and no longer sets `WiFi.setSleep(false)`, which buys nothing with Bluetooth on. It stays with
   a service that answers and moves to another announcer, or back to `SERVICE_URL`, only after three
-  failed reports; a failed report is retried once on a fresh connection; a quiet second still
+  failed reports, and after joining waits up to 3 s for an announcement before using `SERVICE_URL`;
+  a report that failed on a kept-open connection is retried once on a fresh one; a quiet second still
   posts an empty report so the board's two-minute restart doesn't fire in an empty room. A dry run
   of the service no longer announces itself (`DISCOVERY=1` to test it), so it can't pull the boards
   away from the real service.

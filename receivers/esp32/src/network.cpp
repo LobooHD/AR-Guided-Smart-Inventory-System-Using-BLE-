@@ -156,6 +156,7 @@ namespace {
 // SERVICE_URL). So a second service on the Wi-Fi (a laptop running a dry run) can't pull the
 // boards away from a working one, and one stray announcement can't take a board's reports and key.
 const int kSwitchAfterFailures = 3;
+const unsigned long kFirstListenMs = 3000;
 std::string g_target;
 int g_failures = 0;
 
@@ -187,11 +188,28 @@ int post(const std::string& body) {
 }  // namespace
 
 bool postReport(const std::string& body) {
-    if (g_target.empty()) pickTarget();
+    if (g_target.empty()) {
+#if SERVICE_DISCOVERY
+        // The first choice waits a few seconds for an announcement (they come every 2 s), or
+        // SERVICE_URL would always win and the board would stay with it while it answers.
+        static bool waiting = false;
+        static unsigned long waitingSince = 0;
+        if (!heardLately()) {
+            if (!waiting) {
+                waiting = true;
+                waitingSince = millis();
+            }
+            if (millis() - waitingSince < kFirstListenMs) return false;
+        }
+#endif
+        pickTarget();
+    }
+    bool reused = g_tcp.connected();
     int status = post(body);
-    // A negative status is the connection, not the service: a kept-open socket the service had
-    // already closed. Try once more on a fresh one rather than lose the second.
-    if (status < 0) {
+    // A kept-open socket the service had already closed fails before anything is sent: try once
+    // more on a fresh one rather than lose the second. Not on a fresh connection (the service is
+    // away, a retry only doubles the wait) nor on a read timeout (the service may have the report).
+    if (status < 0 && reused && status != HTTPC_ERROR_READ_TIMEOUT) {
         g_tcp.stop();
         status = post(body);
     }

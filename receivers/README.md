@@ -22,7 +22,8 @@ service/    the locating service (Node, TypeScript)
    USB. `pio device monitor` shows it connecting and listening. The laptop's address is only a
    fallback: the service announces itself on the Wi-Fi every two seconds (UDP broadcast, port
    8788) and the boards report to whoever announced, so a new address from the hotspot or router
-   needs no reflash ("service: found at ..." in the monitor). A Wi-Fi that drops broadcasts falls
+   needs no reflash ("service: heard at ..." then "service: reporting to ..." in the monitor; a
+board waits up to 3 s after joining for an announcement before falling back). A Wi-Fi that drops broadcasts falls
    back to `SERVICE_URL`; `DISCOVERY=0` on the service or `SERVICE_DISCOVERY 0` in `config.h`
    turns it off. A board stays with a service that answers and only moves after three failed
    reports. `DRY_RUN=1` doesn't announce (add `DISCOVERY=1` to test discovery), so a test run on
@@ -81,8 +82,9 @@ more than 1.2 m off still say "Sure" (it was 7 in 10), and about 2 in 3 fixes wi
 do (it was 9 in 10).
 
 The setup page shows, per board, how many of a beacon's adverts it caught per second ("/s"). A
-100 ms beacon offers about 30 on three channels; a board that catches far fewer is losing radio
-time to its Wi-Fi or its own advertising. To measure that, flash one board with
+board listens on one channel at a time, so from a 100 ms beacon it catches about 10 at best,
+whatever the channels; the number is for comparing boards, not against a target. A board well
+below the others is losing radio time to its Wi-Fi or its own advertising. To measure that, flash one board with
 `#define BOARD_ADVERTISE 0` in `config.h`, compare its "/s" with the others' for ten minutes with
 the beacon in the middle of the room, and flash it back (auto layout needs every board advertising). A
 carried tool shows up 5 to 10 s behind: the 6 s median and the smoothing are what keep a still
