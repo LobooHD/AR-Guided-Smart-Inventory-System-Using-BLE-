@@ -94,6 +94,33 @@ describe("Tracker", () => {
     expect(shown.find((p) => p.beacon === phone)?.kind).toBe("person");
   });
 
+  it("keeps a phone's last few fits before smoothing, and none for a tool", () => {
+    const t = new Tracker([room]);
+    const phone = beacon.replace(":1:1", ":2:1");
+    const walk = (from: number, to: number) => {
+      for (let s = from; s < to; s++) {
+        const x = 1 + (s % 10) * 0.4;
+        for (const r of room.receivers) t.add(room.id, r.id, [{ beacon: phone, rssi: rssiAt(x, 4, r.id), n: 8 }, { beacon, rssi: rssiAt(3, 4, r.id), n: 8 }], s * 1000);
+        t.tick(s * 1000);
+      }
+    };
+    walk(0, 10);
+    const shown = t.current();
+    const person = shown.find((p) => p.kind === "person")!;
+    expect(person.track!.map((f) => f.t)).toEqual([4000, 5000, 6000, 7000, 8000, 9000]);
+    expect(person.track!.every((f) => f.c > 0 && f.c <= 1)).toBe(true);
+    // Before smoothing: the newest fit is further along the walk than the dot.
+    expect(person.track![5]!.x).toBeGreaterThan(person.x);
+    expect(shown.find((p) => p.kind === "tool")!.track).toBeUndefined();
+    // A track handed out stays as it was; after a gap longer than the track, it starts afresh.
+    const handed = person.track!.map((f) => ({ ...f }));
+    // Silent from 10 s: the boards keep the last readings for KeepMs, so it is still placed to 17 s.
+    for (let s = 10; s < 25; s++) t.tick(s * 1000);
+    walk(25, 27);
+    expect(person.track).toEqual(handed);
+    expect(t.current().find((p) => p.kind === "person")!.track!.map((f) => f.t)).toEqual([25000, 26000]);
+  });
+
   it("forgets a beacon nobody hears any more", () => {
     const t = new Tracker([room]);
     hear(t, 3, 4, 1000);

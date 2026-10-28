@@ -16,6 +16,10 @@ on a tool's page the beacon's signal finishes the last metre.
 (supersedes ADR 0002).
 
 ### Added
+- Locating: a phone's `toolPositions` document carries `track`, its positions over the last 6 s
+  before the map's smoothing, with their times and confidence, and `sentAt`, written every 2 s
+  while the boards place it (up to 30 writes a minute per open app), so the app can line the room
+  up with its AR tracking without the map's smoothing delay.
 - Locating: a tool's beacon can broadcast one advertising set per channel (majors 1, 38 and 39,
   same minor, `docs/setup/ble-beacons.md`); the service counts each board's least-faded channel and
   the phone treats the three as the one tool (`BeaconTwins`). A beacon with one set works as before.

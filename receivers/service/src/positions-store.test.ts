@@ -54,4 +54,33 @@ describe("positionsStore.publish", () => {
     await store.publish([{ ...tool, at: 63_000 }], 63_000);
     expect(writes.get(`toolPositions/${uuid}:1:1`)).toMatchObject({ kind: "tool" });
   });
+
+  it("writes a phone's fits every couple of seconds, even when its dot holds still, and tools as before", async () => {
+    const { db, writes } = fakeFirestore();
+    const store = positionsStore(db);
+    const track = [{ x: 2.1, z: 3.0, t: 999, c: 0.6 }, { x: 2.24, z: 3.2, t: 1000, c: 0.7 }];
+    await store.publish([tool, { ...person, track }], 1000);
+    expect(writes.get(`toolPositions/${uuid}:2:1`)).toMatchObject({ track, sentAt: 1000 });
+    expect(writes.get(`toolPositions/${uuid}:1:1`)).not.toHaveProperty("track");
+    expect(writes.get(`toolPositions/${uuid}:1:1`)).not.toHaveProperty("sentAt");
+    writes.clear();
+    // Too soon, then the same fits again: nothing.
+    await store.publish([{ ...tool, at: 2000 }, { ...person, at: 2000, track: [...track, { x: 2.4, z: 3.3, t: 2000, c: 0.7 }] }], 2000);
+    await store.publish([{ ...tool, at: 3000 }, { ...person, at: 3000, track }], 3000);
+    expect(writes.size).toBe(0);
+    const newer = [...track, { x: 2.4, z: 3.3, t: 3000, c: 0.7 }];
+    await store.publish([{ ...tool, at: 3000 }, { ...person, at: 3000, track: newer }], 3000);
+    expect(writes.get(`toolPositions/${uuid}:2:1`)).toMatchObject({ x: 2.2, track: newer, sentAt: 3000 });
+    // The tool didn't move: still not rewritten.
+    expect(writes.has(`toolPositions/${uuid}:1:1`)).toBe(false);
+  });
+
+  it("leaves a phone the boards can no longer place as last written, track and all", async () => {
+    const { db, writes } = fakeFirestore();
+    const store = positionsStore(db);
+    await store.publish([{ ...person, track: [{ x: 2.2, z: 3.1, t: 1000, c: 0.7 }] }], 1000);
+    writes.clear();
+    await store.publish([{ ...person, at: 1000, track: [{ x: 2.2, z: 3.1, t: 5000, c: 0.7 }] }], 5000);
+    expect(writes.size).toBe(0);
+  });
 });

@@ -85,6 +85,7 @@ board waits up to 3 s after joining for an announcement before falling back). A 
 Positions within 1 to 3 m, updated every second, smoothed so a still tool stays still. The
 service only writes to Firestore when a tool moved 0.2 m, its confidence changed, or a minute
 passed, and at most every 2 s per tool, so a quiet room costs a handful of writes a minute. A
+phone with the app open adds up to 30 a minute (its track for AR, below). A
 tool the boards can no longer place (fewer than three hear it) is not rewritten, so its age on
 the phone and the dashboard keeps growing until it shows grey.
 
@@ -111,7 +112,14 @@ so the receivers place the person on the room map the same way; the service writ
 `toolPositions` with `kind: "person"`. A phone's radio is not a coin-cell beacon and reads
 differently at 1 m, so the setup page's signal model has its own "Phone reading 1 m from a
 board" field: hold a phone 1 m from a board and type what it reads, or leave it blank to use the
-tools' number.
+tools' number. A phone's document also carries `track`, its positions over the last 6 s before the
+map's smoothing (`x`, `z`, `t` in ms, `c` its confidence; about one a second, with a gap where the
+boards couldn't place it), and `sentAt`, for lining the room up with the phone's own AR tracking.
+`sentAt - t` is how long before the write each one was made; how long the write took to reach the
+phone is not known, so the app should fit that offset itself. Each still trails the phone by
+about 2.5 to 3 s (half of each board's 4 s median, plus the board's report; estimated). A phone is
+written every 2 s while the boards place it: at most 30 writes a minute, and 30 reads a minute
+per listener, while the app is open.
 
 ## Security
 

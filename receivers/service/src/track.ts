@@ -11,7 +11,27 @@ import { locate, type Heard, type Position } from "./locate.ts";
 import type { Room } from "./room.ts";
 import type { Reading } from "./report.ts";
 
-export type Tracked = Position & { beacon: string; roomId: string; at: number };
+/**
+ * One fit before the dot's smoothing: where the boards put a beacon on one tick, that tick's time
+ * (ms, this laptop's clock) and the fit's own confidence (0 to 1), so a poor one can count for less.
+ */
+export type Fit = { x: number; z: number; t: number; c: number };
+
+export type Tracked = Position & {
+  beacon: string;
+  roomId: string;
+  at: number;
+  /**
+   * A phone's fits over the last TrackMs, oldest first, about one a second (a tick the boards
+   * couldn't place it leaves a gap), for lining the room up with the phone's own AR tracking: the
+   * smoothing that keeps the map calm also holds the dot seconds behind a walking person, which
+   * would bend that alignment. Only that smoothing is skipped: each fit is still made from each
+   * board's median over WindowMs, so neighbouring fits share most of their readings, and each
+   * trails the phone by half of WindowMs plus the boards' report delay (about 2.5 to 3 s,
+   * estimated). People only.
+   */
+  track?: Fit[];
+};
 
 /**
  * A receiver that hasn't reported a beacon for this long drops out of the fit. A board misses a
@@ -45,6 +65,8 @@ const AwayMetres = 1.0;
 const ConfidenceSmoothing = 0.2;
 /** This many ticks away in a row before the dot follows at the faster rate. */
 const AwayTicks = 2;
+/** How far back a phone's unsmoothed fits are kept (Tracked.track). */
+const TrackMs = 6_000;
 /** Forget a beacon nobody has heard for this long. */
 const ForgetMs = 30_000;
 
@@ -58,6 +80,7 @@ export class Tracker {
   private readonly shown = new Map<string, Tracked>();
   private readonly awayFor = new Map<string, number>(); // beacon -> ticks the fit has sat away from the shown spot
   private readonly sureness = new Map<string, number>(); // beacon -> smoothed confidence, unrounded so it can close small gaps
+  private readonly fits = new Map<string, Fit[]>(); // phone -> its unsmoothed fits over the last TrackMs
 
   constructor(private readonly rooms: Room[]) {}
 
@@ -147,10 +170,18 @@ export class Tracker {
       }));
       const fresh = locate(room, heard, kindOf(beacon));
       if (!fresh) continue;
+      let track: Fit[] | undefined;
+      if (fresh.kind === "person") {
+        // A new array each tick, so a track already handed out never changes; fits from "after" now
+        // (the clock stepped back) go too.
+        track = (this.fits.get(key) ?? []).filter((f) => f.t <= now && now - f.t < TrackMs);
+        track.push({ x: fresh.x, z: fresh.z, t: now, c: fresh.confidence });
+        this.fits.set(key, track);
+      }
 
       const old = this.shown.get(key);
       if (!old || old.roomId !== roomId) {
-        this.shown.set(key, { ...fresh, beacon, roomId, at: now });
+        this.shown.set(key, { ...fresh, beacon, roomId, at: now, ...(track ? { track } : {}) });
         this.awayFor.set(key, 0);
         this.sureness.set(key, fresh.confidence);
       } else {
@@ -168,10 +199,11 @@ export class Tracker {
           beacon,
           roomId,
           at: now,
+          ...(track ? { track } : {}),
         });
       }
     }
-    for (const [key, t] of this.shown) if (now - t.at > ForgetMs) { this.shown.delete(key); this.awayFor.delete(key); this.sureness.delete(key); }
+    for (const [key, t] of this.shown) if (now - t.at > ForgetMs) { this.shown.delete(key); this.awayFor.delete(key); this.sureness.delete(key); this.fits.delete(key); }
     return [...this.shown.values()];
   }
 }

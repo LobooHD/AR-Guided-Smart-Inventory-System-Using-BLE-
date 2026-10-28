@@ -1,10 +1,19 @@
 // Writes tool positions to Firestore, `toolPositions/{beaconId}`. The dashboard and the phone read
 // them; nothing but this service writes them (the rules allow no client writes). A person's phone
 // (a major-2 beacon) goes in the same collection with `kind: "person"`, so the dashboard draws
-// people and tools from one list. Writes only when
-// a position moved enough to matter, its confidence changed, or it is getting old, and never more
-// than every couple of seconds, so a still tool costs one write a minute and a carried one follows
-// in small steps instead of half-metre jumps (the phone's arrow slides between them).
+// people and tools from one list. Writes only when a position moved enough to matter, its
+// confidence changed, it is getting old, or (phones) it has new fits, and never more than every
+// couple of seconds, so a still tool costs one write a minute and a carried one follows in small
+// steps instead of half-metre jumps (the phone's arrow slides between them).
+//
+// A phone with fits to send (Tracked.track) is written every couple of seconds while the boards
+// place it, whatever its dot did: at most 30 writes a minute per open app, and as many reads per
+// listener. Each write carries the last few seconds of its fits, so a listener that skips a
+// snapshot loses none. `t` and `sentAt` are this laptop's clock: sentAt - t is how long before the
+// write a fit was made. How long the write then took to reach the phone is not known here (a
+// phone that was offline gets an old document late), so the app should fit the time offset
+// itself, for example by trying offsets of 0 to 6 s and keeping the one that lines its AR track up
+// best.
 
 import { initializeApp } from "firebase-admin/app";
 import { FieldValue, getFirestore, type Firestore } from "firebase-admin/firestore";
@@ -39,7 +48,7 @@ export function firestorePositions(): PositionsStore {
 
 /** The store over any Firestore (the emulator in tests). */
 export function positionsStore(db: Firestore): PositionsStore {
-  const written = new Map<string, { x: number; z: number; confidence: number; receivers: number; at: number }>();
+  const written = new Map<string, { x: number; z: number; confidence: number; receivers: number; at: number; lastFit: number }>();
   return {
     async publish(positions, now) {
       const batch = db.batch();
@@ -51,7 +60,9 @@ export function positionsStore(db: Firestore): PositionsStore {
         const moved = !last || Math.hypot(p.x - last.x, p.z - last.z) >= MovedEnoughMetres;
         const changed = !last || Math.abs(p.confidence - last.confidence) >= ConfidenceStep || p.receivers !== last.receivers;
         const stale = !last || now - last.at >= RefreshMs;
-        if (!moved && !changed && !stale) continue;
+        const newest = p.track?.[p.track.length - 1]?.t ?? 0;
+        const newFits = newest > (last?.lastFit ?? 0);
+        if (!moved && !changed && !stale && !newFits) continue;
         batch.set(db.collection("toolPositions").doc(p.beacon), {
           room: p.roomId,
           kind: p.kind,
@@ -61,9 +72,10 @@ export function positionsStore(db: Firestore): PositionsStore {
           receivers: p.receivers,
           residualMetres: p.residualMetres,
           loudnessDb: p.loudnessDb,
+          ...(p.track ? { track: p.track.map((f) => ({ x: round(f.x), z: round(f.z), t: f.t, c: f.c })), sentAt: now } : {}),
           at: FieldValue.serverTimestamp(),
         });
-        written.set(p.beacon, { x: p.x, z: p.z, confidence: p.confidence, receivers: p.receivers, at: now });
+        written.set(p.beacon, { x: p.x, z: p.z, confidence: p.confidence, receivers: p.receivers, at: now, lastFit: newest });
         count++;
       }
       if (count > 0) await batch.commit();
