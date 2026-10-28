@@ -144,7 +144,7 @@ export class LayoutFitter {
         if (a === b) continue;
         sum += heard.get(`${a.id}|${b.id}`)! - heard.get(`${b.id}|${a.id}`)!;
       }
-      // A board that hears everyone louder than it is heard hears high: its hearsLowDb is negative.
+      // A board that hears everyone louder than it is heard comes out negative (reads high for what it sends).
       offsets.set(a.id, Math.round(-sum / boards.length));
     }
     return offsets;

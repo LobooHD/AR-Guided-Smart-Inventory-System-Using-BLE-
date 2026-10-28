@@ -67,26 +67,37 @@ export function makeServer(options: ServerOptions): Server {
     json(res, 200, publicRoom(room));
   }
 
-  // How each board hears, from a beacon held at known spots: { spots: [{ x, z, y?, readings: { r1: -61, ... } }], apply? }.
-  // Without "apply": true it only answers what it found, so the numbers can be looked at first.
+  // How each board hears, from a beacon resting at known spots: { spots: [{ x, z, y?, readings: { r1: -61, ... } }], apply?, force? }.
+  // Without "apply": true it only answers what it found, so the numbers can be looked at first; it
+  // won't save offsets the spots can't back ("consistent": false) unless "force": true.
   async function hearing(req: IncomingMessage, res: ServerResponse, roomId: string): Promise<void> {
     const room = options.rooms.find((r) => r.id === roomId);
     if (!room) return json(res, 404, { error: "no such room" });
     const body = await readBody(req);
     if (body === null) return json(res, 413, { error: "too large" });
-    let parsed: { spots?: unknown; apply?: unknown };
+    let parsed: { spots?: unknown; apply?: unknown; force?: unknown };
     try { parsed = JSON.parse(body); } catch { return json(res, 400, { error: "bad json" }); }
     const spots = parsed?.spots;
+    const { bounds } = room;
     const spotOk = (s: unknown): s is Spot => {
       const t = s as Spot;
-      return !!t && Number.isFinite(t.x) && Number.isFinite(t.z) && (t.y === undefined || Number.isFinite(t.y)) &&
-        !!t.readings && typeof t.readings === "object" && Object.values(t.readings).every((v) => Number.isFinite(v) && v < 0 && v > -120);
+      if (!t || !Number.isFinite(t.x) || !Number.isFinite(t.z) || (t.y !== undefined && !(Number.isFinite(t.y) && t.y >= 0 && t.y <= 5))) return false;
+      // A swapped x and z lands outside the room more often than not.
+      if (t.x < bounds.minX || t.x > bounds.maxX || t.z < bounds.minZ || t.z > bounds.maxZ) return false;
+      if (!t.readings || typeof t.readings !== "object" || Object.keys(t.readings).length === 0) return false;
+      return Object.entries(t.readings).every(([id, v]) => room.receivers.some((r) => r.id === id) && Number.isFinite(v) && v < 0 && v > -120);
     };
     if (!Array.isArray(spots) || spots.length > 50 || !spots.every(spotOk)) {
-      return json(res, 400, { error: "spots must be a list of { x, z, y?, readings: { receiverId: dBm } }" });
+      return json(res, 400, { error: "spots must be a list of { x, z, y?, readings: { receiverId: dBm } }, inside the room, by this room's receivers" });
+    }
+    if ((parsed.apply !== undefined && typeof parsed.apply !== "boolean") || (parsed.force !== undefined && typeof parsed.force !== "boolean")) {
+      return json(res, 400, { error: "apply and force are true or false" });
     }
     const found = hearingFromSpots(room, spots);
     if ("problem" in found) return json(res, 400, { error: found.problem });
+    if (parsed.apply === true && !found.consistent && parsed.force !== true) {
+      return json(res, 409, { ...found, applied: false, error: `not applied: ${found.note}; "force": true saves them anyway` });
+    }
     if (parsed.apply === true) {
       for (const r of room.receivers) {
         const low = found.hearsLowDb[r.id] ?? 0;

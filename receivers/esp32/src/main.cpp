@@ -20,7 +20,7 @@
 // Settings a config.h from before these existed doesn't have, with the behaviour boards had then.
 #ifndef BOARD_ADVERTISE
 // 1: the board also broadcasts as a beacon, so the service can size the room from the boards
-// (layout "auto") and learn which board hears low. 0: listen only, which leaves the radio more
+// (layout "auto") and calibrate the boards' signal model. 0: listen only, which leaves the radio more
 // time for the tools; use it to measure the difference (adverts per second on the setup page).
 #define BOARD_ADVERTISE 1
 #endif

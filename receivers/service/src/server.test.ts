@@ -78,9 +78,26 @@ describe("POST /rooms/{id}/hearing", () => {
     expect(saved).toHaveLength(1);
   });
 
+  it("won't save offsets the spots can't back, unless forced", async () => {
+    const scattered = spots.map((s, i) => ({ ...s, readings: { ...s.readings, r1: s.readings.r1! + [8, -8, 8, -8][i]! } }));
+    const rooms = [structuredClone(corners)];
+    const saved: Room[][] = [];
+    const refused = await post({ spots: scattered, apply: true }, rooms, saved);
+    expect(refused.status).toBe(409);
+    expect(refused.body.consistent).toBe(false);
+    expect(rooms[0]!.receivers[0]!.hearsLowDb).toBe(-8);
+    expect(saved).toHaveLength(0);
+    expect((await post({ spots: scattered, apply: true, force: true }, rooms, saved)).status).toBe(200);
+    expect(saved).toHaveLength(1);
+  });
+
   it("refuses spots it can't use", async () => {
     const rooms = [structuredClone(corners)];
-    expect((await post({ spots: spots.slice(0, 2) }, rooms)).status).toBe(400);
+    expect((await post({ spots: spots.slice(0, 3) }, rooms)).status).toBe(400);
     expect((await post({ spots: [{ x: 1, z: 1, readings: { r1: "loud" } }] }, rooms)).status).toBe(400);
+    expect((await post({ spots: [...spots.slice(1), { ...spots[0]!, readings: { ...spots[0]!.readings, r9: -60 } }] }, rooms)).status).toBe(400);
+    expect((await post({ spots: [...spots.slice(1), { ...spots[0]!, x: 9 }] }, rooms)).status).toBe(400);
+    expect((await post({ spots: [...spots.slice(1), { ...spots[0]!, readings: {} }] }, rooms)).status).toBe(400);
+    expect((await post({ spots, apply: "true" }, rooms)).status).toBe(400);
   });
 });

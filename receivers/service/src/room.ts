@@ -11,7 +11,8 @@ export type Receiver = {
   /**
    * How many dB this board hears below the others at the same distance (a board on a metal case,
    * by a door frame, or simply a weaker unit), added back before the fit. 0 or absent is "as the
-   * others". Measured on the setup page: a beacon 1 m from each board in turn.
+   * others". Measured with the beacon resting at known spots (POST /rooms/{id}/hearing), or set by
+   * hand on the setup page.
    */
   hearsLowDb?: number;
   /**

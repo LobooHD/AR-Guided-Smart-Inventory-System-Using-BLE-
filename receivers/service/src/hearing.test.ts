@@ -65,25 +65,28 @@ describe("hearingFromSpots", () => {
 
   it("says what is missing instead of guessing", () => {
     expect(hearingFromSpots(room, [spot(1, 1, {}), spot(3, 5, {})])).toHaveProperty("problem");
-    const spots = [spot(1, 1, {}), spot(3, 1, {}), spot(3, 5, {})];
+    const spots = [spot(1, 1, {}), spot(3, 1, {}), spot(3, 5, {}), spot(1, 5, {})];
     for (const s of spots.slice(1)) delete s.readings.r3;
     expect(hearingFromSpots(room, spots)).toEqual({ problem: "r3 needs readings at 2 or more spots" });
   });
 
-  it("refuses an offset too big to be a board's hearing", () => {
+  it("won't vouch for an offset too big to be a board's hearing", () => {
     const low = { r1: 25 };
     const spots = [spot(1, 1, low), spot(3, 1, low), spot(3, 5, low), spot(1, 5, low)];
-    expect(hearingFromSpots(room, spots)).toHaveProperty("problem");
+    const hearing = hearingFromSpots(room, spots);
+    if ("problem" in hearing) throw new Error(hearing.problem);
+    expect(hearing.consistent).toBe(false);
+    expect(hearing.note).toMatch(/^r1 comes out/);
   });
 });
 
 describe("hearingFromSpots on the home room walk", () => {
-  // The five good spots of 28 October 2026 (docs/research/2026-10-28-home-room-walk.md).
+  // The five spots of 28 October 2026 with the beacon resting (docs/research/2026-10-28-board-hearing.md).
   const walk: Spot[] = [
     { x: 0.7, z: 1.0, y: 0.73, readings: { r1: -60, r2: -78, r3: -75, r4: -75 } },
     { x: 3.2, z: 1.0, y: 0.46, readings: { r1: -85, r2: -65, r3: -76, r4: -79 } },
-    { x: 2.89, z: 5.93, y: 0.75, readings: { r1: -80, r2: -78, r3: -71, r4: -81 } },
-    { x: 1.0, z: 6.01, y: 0.75, readings: { r1: -69, r2: -69, r3: -67, r4: -59 } },
+    { x: 2.89, z: 6.1, y: 0.46, readings: { r1: -65, r2: -68, r3: -61, r4: -71 } },
+    { x: 1.0, z: 6.01, y: 0.46, readings: { r1: -68, r2: -71, r3: -66, r4: -66 } },
     { x: 1.9, z: 3.15, y: 0.5, readings: { r1: -72, r2: -70, r3: -72, r4: -61 } },
   ];
 
@@ -93,5 +96,6 @@ describe("hearingFromSpots on the home room walk", () => {
     // Nothing like the -8 dB the boards hearing each other gave r4.
     for (const id of ["r1", "r2", "r3", "r4"]) expect(Math.abs(hearing.hearsLowDb[id]!)).toBeLessThanOrEqual(2);
     expect(hearing.consistent).toBe(false);
+    expect(hearing.note).toMatch(/better guess/);
   });
 });

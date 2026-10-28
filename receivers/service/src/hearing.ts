@@ -26,7 +26,10 @@ export type Spot = {
 export type Hearing = {
   /** dB each board hears below the others (positive = hears low), as `hearsLowDb` takes it. */
   hearsLowDb: Record<string, number>;
-  /** How far each board's readings stray from the model once corrected, dB (root mean square). */
+  /**
+   * How far each board's readings stray from the model once corrected, dB (root mean square,
+   * scaled up for what the fit itself soaked up: a loudness per spot and an offset per board).
+   */
   residualDb: Record<string, number>;
   /** How many spots each board's offset rests on. */
   spots: Record<string, number>;
@@ -37,15 +40,20 @@ export type Hearing = {
    * offsets, they are noise and 0 is the better guess.
    */
   consistent: boolean;
+  /** Why the offsets shouldn't be applied, when they shouldn't. */
+  note?: string;
 };
 
 /** At least this many spots, each heard by at least this many boards, before the offsets mean anything. */
-export const MinSpots = 3;
+export const MinSpots = 4;
 const MinBoardsPerSpot = 3;
 /** Offsets beyond this are a board in the wrong place or a broken one, not a correction. */
 const MaxOffsetDb = 15;
 const Rounds = 50;
-/** Spread (dB, root mean square) a board's corrected readings may have for its offset to count. */
+/**
+ * Spread (dB, root mean square) a board's corrected readings may have for its offset to count. An
+ * offset of a few dB can't be told from a spread bigger than that.
+ */
 export const ConsistentWithinDb = 3;
 
 /** The boards' offsets from the spots, or a problem when the spots can't give them. */
@@ -92,6 +100,13 @@ export function hearingFromSpots(room: Room, spots: Spot[]): Hearing | { problem
     for (const id of ids) offset.set(id, offset.get(id)! - mean);
   }
 
+  // The fit spends one loudness per spot and one offset per board (less one: they sum to zero), so
+  // the plain spread of what is left reads low; with few spots, near zero on noise alone.
+  const points = above.reduce((s, a) => s + a.size, 0);
+  const free = points - used.length - (ids.length - 1);
+  if (free < 1) return { problem: "too few readings for the boards and spots: add spots" };
+  const inflate = Math.sqrt(points / free);
+
   const hearing: Hearing = { hearsLowDb: {}, residualDb: {}, spots: {}, consistent: true };
   for (const id of ids) {
     let sq = 0, n = 0;
@@ -99,12 +114,17 @@ export function hearingFromSpots(room: Room, spots: Spot[]): Hearing | { problem
       const e = a.get(id);
       if (e !== undefined) { sq += (e + offset.get(id)! - loudness[j]!) ** 2; n++; }
     });
-    const low = Math.round(offset.get(id)!);
-    if (Math.abs(low) > MaxOffsetDb) return { problem: `${id} comes out ${low} dB off: check where it is in the layout and that it is the right board` };
+    const low = Math.round(offset.get(id)!) || 0; // never -0
     hearing.hearsLowDb[id] = low;
-    hearing.residualDb[id] = Math.round(Math.sqrt(sq / n) * 10) / 10;
+    hearing.residualDb[id] = Math.round(Math.sqrt(sq / n) * inflate * 10) / 10;
     hearing.spots[id] = n;
-    if (hearing.residualDb[id]! > ConsistentWithinDb) hearing.consistent = false;
+    if (Math.abs(low) > MaxOffsetDb) {
+      hearing.consistent = false;
+      hearing.note = `${id} comes out ${low} dB off: check where it is in the layout and that it is the right board`;
+    } else if (hearing.residualDb[id]! > ConsistentWithinDb && hearing.consistent) {
+      hearing.consistent = false;
+      hearing.note = `${id}'s readings still stray ${hearing.residualDb[id]} dB from spot to spot, more than an offset can be told from: 0 for every board is the better guess`;
+    }
   }
   return hearing;
 }
