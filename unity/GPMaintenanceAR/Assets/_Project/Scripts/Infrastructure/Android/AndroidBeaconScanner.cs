@@ -21,6 +21,7 @@ namespace GP.Infrastructure.Android
 
         private readonly Dictionary<string, (BeaconProximity Proximity, int Rssi)> _last =
             new Dictionary<string, (BeaconProximity, int)>();
+        private readonly BeaconTwins _twins = new BeaconTwins();
         private AndroidJavaObject _bridge;
         private bool _bridgeFailed;
 
@@ -102,7 +103,8 @@ namespace GP.Infrastructure.Android
         public void Stop()
         {
             _bridge?.Call("stop");
-            // Everything heard so far is stale once we stop listening.
+            // Everything heard so far is stale once we stop listening, every channel set included.
+            _twins.Clear();
             foreach (var beaconId in new List<string>(_last.Keys)) Raise(beaconId, BeaconProximity.Unknown, 0);
         }
 
@@ -158,7 +160,11 @@ namespace GP.Infrastructure.Android
 
         private void Raise(string rawId, BeaconProximity proximity, int rssi)
         {
-            if (!BeaconId.TryNormalize(rawId, out var beaconId)) return;
+            if (!BeaconId.TryNormalize(rawId, out var setId)) return;
+            // A tool's channel sets are one tool to everything above this class.
+            var (beaconId, toolProximity, toolRssi) = _twins.Update(setId, proximity, rssi);
+            proximity = toolProximity;
+            rssi = toolRssi;
             var known = _last.TryGetValue(beaconId, out var previous);
             if (proximity == BeaconProximity.Unknown)
             {

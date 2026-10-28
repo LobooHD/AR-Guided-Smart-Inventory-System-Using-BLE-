@@ -23,6 +23,17 @@ namespace GP.Core.Domain
         /// </summary>
         public const int PersonMajor = 2;
 
+        /// <summary>The major number the tools' beacons use.</summary>
+        public const int ToolMajor = 1;
+
+        /// <summary>
+        /// A tool's beacon can broadcast one advertising set per channel so the fixed receivers can
+        /// tell the channels apart (receivers/service/src/beacon-kind.ts): the set on channel 37
+        /// keeps the tool's id (major 1), the sets on 38 and 39 use these majors with the same minor.
+        /// To the phone they are all the one tool.
+        /// </summary>
+        public static readonly int[] ChannelMajors = { 38, 39 };
+
         private const int UuidHexLength = 32;
         private const int MaxNumber = 0xFFFF;
 
@@ -60,6 +71,17 @@ namespace GP.Core.Domain
             var uuid = $"{hex.Substring(0, 8)}-{hex.Substring(8, 4)}-{hex.Substring(12, 4)}-{hex.Substring(16, 4)}-{hex.Substring(20)}";
             normalized = $"{uuid}:{major.ToString(CultureInfo.InvariantCulture)}:{minor.ToString(CultureInfo.InvariantCulture)}";
             return true;
+        }
+
+        /// <summary>
+        /// The tool a normalized id belongs to: a channel set's id becomes the tool's own (major 1,
+        /// same minor); any other id is returned as it is.
+        /// </summary>
+        public static string ToolOf(string normalizedId)
+        {
+            var parts = normalizedId.Split(':');
+            if (parts.Length != 3 || !TryNumber(parts[1], out var major) || Array.IndexOf(ChannelMajors, major) < 0) return normalizedId;
+            return $"{parts[0]}:{ToolMajor.ToString(CultureInfo.InvariantCulture)}:{parts[2]}";
         }
 
         // Digits only: int.TryParse would also take signs, spaces and other number styles.
