@@ -6,9 +6,7 @@
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
-#include <HTTPClient.h>
 #include <NimBLEDevice.h>
-#include <WiFi.h>
 
 #include <algorithm>
 #include <map>
@@ -17,6 +15,15 @@
 
 #include "config.h"
 #include "ibeacon.h"
+#include "network.h"
+
+// Settings a config.h from before these existed doesn't have, with the behaviour boards had then.
+#ifndef BOARD_ADVERTISE
+// 1: the board also broadcasts as a beacon, so the service can size the room from the boards
+// (layout "auto") and learn which board hears low. 0: listen only, which leaves the radio more
+// time for the tools; use it to measure the difference (adverts per second on the setup page).
+#define BOARD_ADVERTISE 1
+#endif
 
 namespace {
 const unsigned long kReportEveryMs = 1000;
@@ -87,94 +94,20 @@ class ScanCallbacks : public NimBLEScanCallbacks {
 
 ScanCallbacks g_callbacks;
 
-// What the Wi-Fi driver's status means, for the serial log; "network not found" and "wrong
-// password" are the two that come up when setting a receiver up.
-const char* wifiStatusText(wl_status_t status) {
-    switch (status) {
-        case WL_NO_SSID_AVAIL: return "network not found (is it 2.4 GHz, and spelled right?)";
-        case WL_CONNECT_FAILED: return "connection refused (wrong password?)";
-        case WL_CONNECTION_LOST: return "connection lost";
-        case WL_DISCONNECTED: return "not connected yet";
-        case WL_IDLE_STATUS: return "idle";
-        default: return "unknown";
-    }
-}
-
-// Lists the networks the board can see, once at start: the surest way to tell a misspelled
-// name or a 5 GHz-only router from a wrong password.
-void listNetworks() {
-    Serial.println("wifi: networks in range:");
-    int n = WiFi.scanNetworks();
-    for (int i = 0; i < n && i < 20; i++) {
-        Serial.printf("  \"%s\"  %d dBm  channel %d  %s\n", WiFi.SSID(i).c_str(), WiFi.RSSI(i), WiFi.channel(i),
-                      WiFi.encryptionType(i) == WIFI_AUTH_OPEN ? "open" : "secured");
-    }
-    if (n <= 0) Serial.println("  (none)");
-    WiFi.scanDelete();
-}
-
-// The driver's reason for dropping a connection attempt, in words. 15 and 202/203 mean the
-// password; 201 means the network wasn't there; 2 and 3 are the router sending us away.
-void onWifiEvent(WiFiEvent_t event, WiFiEventInfo_t info) {
-    if (event != ARDUINO_EVENT_WIFI_STA_DISCONNECTED) return;
-    int reason = info.wifi_sta_disconnected.reason;
-    const char* why = "";
-    switch (reason) {
-        case 15: case 202: case 203: why = " (password rejected)"; break;
-        case 201: why = " (network not found)"; break;
-        case 2: case 3: why = " (router refused or dropped us)"; break;
-        case 205: why = " (connection failed)"; break;
-        default: break;
-    }
-    Serial.printf("wifi: disconnected, reason %d%s\n", reason, why);
-}
-
-void connectWifi() {
-    if (WiFi.status() == WL_CONNECTED) return;
-    WiFi.mode(WIFI_STA);
-    WiFi.setSleep(false);
-    static bool listed = false;
-    if (!listed) {
-        listed = true;
-        WiFi.onEvent(onWifiEvent);
-        listNetworks();
-    }
-    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-    Serial.printf("wifi: joining \"%s\"\n", WIFI_SSID);
-    unsigned long started = millis();
-    while (WiFi.status() != WL_CONNECTED) {
-        delay(500);
-        if ((millis() - started) % 5000 < 500) Serial.printf("wifi: %s\n", wifiStatusText(WiFi.status()));
-        // Start again every half minute: the driver sometimes gives up quietly after a failed try.
-        if (millis() - started > 30000) {
-            Serial.println("wifi: trying again");
-            WiFi.disconnect();
-            delay(500);
-            WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-            started = millis();
-        }
-        // And after a few of those, the radio itself may be the problem: begin from scratch.
-        if (millis() - g_lastAnswer > kGiveUpMs && g_lastAnswer != 0) {
-            Serial.println("wifi: no luck for two minutes, restarting the board");
-            delay(100);
-            ESP.restart();
-        }
-    }
-    Serial.printf("wifi: joined, address %s\n", WiFi.localIP().toString().c_str());
-}
-
 // The middle reading of the second: one spike or one dropout doesn't move it.
 int median(std::vector<int>& values) {
     std::sort(values.begin(), values.end());
     return values[values.size() / 2];
 }
 
-void sendReport() {
+// Sends the last second's readings. Taken every second whether or not they can be sent: a
+// reading held through a Wi-Fi drop and sent a minute late would place the tool where it was.
+void sendReport(bool online) {
     std::map<std::string, std::vector<int>> heard;
     if (xSemaphoreTake(g_lock, pdMS_TO_TICKS(50)) != pdTRUE) return;
     heard.swap(g_heard);
     xSemaphoreGive(g_lock);
-    if (heard.empty()) return;
+    if (!online || heard.empty()) return;
 
     JsonDocument doc;
     doc["receiver"] = RECEIVER_ID;
@@ -189,14 +122,7 @@ void sendReport() {
     std::string body;
     serializeJson(doc, body);
 
-    HTTPClient http;
-    http.setTimeout(2000);
-    http.begin(SERVICE_URL);
-    http.addHeader("Content-Type", "application/json");
-    int status = http.POST(String(body.c_str()));
-    http.end();
-    if (status == 200) g_lastAnswer = millis();
-    else Serial.printf("report: service answered %d\n", status);
+    if (postReport(body)) g_lastAnswer = millis();
 }
 }  // namespace
 
@@ -204,7 +130,7 @@ void setup() {
     Serial.begin(115200);
     g_lock = xSemaphoreCreateMutex();
     g_lastAnswer = millis();
-    connectWifi();
+    beginWifi();
 
     NimBLEDevice::init("");
     NimBLEScan* scan = NimBLEDevice::getScan();
@@ -215,19 +141,24 @@ void setup() {
     scan->setInterval(100);
     scan->setWindow(99);
     scan->start(0, false, true);
+#if BOARD_ADVERTISE
     startAdvertising();
+#else
+    Serial.println("advert: off (BOARD_ADVERTISE 0), listening only");
+#endif
     Serial.printf("receiver %s listening\n", RECEIVER_ID);
 }
 
 void loop() {
     static unsigned long lastReport = 0;
     unsigned long now = millis();
+    bool online = wifiReady();
+    if (online) listenForService();
     if (now - lastReport >= kReportEveryMs) {
         lastReport = now;
-        connectWifi();
-        sendReport();
-        // Joined the Wi-Fi but nothing answers: the service may be down (nothing to do about
-        // that) or this board's connection may be dead on its side; a restart tells them apart.
+        sendReport(online);
+        // Off the Wi-Fi, or on it with nothing answering: the service may be down (nothing to do
+        // about that) or this board's radio may be wedged on its side; a restart tells them apart.
         // Read the clock again: sendReport() may just have moved g_lastAnswer past `now`.
         if (g_lastAnswer != 0 && millis() - g_lastAnswer > kGiveUpMs) {
             Serial.println("report: no answer for two minutes, restarting the board");
