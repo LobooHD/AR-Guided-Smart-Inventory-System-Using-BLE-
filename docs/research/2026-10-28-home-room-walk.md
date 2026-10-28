@@ -80,6 +80,28 @@ The fit below used S1b, S2b, S3, S4, S5, each with its own beacon height.
 - Resting the beacon on a table instead of holding it changed r1 at 1 m from -54 to -60 and
   cut the live error at S1 from 1.0 m to 0.15 m: a held beacon is shaded by the hand and body.
 
+## Phone walk (person beacon), 19:04 to 19:29 UTC
+
+The S23 Ultra (`…:2:49335`, Shelfinder open, screen on) lying flat, screen up, at the same resting
+spots and tables as the beacon. Medians in dBm, phone / beacon at that spot (difference):
+
+| Spot | r1 | r2 | r3 | r4 |
+|---|---|---|---|---|
+| S1b | -61 / -60 (-1) | -72 / -78 (+6) | -73 / -75 (+2) | -73 / -75 (+2) |
+| S2b | -72 / -85 (+13) | -65 / -65 (0) | -76 / -76 (0) | -66 / -79 (+13) |
+| S3b | -71 / -65 (-6) | -71 / -68 (-3) | -68 / -61 (-7) | -56 / -71 (+15) |
+| S4d (door closed) | -80 / -67 (-13) | -73 / -71 (-2) | -67 / -70 (+3) | -66 / -60 (-6) |
+| S5 | -74 / -72 (-2) | -66 / -70 (+4) | -62 / -72 (+10) | -72 / -61 (-11) |
+| S5 held at chest | -69 | -77 | -73 | -70 |
+
+Mean difference +0.85 dB over 20 readings (median 0, spread 7.6 dB), so
+`personPowerAt1m` = -58 + 0.85, about **-57**: applied via PUT /rooms/workshop. The phone is as
+loud as the beacon on average but strongly directional: at S3b, 1 m from r3, r4 across the room
+was loudest by 12 dB (Salem confirmed the spot and the phone's orientation). Held at chest height
+it read 3.75 dB lower than flat on the table at S5, and 11 dB lower at r2 and r3 behind the
+person. A first chest sample got nothing: the phone stops broadcasting when the screen locks or the
+app leaves the foreground.
+
 ## Next
 
 Tape r1's and r2's distance from their corners and r3/r4's distance from the far wall; look at
