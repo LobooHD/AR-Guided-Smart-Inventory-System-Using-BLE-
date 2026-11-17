@@ -57,7 +57,9 @@ real deployment set the four `VITE_FIREBASE_*` values and `VITE_USE_EMULATORS=fa
 2. Let packages import (AR Foundation and ARCore 6.6.2).
 3. **Edit > Project Settings > XR Plug-in Management > Android**: tick **Google ARCore**.
 4. **Player > Android**: Minimum API 24, Scripting Backend IL2CPP, Target ARM64.
-5. Menu **GP > Build Main Scene**. This creates `Scenes/Main.unity`.
+5. Menu **GP > Build Main Scene**. This creates `Scenes/Main.unity`. Run it again whenever the
+   scene setup changes (`MainSceneBuilder`): the camera view of ADR 0008 only exists in a scene
+   built after it was added.
 6. Press Play. Without Firebase the Editor uses demo data. The email picks the account: `admin@x`,
    `tech@x`, `employee2@x` (Employee Two, who has the pipe wrench), or anything else for
    Employee One. Any password of 6+ characters works.

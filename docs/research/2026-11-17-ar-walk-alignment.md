@@ -144,7 +144,72 @@ Found and left, because they need the room or the camera side:
 - The fitted pull also takes in a wrong lag (walking pace times the error), so it is not a
   measurement of the body's shadow.
 
-The reports are with the patches (`review/code-*.md`).
+The reports are with the patches (`step1/reviews/code-*.md`).
+
+## What the code check of the camera view changed
+
+Step 2 (the camera view) was checked by four more agents: a validator against Salem's asks and
+the repo's rules, a computer engineer on the view's logic, an AR engineer against the sources
+of AR Foundation and ARCore 6.6.2, and a tester writing tests to break it. Found and fixed,
+with a test wherever the code is plain C#. The tester's own tests (lifecycle, camera faults,
+network faults, the trace, the walks) are in the suite now; of 102 deliberate breakages of the
+code the earlier tests had caught 66:
+
+| Finding | What was done |
+|---|---|
+| The arrow pointed backwards at a pin under the phone and 16° to 26° too far round for a pin to the side: it aimed at the pin's point from a spot a metre ahead of the lens (AR engineer, by running the transforms) | The arrow turns by the bearing along the floor from where the phone is to the pin (`FloorFacing.BearingDegrees`) |
+| Holding the phone to the tool covers the lens: the camera lost its place, so "Found it" never came and the line-up was thrown away (validator, computer engineer) | The tool counts as reached from the signal alone, for 3 s after the last reading that close, camera or no camera, and a loss with the phone held to the tool does not break the path |
+| "Open this tool" came and went with each beacon reading (validator) | The same 3 s hold |
+| One document that could not carry a pin reset the pin's 2.5 m / 3.2 m hold, so the pin blinked at the edge (computer engineer) | Only a new search resets it |
+| "In another room" was decided from the phone's own position however old, a cached one included (computer engineer) | A stale or cached position of the phone is not compared |
+| No hold on "close": the headline flipped at 1.5 m (computer engineer) | Close from 1.5 m, until 2 m |
+| One frame without tracking hid the pin and changed the headline (computer engineer) | A loss shows after 0.4 s |
+| A camera that runs but never finds its place said "Starting the camera" for ever (validator, computer engineer, AR engineer) | After 5 s it says the camera can't tell where it is; a session that switched itself off reads as unavailable |
+| A frame stall longer than a second went unnoticed, because the loss was timed only when a frame arrived during it (computer engineer) | Timed from the last tracked frame |
+| With the camera refused or unusable the signal meter read "Not heard" (validator) | The signal is read and shown whatever the camera does |
+| A sentence told the worker to point the phone (validator) | Reworded; the test's ban list has "point the" and "aim" |
+| One refused anchor switched the map-jump watch off for the rest of the search (AR engineer) | Tried again at the next drop point; three refusals in a row are noted in the trace |
+| `ARSession.notTrackingReason` is refreshed only when the state changes, so "relocalizing" was nearly always false (AR engineer, from the source) | Read from the subsystem each frame |
+| The scene builder left the AR rig wherever the Scene view was looking (AR engineer, from the source) | Poses zeroed after parenting |
+| The beam ran through the hovering marker and the two swapped drawing order with each step (AR engineer) | The beam ends under the marker |
+| The doubt ring's band widened with the ring, 0.4 m wide at 3.2 m (AR engineer) | A ring mesh per radius, the band stays 2 cm |
+| A trace write that failed threw in every frame (AR engineer) | The trace stops itself |
+| The trace replayed the aligner but not what the worker saw (computer engineer) | The trace carries what was shown, the camera's state, the tool's position with its age, and each solve's time and answer |
+| A pin from the old map came back when the map moved while the phone was held to the tool (tester) | The touched spot is taken only from a pose on the current map |
+| One stray "immediate" reading two metres from the tool moved the pin 1.7 m to the phone, for the rest of the search (tester) | The reading has to hold for a second before the phone's spot becomes the pin |
+| A tool touched and then carried off kept its pin at the empty spot (tester) | The touched spot is let go when the receivers place the tool in another room, or 3 m from where they did at the touch |
+| A pose that was not a number reached the screen as "About NaN m" (tester) | Such a frame counts as one without tracking; the wording never prints a number that isn't one |
+| A reading flapping between near and close changed the headline 59 times in 18 s (tester) | Close by the signal holds for 2 s |
+| A minute without frames and a 5 m move was not taken for a jump, and a camera that stopped and came back kept its old pin (tester) | The walking allowance stops growing after a second; a camera that stops voids the line-up |
+| A room's raw id stood in a sentence while the room list was still loading (tester) | "Another room" until the name is known |
+| A pin dead behind was called "to your right" (tester) | "The pin is behind you" past 135° |
+| ARCore and depth were set to Required (there before this change): a phone without ARCore could not install the app at all (AR engineer) | Optional. **UNVERIFIED:** the effect on the store listing; nothing was built |
+
+Found and left, with the reason:
+
+- **Each document from the service runs a full solve on the main thread**: 5.8 ms and 155 KB on
+  a desktop (computer engineer), several times that on a phone. Poses are kept at 22 a second
+  instead of every frame, and each solve's time is in the trace (`S` lines). Whether it costs a
+  frame is read from the first recorded walks.
+- **The arrow's direction does not use the signal**, only its glow does, and the glow rises over
+  the last few metres (validator). The phone's own readings along the path are step 3, after
+  the recorded walks.
+- **Pacing three metres up and down one line is the weak walk** (tester, 288 simulated walks
+  over six routes, at half, normal and double noise and with a 6 dB body shadow): the first pin
+  comes at a median of 15 s against 9 s for the other routes and can be 4.6 m off, and at
+  double noise 2 of 12 runs never got a pin. On the other routes the pin is 0.4 to 1.5 m off
+  at first (median) and 0.4 to 1.0 m at the end; the worst single pin was 3.6 m off, under the
+  body shadow. Standing still never gave a pin (48 of 48). No pin was ever more than three
+  times its circle from the tool; 10 of 288 runs passed twice at some moment.
+- **Documents that are all late by the same amount** move the pin by walking pace times the
+  lag: fine up to 3 s (worst 1.8 m), up to 2.6 circles off at 5 s (tester). It can't be told
+  from the clocks' offset; the out-and-back walks measure it.
+- **The pin's spot jumps by more than a metre between two seconds now and then** (13 times in
+  72 simulated walks, tester). `PinView` glides the pin at 1.5 m/s, so it slides and doesn't
+  hop; whether that reads well is for the room test.
+- **Every number in `ArFinderTuning` is a guess** (the holds, 0.4 s, 5 s, 10 s of silence, the
+  0.5 m jump, the 3 m that lets a touched spot go): none has been tried in a room.
+- `TrackingScreen.cs` was past 250 lines before this change and still is.
 
 ## To measure in the room (first test)
 

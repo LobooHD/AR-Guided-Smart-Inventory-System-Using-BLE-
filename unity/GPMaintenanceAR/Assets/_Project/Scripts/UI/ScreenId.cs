@@ -7,5 +7,6 @@ namespace GP.UI
         EquipmentList,
         EquipmentDetail,
         Tracking,
+        ArFinder,
     }
 }

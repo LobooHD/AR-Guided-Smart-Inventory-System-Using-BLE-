@@ -10,7 +10,7 @@ namespace GP.UI
     public sealed class ScreenServices
     {
         public ScreenServices(SessionStartup session, IEquipmentRepository equipment, IPositionsRepository positions,
-            IBeaconScanner beacons, NearbyBeacons nearby, string phoneBeaconId)
+            IBeaconScanner beacons, NearbyBeacons nearby, string phoneBeaconId, IArFinder arFinder)
         {
             Session = session;
             Equipment = equipment;
@@ -18,6 +18,7 @@ namespace GP.UI
             Beacons = beacons;
             Nearby = nearby;
             PhoneBeaconId = phoneBeaconId;
+            ArFinder = arFinder;
         }
 
         public SessionStartup Session { get; }
@@ -38,8 +39,28 @@ namespace GP.UI
         /// </summary>
         public string PhoneBeaconId { get; }
 
+        /// <summary>The camera view for finding a tool (ADR 0008). Never null; says itself when it can't be used.</summary>
+        public IArFinder ArFinder { get; }
+
         /// <summary>Set after sign-in, cleared on sign-out.</summary>
         public UserProfile CurrentUser { get; set; }
+    }
+
+    /// <summary>Navigation argument for the camera view: the tool to find.</summary>
+    public sealed class ArFinderTarget
+    {
+        public ArFinderTarget(string equipmentId, string beaconId, string name)
+        {
+            EquipmentId = equipmentId;
+            BeaconId = beaconId;
+            Name = name;
+        }
+
+        public string EquipmentId { get; }
+
+        /// <summary>The tool's beacon, normalized.</summary>
+        public string BeaconId { get; }
+        public string Name { get; }
     }
 
     /// <summary>

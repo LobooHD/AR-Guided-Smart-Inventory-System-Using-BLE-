@@ -1,4 +1,5 @@
-// The look of the AR guidance: a glassy cyan arrow that reads clearly over any camera image.
+// The look of the AR guidance: a glassy arrow that reads clearly over any camera image (the views
+// set its colour, the theme's lime).
 // No scene lights needed: a soft key light, a specular glint and an edge glow are worked out here,
 // relative to the camera, so the arrow looks the same in a dark storeroom and in the Editor.
 // A band of light runs from the arrow's tail to its tip to show which way to go.

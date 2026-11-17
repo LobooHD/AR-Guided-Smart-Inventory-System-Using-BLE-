@@ -1,7 +1,9 @@
 using System;
+using GP.AR;
 using GP.Core.Domain;
 using GP.Core.Services;
 using GP.Infrastructure.Android;
+using GP.Infrastructure.Demo;
 using GP.Infrastructure.Persistence;
 using GP.Infrastructure.Threading;
 using GP.UI;
@@ -19,6 +21,7 @@ namespace GP.App
     {
         [SerializeField] private UIDocument document;
         [SerializeField] private ScreenLayouts layouts;
+        [SerializeField] private ArFinderController arFinder;
 
         private IBeaconScanner _beacons;
         private BeaconCoordinator _beaconCoordinator;
@@ -47,7 +50,9 @@ namespace GP.App
                 var nearby = new NearbyBeacons();
                 var session = new SessionStartup(auth, new PlayerPrefsSessionPreferences());
                 _phoneMinor = new PhoneBeaconNumber().Minor;
-                services = new ScreenServices(session, equipment, positions, _beacons, nearby, BeaconId.ForPhone(_phoneMinor));
+                var phoneBeaconId = BeaconId.ForPhone(_phoneMinor);
+                services = new ScreenServices(session, equipment, positions, _beacons, nearby, phoneBeaconId,
+                    CameraView(positions, nearby, phoneBeaconId));
                 _services = services;
                 router = BuildRouter(services);
                 router.Navigated += OnNavigated;
@@ -83,6 +88,19 @@ namespace GP.App
             document.rootVisualElement.Add(label);
         }
 
+        // The camera view needs its objects in the scene and its layout. A scene built before the
+        // view was added has neither, and the app then runs on the room map alone.
+        private IArFinder CameraView(IPositionsRepository positions, NearbyBeacons nearby, string phoneBeaconId)
+        {
+            if (arFinder == null || layouts.arFinder == null)
+            {
+                Debug.LogWarning("GP: this scene has no camera view. Run GP > Build Main Scene to add it.");
+                return new NullArFinder();
+            }
+            arFinder.Init(positions, nearby, phoneBeaconId, () => _beacons.CanAdvertise, AndroidPermissionGate.RequestCamera);
+            return arFinder;
+        }
+
         private ScreenRouter BuildRouter(ScreenServices services)
         {
             var host = document.rootVisualElement;
@@ -98,6 +116,7 @@ namespace GP.App
             router.Register(ScreenId.EquipmentList, layouts.equipmentList, new EquipmentListScreen(services, layouts.equipmentRow));
             router.Register(ScreenId.EquipmentDetail, layouts.equipmentDetail, new EquipmentDetailScreen(services));
             router.Register(ScreenId.Tracking, layouts.tracking, tracking);
+            if (layouts.arFinder != null) router.Register(ScreenId.ArFinder, layouts.arFinder, new ArFinderScreen(services));
             return router;
         }
 

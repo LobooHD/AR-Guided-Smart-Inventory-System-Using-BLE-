@@ -17,4 +17,5 @@ MonoBehaviour:
   equipmentList: {fileID: 9197481963319205126, guid: 964b4a1f31d9b3742b9b453c7b12afef, type: 3}
   equipmentDetail: {fileID: 9197481963319205126, guid: 0e0012c4973c3804b827ec31c1e62e39, type: 3}
   tracking: {fileID: 9197481963319205126, guid: fd30046a73160e640871d281cec65f55, type: 3}
+  arFinder: {fileID: 9197481963319205126, guid: 4bd34d521066c9113c3717a1d20ddc92, type: 3}
   equipmentRow: {fileID: 9197481963319205126, guid: d14fad6dd81a3cb438a8f18217868799, type: 3}

@@ -16,7 +16,8 @@ namespace GP.UI.Screens
     /// 2. Finder: one tool's details, where the room's receivers place it (a live map of the room
     ///    with the tool's dot and, when the receivers place the phone too, the person's, ADR 0006
     ///    and 0007), and its beacon's real signal as the phone hears it (proximity, estimated
-    ///    distance, dBm) for the last metre.
+    ///    distance, dBm) for the last metre. From here "Find with camera" opens the camera view
+    ///    (ADR 0008) on the same tool.
     /// Nothing is made up: with no reading, the screen says the beacon isn't heard; with no fix
     /// from the receivers, it says so.
     /// </summary>
@@ -29,6 +30,7 @@ namespace GP.UI.Screens
         private Label _pickerScanText, _finderScanText, _finderName, _finderId, _finderStatus, _finderCondition,
             _finderLocation, _finderGuidance, _finderMessage, _signalProximity, _signalDistance, _signalRssi, _pickerMessage;
         private TextField _pickerSearch;
+        private Button _findWithCamera;
         private IReadOnlyList<Equipment> _trackable = Array.Empty<Equipment>();
         private bool _rowsDirty;
         private bool _couldScan;
@@ -94,6 +96,8 @@ namespace GP.UI.Screens
 
             _binder = new EquipmentListBinder(Q<ListView>("picker-list"), _rowLayout, item => OpenFinder(item.Id), PickerSignal);
             _pickerSearch.RegisterValueChangedCallback(_ => ShowTrackable());
+            _findWithCamera = Q<Button>("find-with-camera");
+            _findWithCamera.clicked += OpenCameraView;
             Q<Button>("stop-finder").clicked += () =>
             {
                 _selected = null;
@@ -344,6 +348,14 @@ namespace GP.UI.Screens
             ShowRoomPosition();
         }
 
+        private void OpenCameraView()
+        {
+            if (_selected == null || _positionBeaconId == null) return;
+            // Back from the camera returns to this tool's map, not to the list the tab opened with.
+            Router.UpdateCurrentArgument(_selected.Id);
+            Router.Navigate(ScreenId.ArFinder, new ArFinderTarget(_selected.Id, _positionBeaconId, _selected.Name));
+        }
+
         private void StopPositionWatch()
         {
             _positionWatch?.Dispose();
@@ -360,6 +372,11 @@ namespace GP.UI.Screens
         private void ShowRoomPosition()
         {
             var hasRooms = _rooms != null && _rooms.Count > 0;
+            // The camera view stands on the receivers' places for the tool and for this phone, so
+            // it is only offered where there are receivers, for a tool with a beacon, on a phone
+            // that can run it and that the receivers can follow.
+            SetVisible(_findWithCamera, hasRooms && _selected != null && _positionBeaconId != null
+                && _services.Beacons.CanAdvertise && _services.ArFinder.Support != ArSupport.Unsupported);
             var now = DateTime.UtcNow;
             var settling = _cachedSince.HasValue && now - _cachedSince.Value < OfflineAfter;
             // A failed read alone doesn't show it: where the rules for positions aren't deployed every

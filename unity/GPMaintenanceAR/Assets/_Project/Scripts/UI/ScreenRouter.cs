@@ -32,6 +32,12 @@ namespace GP.UI
         public bool IsShowing(ScreenId id, object argument) =>
             _current == id && Equals(_currentArgument, argument);
 
+        /// <summary>
+        /// Replaces what the open screen was opened with, so that Back returns to it as it is now
+        /// (the tool picked inside the screen) and not as it was opened.
+        /// </summary>
+        public void UpdateCurrentArgument(object argument) => _currentArgument = argument;
+
         public void Register(ScreenId id, VisualTreeAsset layout, ScreenController controller)
         {
             if (layout == null) throw new ArgumentNullException(nameof(layout), $"Missing layout for {id}");

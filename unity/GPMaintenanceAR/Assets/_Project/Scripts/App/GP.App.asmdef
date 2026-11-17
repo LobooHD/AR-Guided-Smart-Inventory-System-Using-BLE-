@@ -3,6 +3,7 @@
   "rootNamespace": "GP.App",
   "references": [
     "GP.Core",
+    "GP.AR",
     "GP.Infrastructure",
     "GP.UI",
     "GP.Firebase"

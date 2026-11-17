@@ -17,7 +17,7 @@ on a tool's page the beacon's signal finishes the last metre.
 
 ### Added
 - App core: finding where the room is in the phone's AR session from nothing but walking
-  ([ADR 0008](docs/adr/0008-ar-pin-on-the-tracker.md); logic only, no camera screen yet). The
+  ([ADR 0008](docs/adr/0008-ar-pin-on-the-tracker.md)). The
   camera's own path is laid over the receivers' track of the phone (`WalkAligner`): each fit is
   matched with where the camera was over the seconds the fit was made from, the clocks are lined
   up without ever being compared (`ClockOffset`), and the pull of the phone's facing on the fits
@@ -37,6 +37,23 @@ on a tool's page the beacon's signal finishes the last metre.
   (`WalkTraceWriter`) and played back through the alignment in a test, so walks recorded in a
   real room can replace the simulation's guesses. 155 new core tests, among them 288 simulated
   walks with the camera and the network misbehaving.
+- App: "Find with camera" on a tool's room map opens the camera view
+  ([ADR 0008](docs/adr/0008-ar-pin-on-the-tracker.md)): the camera picture with a pin over the
+  spot where the receivers place the tool (a beam on the spot, a circle on the floor as big as
+  the pin's own doubt), and an arrow ahead of the camera that points along the floor at the pin
+  and glows and beats harder the stronger the phone itself hears the tool's beacon. The user
+  only walks: nothing to print, tap or turn on the spot. The view says in words what it is
+  waiting for, and "You've reached it" at the tool with "Open this tool". Where it can't run,
+  the user stays on the room map: the button isn't offered on a phone without ARCore or one
+  that can't broadcast, and a refused camera gets a sentence and the way back. A camera map
+  that ARCore re-places is noticed by anchors dropped along the walk (`MapJumpWatch`) and
+  starts the line-up again. The test APK writes every search to the phone
+  (`Android/data/com.gp.maintenancear/files/walks/`) for playing back in tests. New assembly
+  `GP.AR`; the scene's AR objects come from **GP > Build Main Scene**, which has to be run
+  once after this change. ARCore and its depth feature are now Optional in the build
+  (`ARCoreSettings.asset`; they were Required), so the app installs on a phone without them.
+  UNVERIFIED: compiled outside Unity only (against Unity 2021.3 reference assemblies and
+  stand-ins for the AR packages), not built in Unity and not run on a phone or in a room.
 - Locating: a phone's document also says when it was written on a clock that never steps
   (`sentSteady`, `run`), how far back a fit looks (`windowMs`) and what each fit was made from
   (`b`: every board's signal and its age); a room's plan carries the boards' heights (`y`) and

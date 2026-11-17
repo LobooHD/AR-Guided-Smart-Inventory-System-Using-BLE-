@@ -40,14 +40,17 @@ namespace GP.App
         private async void OpenTool(string beaconId)
         {
             if (_services.CurrentUser == null) return;
+            // The camera view says "You've reached it" itself and offers the tool's page; swapping
+            // the camera for the page at that moment would take the answer off the screen.
+            if (_router.Current == ScreenId.ArFinder) return;
             // The reading can flicker in and out of "immediate" while the phone is held there.
             if (!_debouncer.ShouldHandle(beaconId, DateTime.UtcNow)) return;
 
             try
             {
                 var item = await _services.Equipment.FindByBeaconAsync(beaconId);
-                // The person may have signed out while the lookup was running.
-                if (_services.CurrentUser == null) return;
+                // The person may have signed out, or opened the camera view, while the lookup was running.
+                if (_services.CurrentUser == null || _router.Current == ScreenId.ArFinder) return;
                 if (item == null)
                 {
                     // Not logging the beacon id on purpose: logs end up in bug reports.
@@ -63,7 +66,7 @@ namespace GP.App
             {
                 Debug.LogWarning($"Beacon lookup failed: {e.GetType().Name}");
                 // The person held the phone to a tool on purpose; say why nothing opened.
-                if (_services.CurrentUser == null || _router.Current == ScreenId.Login) return;
+                if (_services.CurrentUser == null || _router.Current == ScreenId.Login || _router.Current == ScreenId.ArFinder) return;
                 _router.Navigate(ScreenId.EquipmentDetail, new BeaconLookupFailed(
                     FailureText.ForLoad(e, "Couldn't look up this tool. Check your connection, then hold the phone to it again.")));
             }

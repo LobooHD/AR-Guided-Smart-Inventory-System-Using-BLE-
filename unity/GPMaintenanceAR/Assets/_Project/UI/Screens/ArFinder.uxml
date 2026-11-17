@@ -1,0 +1,30 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Style src="../Theme/Theme.uss" />
+    <!-- Over the camera picture: the pin and the arrow are drawn in the picture itself. -->
+    <ui:VisualElement name="ar-finder" class="gp-screen gp-screen--transparent" picking-mode="Ignore">
+        <ui:VisualElement class="gp-ar-card" picking-mode="Ignore">
+            <ui:Label name="ar-tool" class="gp-label--muted" />
+            <ui:Label name="ar-headline" class="gp-ar-headline" />
+            <ui:Label name="ar-detail" class="gp-label" />
+            <ui:VisualElement name="ar-progress" class="gp-meter-track gp-hidden">
+                <ui:VisualElement name="ar-progress-fill" class="gp-meter-fill" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement class="gp-grow gp-ar-middle" picking-mode="Ignore">
+            <ui:Label name="ar-side" class="gp-cue gp-cue--long gp-hidden" picking-mode="Ignore" />
+        </ui:VisualElement>
+        <ui:VisualElement class="gp-ar-card" picking-mode="Ignore">
+            <ui:VisualElement class="gp-row">
+                <ui:Label text="BEACON SIGNAL" class="gp-section-title gp-grow" style="margin-bottom: 0;" />
+                <ui:Label name="ar-signal-text" class="gp-label" />
+            </ui:VisualElement>
+            <ui:VisualElement class="gp-meter-track" style="margin-top: 12px;">
+                <ui:VisualElement name="ar-signal-fill" class="gp-meter-fill" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement class="gp-actions">
+            <ui:Button name="ar-open-tool" text="Open this tool" class="gp-button gp-button--primary gp-hidden" />
+            <ui:Button name="ar-back" text="Back to the room map" class="gp-button" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

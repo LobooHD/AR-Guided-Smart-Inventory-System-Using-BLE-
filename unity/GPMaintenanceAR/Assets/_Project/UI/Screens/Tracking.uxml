@@ -54,6 +54,7 @@
                 <ui:Label name="finder-message" class="gp-label--error gp-hidden" style="margin-top: 12px;" />
             </ui:ScrollView>
             <ui:VisualElement class="gp-actions">
+                <ui:Button name="find-with-camera" text="Find with camera" class="gp-button gp-button--primary gp-hidden" />
                 <ui:Button name="stop-finder" text="Stop tracking" class="gp-button" />
             </ui:VisualElement>
         </ui:VisualElement>

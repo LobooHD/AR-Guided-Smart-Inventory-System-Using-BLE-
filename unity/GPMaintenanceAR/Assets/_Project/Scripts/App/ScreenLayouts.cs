@@ -3,7 +3,7 @@ using UnityEngine.UIElements;
 
 namespace GP.App
 {
-    /// <summary>All UXML layouts in one asset, so the bootstrap object has one slot instead of seven.</summary>
+    /// <summary>All UXML layouts in one asset, so the bootstrap object has one slot instead of eight.</summary>
     [CreateAssetMenu(menuName = "GP/Screen Layouts", fileName = "ScreenLayouts")]
     public sealed class ScreenLayouts : ScriptableObject
     {
@@ -12,6 +12,7 @@ namespace GP.App
         public VisualTreeAsset equipmentList;
         public VisualTreeAsset equipmentDetail;
         public VisualTreeAsset tracking;
+        public VisualTreeAsset arFinder;
         public VisualTreeAsset equipmentRow;
     }
 }

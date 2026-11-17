@@ -299,6 +299,19 @@
 .gp-cue--long { font-size: 40px; }
 .gp-cue--reached { color: var(--gp-color-success); border-color: var(--gp-color-success); }
 
+/* The camera view (ADR 0008): cards that let the camera picture show through around them. */
+.gp-ar-card {
+    background-color: rgba(9, 9, 10, 0.72);
+    border-width: var(--gp-border-width);
+    border-color: var(--gp-color-border-strong);
+    border-radius: var(--gp-radius);
+    padding: var(--gp-space-md);
+    margin-bottom: var(--gp-space-sm);
+}
+.gp-ar-headline { font-size: var(--gp-font-lg); -unity-font-style: bold; color: var(--gp-color-accent); white-space: normal; }
+.gp-ar-headline--reached { color: var(--gp-color-success); }
+.gp-ar-middle { justify-content: flex-end; padding-bottom: var(--gp-space-md); }
+
 /* Beacon signal meter on the Tracking screen. */
 .gp-meter-track {
     width: 100%;

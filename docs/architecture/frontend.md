@@ -15,6 +15,7 @@ flowchart TD
     App["GP.App<br/>composition root"] --> UI["GP.UI<br/>screens, router"]
     App --> Infra["GP.Infrastructure<br/>Android bridges, PlayerPrefs, demo data"]
     App --> FB["GP.Firebase<br/>Auth + Firestore"]
+    App --> AR["GP.AR<br/>camera view: AR Foundation, pin, arrow"]
     UI --> Core["GP.Core<br/>domain, rules, guidance math<br/>(no UnityEngine)"]
     AR --> Core
     Infra --> Core
@@ -23,9 +24,10 @@ flowchart TD
 
 | Assembly | Owns | Must not |
 |---|---|---|
-| `GP.Core` | Domain models, service interfaces, `EquipmentPolicy`, `SessionStartup`, `DirectionResolver`, `CueStabilizer`, `BeaconCue`, `BeaconId`, `NearbyBeacons`, `PhoneTrack`, and `GP.Core.Ar` (lining the room up with the camera by walking: `WalkAligner`, `ClockOffset`, `PoseHistory`, `RigidFit2D`, ADR 0008) | Reference UnityEngine or Firebase |
+| `GP.Core` | Domain models, service interfaces, `EquipmentPolicy`, `SessionStartup`, `DirectionResolver`, `CueStabilizer`, `BeaconCue`, `BeaconId`, `NearbyBeacons`, `PhoneTrack`, and `GP.Core.Ar` (ADR 0008: lining the room up with the camera by walking, `WalkAligner`, `ClockOffset`, `PoseHistory`, `RigidFit2D`; and what the camera view shows, `ArFinderSession`, `ArFinderText`, `ToolPin`, `WalkTraceWriter`) | Reference UnityEngine or Firebase |
 | `GP.Infrastructure` | Android BLE beacon scanner wrapper, permission prompts, PlayerPrefs, main-thread dispatcher, demo data | Know about screens |
 | `GP.Firebase` | Firebase Auth and Firestore implementations | Leak Firebase types past its interfaces |
+| `GP.AR` | The camera view's Unity side (ADR 0008): switches the AR session on and off, hands the camera's pose to `GP.Core.Ar` every frame, draws the pin and the arrow, notices a re-placed camera map | Decide anything: what to show comes from `ArFinderSession` in `GP.Core` |
 | `GP.UI` | Router, screens, list binder, badges | Touch AR Foundation or Firebase |
 | `GP.App` | Wiring everything together | Contain business logic |
 
@@ -43,13 +45,14 @@ One `UIDocument`, one `ScreenRouter`. Each screen is a UXML layout plus a small 
 | Home | `Home.uxml` | `HomeScreen` | Greeting, role, inventory summary, Tools near you |
 | Equipment tab | `EquipmentList.uxml` | `EquipmentListScreen` | Every tool in one list, filter chips, search |
 | Equipment page | `EquipmentDetail.uxml` | `EquipmentDetailScreen` | Status, condition, holder, last user, last 2 notes, issue/return, note editor for technicians |
-| Tracking | `Tracking.uxml` | `TrackingScreen` | Pick any tool with a beacon or a storage spot; the room plan with the tool's dot from the fixed receivers, and the beacon's own signal (proximity and a rough distance) for the last metre |
+| Tracking | `Tracking.uxml` | `TrackingScreen` | Pick any tool with a beacon or a storage spot; the room plan with the tool's dot from the fixed receivers, and the beacon's own signal (proximity and a rough distance) for the last metre. "Find with camera" opens the camera view where there are receivers and the phone can run it |
+| Camera view | `ArFinder.uxml` | `ArFinderScreen` | The camera picture with the pin and the arrow in it; over it what to do in words, the beacon's signal, "Open this tool" once reached, and the way back to the room map (ADR 0008). No tab bar |
 
 A bottom tab bar (`TabBar.uxml`) links Home, Equipment and Tracking.
 
-The Android Back button goes through `ScreenRouter.GoBack` and each screen's `OnBack`: Tracking
-steps from AR to the finder to the picker, other screens go to the previous one, and at Home or
-Login the app goes to the background. The equipment page follows the live list, so a tool issued,
+The Android Back button goes through `ScreenRouter.GoBack` and each screen's `OnBack`: the camera
+view goes back to the tool's room map, Tracking steps from the finder to the picker, other
+screens go to the previous one, and at Home or Login the app goes to the background. The equipment page follows the live list, so a tool issued,
 changed or removed by someone else redraws (a removed tool says so). While a save runs only the
 action buttons are disabled, never Back. Errors reach the screen through `GP.Core`'s
 `FailureText` (offline, no permission, conflict), never as raw exception text, and a listener the
@@ -106,26 +109,60 @@ the phone's own id from `ScreenServices.PhoneBeaconId`.
   one. Issue, return and note transactions read `users/{uid}` too, so they always write the
   current name, which the rules compare.
 
-### AR guidance
+### Camera view (ADR 0008)
 
-1. `TrackingScreen` asks the router-independent `IGuidanceSession` to start.
-2. `AppBootstrap` asks for camera access, then turns on the AR root.
-3. `MarkerOrigin` waits for the printed marker and stores its pose.
-4. Each frame `ArGuidanceController` turns the tool's stored position into world space,
-   feeds camera direction and AR distance to `DirectionResolver`, smooths the
-   result with `CueStabilizer`, and tells `GuidanceArrowView` and the UI.
-5. Each frame it also reads the tracked tool's beacon from `NearbyBeacons`. `BeaconCue.Blend`
-   turns `CLOSE` into "Tool close" and `IMMEDIATE` into "reached", even before the marker is seen.
-6. While tracking, `BeaconCoordinator` asks `IsTracking` before opening a page: holding the phone
-   against the tracked tool means "reached" there, not "open its page".
+UNVERIFIED on a phone: written against the AR Foundation 6.6.2 sources and compiled outside
+Unity against stand-ins for the AR packages, not yet built in Unity or run in a room.
 
-| Cue | When |
+1. "Find with camera" on a tool's room map opens `ArFinderScreen`, which calls
+   `IArFinder.Begin(beaconId)` and from then on only reads `IArFinder.State` ten times a second
+   and words it with `ArFinderText`. Leaving the screen calls `End()`.
+2. `ArFinderController` (`GP.AR`, on the always-active App object) is that `IArFinder`. It asks
+   for the camera, switches the AR objects on (they are saved switched off, so AR costs nothing
+   until a search), and every frame pushes the camera's place on the floor and its facing into
+   `ArFinderSession` (`GP.Core.Ar`).
+3. `ArFinderSession` watches where the receivers place the tool and this phone, lines the room
+   up with the camera as the user walks (`WalkAligner`), and says what to draw: nothing yet and
+   why, or a pin with a circle as big as its own doubt, how far and to which side.
+4. `PinView` draws the pin (a beam on the spot with a small arrow hovering over it, and a ring
+   on the floor as wide as the pin's doubt); `GuideArrowView` draws the arrow that floats ahead
+   of the camera and turns to the pin's bearing along the floor (`FloorFacing.BearingDegrees`,
+   the same figure the words use). Its glow and beat follow how strongly the phone itself hears
+   the tool's beacon.
+5. ARCore re-places its map without saying so. `MapJumpWatch` drops anchors along the walk and
+   watches them: one that moves by more than 0.3 m or 5° starts the line-up again, as does coming
+   back from the background. If ARCore refuses the anchors three times running, the search goes
+   on without them and the walk's record says so.
+6. While the camera view is open, `BeaconCoordinator` doesn't open a tool's page on a hold: the
+   view says "You've reached it" and offers "Open this tool".
+7. On a development build (the test APK) every search is written to
+   `Android/data/com.gp.maintenancear/files/walks/walk-<date>-<time>.csv` (`WalkTraceWriter`),
+   to be played back through the alignment in a test.
+
+| Shown | When |
 |---|---|
-| Forward | Tool within ±30° of where you face |
-| Left / Right | Between 30° and 150° to that side |
-| Backward | Behind you (beyond 150°) |
-| Tool close | Within 3 m by AR, or the tool's beacon reads `CLOSE` |
-| You've reached the equipment | Within 1 m by AR, or the phone is held against the tool's beacon (`IMMEDIATE`) |
+| Lining up the room | The camera runs; the walk so far doesn't give the room's turn yet |
+| A pin and "About N m" | The line-up is sure to 2.5 m or better at the tool |
+| Close | Within 1.5 m of the pin (until 2 m away again), or the tool's beacon read `CLOSE` in the last 2 s: the signal leads from here |
+| You've reached it | The phone is held against the tool's beacon (`IMMEDIATE`), camera or no camera; it stays for 3 s after the reading drops, so the button doesn't flicker |
+| The pin where the phone touched the tool | The reading has been `IMMEDIATE` for a second: the camera's spot then (the last one it saw, if the tool covers the lens) is the pin, with the smallest circle. It is let go when the receivers place the tool in another room or 3 m from where they did at the touch |
+| "The pin is to your left / right / behind you" | The pin is outside the camera's view (more than 25° to a side; behind past 135°) |
+| Lining up, and why not yet | The walk is too short still; the receivers haven't sent this phone's track for 10 s; the camera can't tell where it is (lost for 0.4 s or more, or never found its place in 5 s) |
+| No pin, and why | The receivers' place for the tool can't carry one: not placed, stale, vague, in another room, or unreadable |
+| Camera not allowed, not available | A sentence and the way back to the room map. The beacon's signal, and "You've reached it", still work |
+
+Every threshold above is in `ArFinderTuning` (`GP.Core.Ar`), all of them first guesses to be
+set from the recorded walks. Held against the tool, the phone's lens is covered and the camera
+loses its place; that loss doesn't undo the line-up. A camera that stops and starts again, a
+gap of frames with a move no walk explains, and the app coming back from the background all
+start the line-up again. A pose that isn't a number counts as a frame without tracking.
+
+ARCore and its depth feature are set to Optional (`Assets/XR/Settings/ARCoreSettings.asset`), so
+the app installs on a phone without them and runs on the room map there.
+
+The scene's AR objects come from `GP > Build Main Scene` (`MainSceneBuilder`). A scene built
+before the camera view was added has none: the app says so in the log and runs on the room map
+alone (`NullArFinder`).
 
 ### Threading
 

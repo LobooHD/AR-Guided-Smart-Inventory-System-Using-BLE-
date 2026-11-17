@@ -1,0 +1,11 @@
+{
+  "name": "GP.AR",
+  "rootNamespace": "GP.AR",
+  "references": [
+    "GP.Core",
+    "Unity.XR.ARFoundation",
+    "Unity.XR.ARSubsystems",
+    "Unity.XR.CoreUtils"
+  ],
+  "autoReferenced": true
+}
