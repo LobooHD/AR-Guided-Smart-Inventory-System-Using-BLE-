@@ -84,6 +84,19 @@ namespace GP.Core.Domain
             return $"{parts[0]}:{ToolMajor.ToString(CultureInfo.InvariantCulture)}:{parts[2]}";
         }
 
+        /// <summary>
+        /// True for a tool's own id (<see cref="ToolMajor"/>), as <see cref="ToolOf"/> returns it. The
+        /// project UUID is also sent by phones (<see cref="PersonMajor"/>) and by the room's receiver
+        /// boards (major 3); those are not tools, and holding the phone to one must not open a tool page.
+        /// Only for ids after the channel sets are folded in (AndroidBeaconScanner does that before
+        /// raising an event): a check moved ahead of the fold must accept <see cref="ChannelMajors"/> too.
+        /// </summary>
+        public static bool IsTool(string normalizedId)
+        {
+            var parts = normalizedId?.Split(':');
+            return parts != null && parts.Length == 3 && TryNumber(parts[1], out var major) && major == ToolMajor;
+        }
+
         // Digits only: int.TryParse would also take signs, spaces and other number styles.
         private static bool TryNumber(string text, out int value)
         {

@@ -193,6 +193,10 @@ on a tool's page the beacon's signal finishes the last metre.
   (was 6), and the dot switches to its faster follow (half the gap each second, was 0.35) after 2
   seconds away (was 3). In simulation a dot reached within 1 m of a tool moved 3.7 m in about 4 s
   instead of 6; a still dot wanders about as much at 3 dB of noise, 0.3 m instead of 0.2 at 5 dB.
+- Phone app: holding the phone next to a receiver board or another phone no longer opens "This
+  beacon isn't linked to any tool yet". Boards (major 3) and phones (major 2) send the project
+  UUID too, and any of them reading "immediate" was looked up as a tool; now only tool beacons
+  (major 1, after the channel sets are folded in) open a tool page or count as tools near you.
 - Locating: the service no longer sets each board's `hearsLowDb` from the boards hearing each
   other. That comparison cancels each board's antenna and mounting and can't tell a board that
   sends loud from one that hears low; in the home room it gave r4 -8 dB that the beacon didn't

@@ -1,4 +1,5 @@
 using System;
+using GP.Core.Domain;
 using GP.Core.Navigation;
 using GP.Core.Services;
 using GP.UI;
@@ -31,6 +32,9 @@ namespace GP.App
 
         private void OnBeacon(string beaconId, BeaconProximity proximity, int smoothedRssi)
         {
+            // Phones and receiver boards send the project UUID too. Next to one, the phone read
+            // "immediate" and opened "this beacon isn't linked to any tool".
+            if (!BeaconId.IsTool(beaconId)) return;
             var before = _services.Nearby.ProximityOf(beaconId);
             _services.Nearby.Update(beaconId, proximity, smoothedRssi);
             // Only the moment the phone comes up against the tool, not every reading while it stays there.

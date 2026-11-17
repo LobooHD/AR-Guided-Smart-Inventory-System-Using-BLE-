@@ -51,5 +51,24 @@ namespace GP.Core.Tests
         {
             Assert.Throws<System.ArgumentOutOfRangeException>(() => BeaconId.ForPhone(minor));
         }
+
+        [TestCase(Uuid + ":1:1", true)]
+        [TestCase(Uuid + ":1:65535", true)]
+        [TestCase(Uuid + ":2:9169", false)]   // a phone
+        [TestCase(Uuid + ":3:4", false)]      // a receiver board
+        [TestCase(Uuid + ":38:1", false)]     // a channel set before BeaconTwins folds it into its tool
+        [TestCase(null, false)]
+        [TestCase("", false)]
+        [TestCase(Uuid + ":1", false)]
+        public void OnlyAToolsOwnIdIsATool(string id, bool expected)
+        {
+            Assert.AreEqual(expected, BeaconId.IsTool(id));
+        }
+
+        [Test]
+        public void AChannelSetIsAToolOnceFoldedIntoIt()
+        {
+            Assert.IsTrue(BeaconId.IsTool(BeaconId.ToolOf(Uuid + ":39:2")));
+        }
     }
 }
