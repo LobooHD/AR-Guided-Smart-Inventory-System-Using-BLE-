@@ -52,7 +52,8 @@ on a tool's page the beacon's signal finishes the last metre.
   scene has been rebuilt with it. ARCore and its depth feature are now Optional in the build
   (`ARCoreSettings.asset`; they were Required), so the app installs on a phone without them.
   Compiled in Unity 6000.3.0f1 with no errors or warnings on 2026-11-17, where the scene was
-  rebuilt. UNVERIFIED: not built into an APK yet, and not run on a phone or in a room.
+  rebuilt, and built into a test APK on the PC the same day. UNVERIFIED: not run on a phone or
+  in a room.
 - Locating: a phone's document also says when it was written on a clock that never steps
   (`sentSteady`, `run`), how far back a fit looks (`windowMs`) and what each fit was made from
   (`b`: every board's signal and its age); a room's plan carries the boards' heights (`y`) and
