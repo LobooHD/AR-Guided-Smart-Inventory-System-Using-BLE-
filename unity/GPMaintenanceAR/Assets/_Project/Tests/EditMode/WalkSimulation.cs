@@ -138,7 +138,14 @@ namespace GP.Core.Tests
         /// Walks for this long, feeding the aligner the camera's path ten times a second and each
         /// document as it arrives, solving after each. Can be called again to walk on.
         /// </summary>
-        public void Feed(WalkAligner aligner, double seconds)
+        public void Feed(WalkAligner aligner, double seconds) => Feed(seconds, aligner.AddPose, (at, track) =>
+        {
+            aligner.AddTrack(track, at);
+            aligner.Solve();
+        });
+
+        /// <summary>The same walk for anything that takes poses and documents, each with the phone's time.</summary>
+        public void Feed(double seconds, Action<double, FloorPoint, FloorPoint> onPose, Action<double, PhoneTrack> onTrack)
         {
             var until = _walked + seconds;
             while (_walked < until - 1e-9)
@@ -149,12 +156,11 @@ namespace GP.Core.Tests
                     EachSecond?.Invoke(_walked);
                     if (second >= 1) Tick(second);
                 }
-                aligner.AddPose(PhoneClockStart + _walked, Truth.ToSession(PositionAt(_walked)), Truth.TurnToSession(FacingAt(_walked)));
+                onPose(PhoneClockStart + _walked, Truth.ToSession(PositionAt(_walked)), Truth.TurnToSession(FacingAt(_walked)));
                 for (var i = 0; i < _inFlight.Count; i++)
                 {
                     if (_inFlight[i].ArrivesAt > _walked) continue;
-                    aligner.AddTrack(_inFlight[i].Track, PhoneClockStart + _inFlight[i].ArrivesAt);
-                    aligner.Solve();
+                    onTrack(PhoneClockStart + _inFlight[i].ArrivesAt, _inFlight[i].Track);
                     _inFlight.RemoveAt(i--);
                 }
                 _walked += 0.1;

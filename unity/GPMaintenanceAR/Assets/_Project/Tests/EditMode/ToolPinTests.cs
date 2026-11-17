@@ -1,0 +1,70 @@
+﻿using System;
+using GP.Core.Ar;
+using GP.Core.Domain;
+using GP.Core.Navigation;
+using NUnit.Framework;
+
+namespace GP.Core.Tests
+{
+    public class ToolPinTests
+    {
+        private static readonly DateTime Now = new DateTime(2026, 11, 17, 9, 0, 0, DateTimeKind.Utc);
+
+        private static ToolPosition At(string room, float confidence = 0.8f, double ageSeconds = 1) =>
+            new ToolPosition("b", room, 1, 1, confidence, 4, Now.AddSeconds(-ageSeconds));
+
+        [Test]
+        public void AFreshSurePlaceInThePhonesRoomCarriesAPin()
+        {
+            Assert.AreEqual(ArFinderIssue.None, ToolPin.Check(At("workshop"), At("workshop"), Now));
+            // Without a place for the phone there is nothing to say about rooms.
+            Assert.AreEqual(ArFinderIssue.None, ToolPin.Check(At("workshop"), null, Now));
+            Assert.AreEqual(ArFinderIssue.None, ToolPin.Check(At("workshop"), At(""), Now));
+        }
+
+        [Test]
+        public void EachReasonForNoPinIsTold()
+        {
+            Assert.AreEqual(ArFinderIssue.ToolNotPlaced, ToolPin.Check(null, At("workshop"), Now));
+            Assert.AreEqual(ArFinderIssue.ToolStale, ToolPin.Check(At("workshop", ageSeconds: 600), At("workshop"), Now));
+            Assert.AreEqual(ArFinderIssue.ToolInOtherRoom, ToolPin.Check(At("store"), At("workshop"), Now));
+            Assert.AreEqual(ArFinderIssue.ToolVague, ToolPin.Check(At("workshop", RoomPositionText.RoughlyFrom - 0.05f), At("workshop"), Now));
+            // An old place in another room is first of all old.
+            Assert.AreEqual(ArFinderIssue.ToolStale, ToolPin.Check(At("store", ageSeconds: 600), At("workshop"), Now));
+        }
+
+        [Test]
+        public void AtExactlyEachLimitTheToolStillCarriesAPin()
+        {
+            var now = Now;
+            ToolPosition Placed(string room, float conf, double age) => new ToolPosition("b", room, 1, 1, conf, 4, now.AddSeconds(-age));
+            Assert.AreEqual(ArFinderIssue.None, ToolPin.Check(Placed("w", RoomPositionText.RoughlyFrom, 1), Placed("w", 0.6f, 1), now), "exactly the rough threshold is rough enough");
+            Assert.AreEqual(ArFinderIssue.None, ToolPin.Check(Placed("w", 0.8f, RoomPositionText.StaleAfter.TotalSeconds), null, now), "exactly the stale age is not yet stale");
+            Assert.AreEqual(ArFinderIssue.ToolStale, ToolPin.Check(Placed("w", 0.8f, RoomPositionText.StaleAfter.TotalSeconds + 1), null, now));
+            Assert.AreEqual(ArFinderIssue.ToolNotPlaced, ToolPin.Check(null, null, now));
+            Assert.AreEqual(ArFinderIssue.ToolStale, ToolPin.Check(new ToolPosition("b", "w", 1, 1, 0.8f, 4, null), null, now), "a place with no time is stale");
+            // From the future (clocks): not stale.
+            Assert.AreEqual(ArFinderIssue.None, ToolPin.Check(Placed("w", 0.8f, -30), null, now));
+            Assert.Greater(ToolPin.Radius(0, 0), 0);
+            Assert.AreEqual(ToolPin.LargestRadiusMetres, ToolPin.Radius(double.PositiveInfinity, 1));
+        }
+
+        [Test]
+        public void ASurerPlaceMakesASmallerCircle()
+        {
+            Assert.Greater(ToolPin.ToolSigma(RoomPositionText.RoughlyFrom), ToolPin.ToolSigma(0.7));
+            Assert.Greater(ToolPin.ToolSigma(0.7), ToolPin.ToolSigma(1.0));
+            Assert.AreEqual(ToolPin.ToolSigma(1.0), ToolPin.ToolSigma(5.0));
+            Assert.AreEqual(ToolPin.ToolSigma(RoomPositionText.RoughlyFrom), ToolPin.ToolSigma(-1.0));
+            Assert.Greater(ToolPin.ToolSigma(1.0), 0);
+        }
+
+        [Test]
+        public void TheCircleJoinsBothDoubtsAndStaysWithinItsLimits()
+        {
+            Assert.AreEqual(5.0 / 4, ToolPin.Radius(1.0, 0.75), 1e-9);
+            Assert.AreEqual(ToolPin.SmallestRadiusMetres, ToolPin.Radius(0.1, 0.1));
+            Assert.AreEqual(ToolPin.LargestRadiusMetres, ToolPin.Radius(30, 1));
+        }
+    }
+}

@@ -19,6 +19,9 @@ namespace GP.Core.Ar
         public double X { get; }
         public double Z { get; }
 
+        /// <summary>False when either part is not a number or is infinite.</summary>
+        public bool IsNumber => !double.IsNaN(X) && !double.IsInfinity(X) && !double.IsNaN(Z) && !double.IsInfinity(Z);
+
         public double DistanceTo(FloorPoint other)
         {
             var dx = X - other.X;

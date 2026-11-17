@@ -1,0 +1,56 @@
+﻿using System;
+using GP.Core.Domain;
+using GP.Core.Navigation;
+
+namespace GP.Core.Ar
+{
+    /// <summary>
+    /// Whether the receivers' place for a tool is good enough to stand a pin on, and how big the
+    /// pin's circle has to be to stay honest.
+    /// </summary>
+    public static class ToolPin
+    {
+        /// <summary>The circle is never drawn smaller than this, metres: nothing here is that exact.</summary>
+        public const double SmallestRadiusMetres = 0.5;
+        public const double LargestRadiusMetres = 4.0;
+
+        /// <summary>A tool that carries a pin keeps it down to this much under the line for "roughly".</summary>
+        public const float VagueSlack = 0.05f;
+
+        /// <summary>
+        /// Why this position can't carry a pin, or None when it can. <paramref name="carriesPin"/>:
+        /// it could at the last look, so a confidence that hovers around the line doesn't make
+        /// the pin come and go with every document.
+        /// </summary>
+        public static ArFinderIssue Check(ToolPosition tool, ToolPosition phone, DateTime nowUtc, bool carriesPin = false)
+        {
+            if (tool == null) return ArFinderIssue.ToolNotPlaced;
+            if (RoomPositionText.IsStale(tool, nowUtc)) return ArFinderIssue.ToolStale;
+            // Only a phone the receivers place right now is known to be in a room at all.
+            if (phone != null && !RoomPositionText.IsStale(phone, nowUtc)
+                && !string.IsNullOrEmpty(phone.RoomId) && !string.IsNullOrEmpty(tool.RoomId) && phone.RoomId != tool.RoomId)
+                return ArFinderIssue.ToolInOtherRoom;
+            if (tool.Confidence < RoomPositionText.RoughlyFrom - (carriesPin ? VagueSlack : 0f)) return ArFinderIssue.ToolVague;
+            return ArFinderIssue.None;
+        }
+
+        /// <summary>
+        /// How far off the receivers' place for the tool itself is likely to be, metres, from its
+        /// confidence. UNVERIFIED as a formula: it joins the two figures measured in the home room
+        /// on 28 October (0.25 to 0.5 m for a sure fix in the middle, about 2 m at the far end where
+        /// the confidence is low) with a straight line.
+        /// </summary>
+        public static double ToolSigma(double confidence)
+        {
+            var sureness = Math.Min(1.0, Math.Max(0.0, (confidence - RoomPositionText.RoughlyFrom) / (1.0 - RoomPositionText.RoughlyFrom)));
+            return 1.5 - 1.1 * sureness;
+        }
+
+        /// <summary>The circle around the pin: the room's line-up and the tool's own place, each as likely to be off as the other says.</summary>
+        public static double Radius(double alignmentSigma, double toolSigma)
+        {
+            var both = Math.Sqrt(alignmentSigma * alignmentSigma + toolSigma * toolSigma);
+            return Math.Min(LargestRadiusMetres, Math.Max(SmallestRadiusMetres, both));
+        }
+    }
+}

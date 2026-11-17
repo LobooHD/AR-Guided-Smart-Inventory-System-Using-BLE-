@@ -24,6 +24,19 @@ on a tool's page the beacon's signal finishes the last metre.
   is fitted along with the turn and the shift. Simulated only: about 1 m off after 12 s of
   walking, about 0.6 m after 30 s, and it says how sure it is. 83 new core tests. UNVERIFIED in
   Unity: the one line that hands the document to the core (`FirestoreMapping`) is not compiled yet.
+- App core: what the camera view shows while finding a tool (`ArFinderSession`): it watches
+  where the receivers place the tool and this phone, lines the room up as the user walks, and
+  says what to draw: "walk a few steps", a pin with a circle as big as its own doubt, how far
+  and to which side, "close" when the phone's own signal should lead, "you've reached it" when
+  the phone is held to the tool (camera or no camera, and for a few seconds after), and why
+  there is no pin when there is none. A camera that loses its place or re-places its map starts
+  the line-up again; a blink of it, or the lens covered against the tool, does not. The spot
+  where the phone touched the tool becomes the pin once the reading has held for a second, and
+  is let go when the receivers then place the tool elsewhere. Every threshold is in one file
+  (`ArFinderTuning`), all of them first guesses. A search can be written down line by line
+  (`WalkTraceWriter`) and played back through the alignment in a test, so walks recorded in a
+  real room can replace the simulation's guesses. 155 new core tests, among them 288 simulated
+  walks with the camera and the network misbehaving.
 - Locating: a phone's document also says when it was written on a clock that never steps
   (`sentSteady`, `run`), how far back a fit looks (`windowMs`) and what each fit was made from
   (`b`: every board's signal and its age); a room's plan carries the boards' heights (`y`) and
