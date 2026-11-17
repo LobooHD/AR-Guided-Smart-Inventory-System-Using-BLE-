@@ -130,8 +130,9 @@ phone: not yet run on a phone or in a room.
    of the camera and turns to the pin's bearing along the floor (`FloorFacing.BearingDegrees`,
    the same figure the words use). Its glow and beat follow how strongly the phone itself hears
    the tool's beacon.
-5. ARCore re-places its map without saying so. `MapJumpWatch` drops anchors along the walk and
-   watches them: one that moves by more than 0.3 m or 5° starts the line-up again, as does coming
+5. ARCore re-places its map without saying so. `MapJumpWatch` drops anchors along the walk
+   (`ARAnchorManager.TryAddAnchorAsync`; an `ARAnchor` component added by hand is mishandled by
+   AR Foundation 6.6.2) and watches them: one that moves by more than 0.3 m or 5° starts the line-up again, as does coming
    back from the background. If ARCore refuses the anchors three times running, the search goes
    on without them and the walk's record says so.
 6. While the camera view is open, `BeaconCoordinator` doesn't open a tool's page on a hold: the

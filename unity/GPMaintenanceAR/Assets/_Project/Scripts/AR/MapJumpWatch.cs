@@ -35,6 +35,9 @@ namespace GP.AR
         private Vector3 _lastDrop;
         private float _checkedAt;
         private int _refusals;
+        // Counts the searches, so a mark ARCore answers for after its search ended is thrown away.
+        private int _search;
+        private bool _dropping;
 
         /// <summary>ARCore keeps turning the marks down: this search runs without them.</summary>
         public bool GaveUp => _refusals >= GiveUpAfterRefusals;
@@ -43,10 +46,10 @@ namespace GP.AR
         /// Every frame the camera tracks: drops a mark where the camera is when the last one is a
         /// few steps back, and says whether any mark has moved since it was last looked at.
         /// </summary>
-        public bool Moved(Vector3 eye, Transform parent)
+        public bool Moved(Vector3 eye, ARAnchorManager anchors)
         {
             var due = (_marks.Count == 0 && _refusals == 0) || Flat(eye - _lastDrop) >= EveryMetres;
-            if (due && !GaveUp) Drop(eye, parent);
+            if (due && !GaveUp && !_dropping && anchors.isActiveAndEnabled && anchors.subsystem != null) Drop(eye, anchors);
             if (Time.unscaledTime - _checkedAt < CheckEverySeconds) return false;
             _checkedAt = Time.unscaledTime;
 
@@ -79,21 +82,38 @@ namespace GP.AR
                 if (mark.Anchor != null) Object.Destroy(mark.Anchor.gameObject);
             _marks.Clear();
             _refusals = 0;
+            _search++;
         }
 
-        private void Drop(Vector3 eye, Transform parent)
+        // Asked of the anchor manager. An ARAnchor component added to an object of our own is
+        // mishandled by AR Foundation 6.6.2: it files the anchor before giving it its id, so the
+        // anchor stays "pending" for good (no mark was ever watched) and the second one trips an
+        // assertion (first room test, 17 November).
+        private async void Drop(Vector3 eye, ARAnchorManager anchors)
         {
-            var holder = new GameObject("Map mark");
-            holder.transform.SetParent(parent, false);
-            holder.transform.SetPositionAndRotation(eye, Quaternion.identity);
-            var anchor = holder.AddComponent<ARAnchor>();
             _lastDrop = eye;
-            if (!anchor.enabled)
+            _dropping = true;
+            var search = _search;
+            ARAnchor anchor = null;
+            try
             {
-                // ARCore turned the anchor down (it does when its own frame isn't tracking) and
-                // AR Foundation logged it. The next try is a few steps on; after three in a row
-                // the search goes on without the marks, on the jump of the camera's pose alone.
-                Object.Destroy(holder);
+                var answer = await anchors.TryAddAnchorAsync(new Pose(eye, Quaternion.identity));
+                if (answer.status.IsSuccess()) anchor = answer.value;
+            }
+            finally
+            {
+                _dropping = false;
+            }
+            if (search != _search)
+            {
+                if (anchor != null) Object.Destroy(anchor.gameObject);
+                return;
+            }
+            if (anchor == null)
+            {
+                // ARCore turned the anchor down (it does when its own frame isn't tracking). The
+                // next try is a few steps on; after three in a row the search goes on without the
+                // marks, on the jump of the camera's pose alone.
                 _refusals++;
                 return;
             }

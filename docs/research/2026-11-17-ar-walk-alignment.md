@@ -211,6 +211,52 @@ Found and left, with the reason:
   0.5 m jump, the 3 m that lets a touched spot go): none has been tried in a room.
 - `TrackingScreen.cs` was past 250 lines before this change and still is.
 
+## First room test, 2026-11-17 (home room, one search)
+
+Salem's phone (SM-S918B, Android 14), test APK from `9fad22d`, tool "Pipe Wrench 24in" on the
+middle table. One recording, `walk-20261117-195920.csv` (kept in the project's files under
+`ar-pin/walks/`, with the app's log), read on 2026-11-17. Numbers below are from that file
+unless a line says otherwise.
+
+| What | Value |
+|---|---|
+| Camera tracking | 158 s, 38.2 m walked, 14 poses a second; no loss and no jump of the pose |
+| Documents with the phone's track | 53, one every 3.0 s (median; longest gap 7.7 s), 424 fits |
+| A solve on the phone | 0.45 ms median, 1.0 ms at most |
+| First line-up | 11.8 s after tracking began, on 25 fits, likely turn error 86 degrees |
+| Line-up later | turn 73, then up to 164, then 118 to 124 degrees from 240 s on; likely error 29 degrees after 16 s, 13 degrees from 240 s |
+| The receivers' fix of the still tool | 19 values, x 1.01 to 1.83, z 3.80 to 4.41; mean (1.48, 3.99) |
+| The phone's own reading of the tool | 7.9 a second; median -58 dBm, a tenth below -64, a tenth above -53, never above -50 |
+
+What it says:
+
+- **The pin stood about a metre from the tool, and the metre is the receivers' fix, not the
+  line-up.** The middle table is spot S5 of the 28 October walk, (1.9, 3.15). The fix of the
+  tool was 0.70 to 1.36 m from it (mean 0.96 m), further from the door and further left. With
+  the final line-up, the camera was at room (1.35, 3.5) facing the far wall when Salem stood
+  with the tool "right to my right": the table is then 0.65 m to the right, as he said.
+  **UNVERIFIED:** that the tool sat on S5 exactly (Salem: "the middle table"), and the camera's
+  true spot; no tape was used. On 28 October the same spot, with nobody next to it, was fixed
+  0.23 m off; **UNVERIFIED** whether the person standing at the tool is what moves the fix.
+- **The phone's own reading does not rise on the way in.** Sorted by distance to that table
+  it is -58 dBm at 0.4 to 0.8 m and -58 at 1.6 to 2.0 m. A fit of distance against reading
+  along the walked path finds no spot (its best answer runs to the edge of any search area).
+  Step 3 as planned (the phone's readings pull the pin in over the last metres) has nothing to
+  work with in this room short of touching the tool; the phone never read "immediate" in this
+  search, so the touch was not tried.
+- **The pin was shown too early.** For the first 20 s after the first line-up it stood 1.7 to
+  2.7 m from the table, with the likely turn error at 25 to 86 degrees.
+- **The marks never worked.** `MapJumpWatch` added an `ARAnchor` component to its own object.
+  AR Foundation 6.6.2 (`ARTrackableManager.CreateTrackableFromExisting`) files such an anchor
+  with its spawner before giving it its id, so every one is filed under the empty id: the
+  second trips `Assert.IsFalse` in `TrackableSpawner.RegisterCreatedTrackable` (five times in
+  this search, the red lines in the development console), and when ARCore reports the anchor
+  the spawner makes a second object for it and the first stays "pending" for good, which the
+  watch skips. Read in the package's source on the PC. Fixed by asking
+  `ARAnchorManager.TryAddAnchorAsync`, which makes the object itself. **UNVERIFIED** on a
+  phone; with the marks working, how often 0.3 m or 5 degrees is passed is unknown.
+- Not measured, because the walk was not along a taped line: the lag and the facing pull.
+
 ## To measure in the room (first test)
 
 1. Record walks with the AR screen open (camera path, each document as it arrives, each fit's

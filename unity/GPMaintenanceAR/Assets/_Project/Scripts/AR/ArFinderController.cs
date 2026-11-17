@@ -31,6 +31,7 @@ namespace GP.AR
         [SerializeField] private GuideArrowView arrow;
 
         private readonly MapJumpWatch _marks = new MapJumpWatch();
+        private ARAnchorManager _anchors;
         private ArFinderSession _session;
         private Func<bool> _phoneCanBroadcast;
         private Action<Action<bool>> _requestCamera;
@@ -73,6 +74,9 @@ namespace GP.AR
                 Debug.LogError("GP: the camera view isn't wired up in this scene. Run GP > Build Main Scene.");
                 return;
             }
+            // The scene builder puts it on the origin. Without one the search runs on the jumps
+            // of the camera's own pose alone.
+            _anchors = origin.GetComponent<ARAnchorManager>();
             _session = new ArFinderSession(new MonotonicClock(), positions, nearby, phoneBeaconId);
             _phoneCanBroadcast = phoneCanBroadcast;
             _requestCamera = requestCamera;
@@ -187,8 +191,7 @@ namespace GP.AR
                 _usedBefore = true;
                 // The phone bobs as the user walks; the floor shouldn't.
                 _eyeHeight = _eyeHeight.HasValue ? Mathf.Lerp(_eyeHeight.Value, at.y, 0.02f) : at.y;
-                var marksParent = origin.TrackablesParent != null ? origin.TrackablesParent : origin.transform;
-                if (_marks.Moved(at, marksParent)) _session.MapMoved();
+                if (_anchors != null && _marks.Moved(at, _anchors)) _session.MapMoved();
                 if (_marks.GaveUp && !_marksNoted)
                 {
                     _marksNoted = true;
