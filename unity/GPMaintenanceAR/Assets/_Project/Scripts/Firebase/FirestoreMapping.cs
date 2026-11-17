@@ -52,7 +52,8 @@ namespace GP.Firebase
         {
             var d = doc.ToDictionary();
             var receivers = d.TryGetValue("receivers", out var r) ? r switch { long l => (int)l, double dbl => (int)dbl, _ => 0 } : 0;
-            return new ToolPosition(doc.Id, Str(d, "room"), Num(d, "x"), Num(d, "z"), Num(d, "confidence"), receivers, Time(d, "at"));
+            // A phone's document also carries its track for the AR finder; a tool's has none (null).
+            return new ToolPosition(doc.Id, Str(d, "room"), Num(d, "x"), Num(d, "z"), Num(d, "confidence"), receivers, Time(d, "at"), PhoneTrack.Parse(d));
         }
 
         /// <summary>Null when the plan has no usable box, like the dashboard: a half-written room must not draw.</summary>

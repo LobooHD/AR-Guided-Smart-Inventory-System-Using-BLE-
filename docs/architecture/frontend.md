@@ -23,7 +23,7 @@ flowchart TD
 
 | Assembly | Owns | Must not |
 |---|---|---|
-| `GP.Core` | Domain models, service interfaces, `EquipmentPolicy`, `SessionStartup`, `DirectionResolver`, `CueStabilizer`, `BeaconCue`, `BeaconId`, `NearbyBeacons` | Reference UnityEngine or Firebase |
+| `GP.Core` | Domain models, service interfaces, `EquipmentPolicy`, `SessionStartup`, `DirectionResolver`, `CueStabilizer`, `BeaconCue`, `BeaconId`, `NearbyBeacons`, `PhoneTrack`, and `GP.Core.Ar` (lining the room up with the camera by walking: `WalkAligner`, `ClockOffset`, `PoseHistory`, `RigidFit2D`, ADR 0008) | Reference UnityEngine or Firebase |
 | `GP.Infrastructure` | Android BLE beacon scanner wrapper, permission prompts, PlayerPrefs, main-thread dispatcher, demo data | Know about screens |
 | `GP.Firebase` | Firebase Auth and Firestore implementations | Leak Firebase types past its interfaces |
 | `GP.UI` | Router, screens, list binder, badges | Touch AR Foundation or Firebase |

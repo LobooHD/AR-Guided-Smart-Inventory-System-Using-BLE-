@@ -16,6 +16,14 @@ on a tool's page the beacon's signal finishes the last metre.
 (supersedes ADR 0002).
 
 ### Added
+- App core: finding where the room is in the phone's AR session from nothing but walking
+  ([ADR 0008](docs/adr/0008-ar-pin-on-the-tracker.md); logic only, no camera screen yet). The
+  camera's own path is laid over the receivers' track of the phone (`WalkAligner`): each fit is
+  matched with where the camera was over the seconds the fit was made from, the clocks are lined
+  up without ever being compared (`ClockOffset`), and the pull of the phone's facing on the fits
+  is fitted along with the turn and the shift. Simulated only: about 1 m off after 12 s of
+  walking, about 0.6 m after 30 s, and it says how sure it is. 83 new core tests. UNVERIFIED in
+  Unity: the one line that hands the document to the core (`FirestoreMapping`) is not compiled yet.
 - Locating: a phone's document also says when it was written on a clock that never steps
   (`sentSteady`, `run`), how far back a fit looks (`windowMs`) and what each fit was made from
   (`b`: every board's signal and its age); a room's plan carries the boards' heights (`y`) and

@@ -10,7 +10,7 @@ namespace GP.Core.Domain
     /// </summary>
     public sealed class ToolPosition
     {
-        public ToolPosition(string beaconId, string roomId, float x, float z, float confidence, int receivers, DateTime? at)
+        public ToolPosition(string beaconId, string roomId, float x, float z, float confidence, int receivers, DateTime? at, PhoneTrack track = null)
         {
             BeaconId = beaconId;
             RoomId = roomId;
@@ -19,6 +19,7 @@ namespace GP.Core.Domain
             Confidence = Math.Min(1f, Math.Max(0f, Finite(confidence)));
             Receivers = Math.Max(0, receivers);
             At = at;
+            Track = track;
         }
 
         public string BeaconId { get; }
@@ -34,6 +35,9 @@ namespace GP.Core.Domain
 
         /// <summary>Server time of the write, UTC. Null while the write is still pending.</summary>
         public DateTime? At { get; }
+
+        /// <summary>A phone's last few seconds before the map's smoothing, for the AR finder. Null for a tool.</summary>
+        public PhoneTrack Track { get; }
 
         // A half-written document must not put a NaN into the map, like the dashboard's mapper.
         private static float Finite(float value) => float.IsNaN(value) || float.IsInfinity(value) ? 0f : value;
