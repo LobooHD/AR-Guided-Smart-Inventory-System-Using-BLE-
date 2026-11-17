@@ -1,6 +1,8 @@
 # ADR-0007: The room map replaces the AR arrow
 
-**Status:** Accepted, 24 October 2026
+**Status:** Accepted, 24 October 2026. Partly superseded by
+[ADR-0008](0008-ar-pin-on-the-tracker.md) on 17 November 2026: the room map stays, and a camera view
+comes back beside it without the marker.
 **Builds on:** [ADR-0006](0006-fixed-receivers-locate-tools.md). Supersedes the AR guidance of
 [ADR-0003](0003-unity-ui-toolkit.md) and the turn-based arrow of ADR-0005.
 
