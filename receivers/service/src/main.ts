@@ -11,6 +11,7 @@ import { allPairs, calibrateBoards, cornersFor, LayoutFitter, MaxResidualDb } fr
 import { firestorePositions, type PositionsStore } from "./positions-store.ts";
 import { boardsModelOf, saveRooms, validateRooms, type BoardsModel } from "./room.ts";
 import { makeServer } from "./server.ts";
+import { serviceClock } from "./service-clock.ts";
 import { Tracker } from "./track.ts";
 
 const port = Number(process.env.PORT ?? 8787);
@@ -49,9 +50,11 @@ if (!dryRun && !emulator && !process.env.GOOGLE_APPLICATION_CREDENTIALS) {
   console.error("Set GOOGLE_APPLICATION_CREDENTIALS to the service account file, FIRESTORE_EMULATOR_HOST for the emulator, or DRY_RUN=1 to run without Firestore.");
   process.exit(1);
 }
-const store: PositionsStore = dryRun ? { async publish() {}, async publishRooms() {} } : firestorePositions();
+const store: PositionsStore = dryRun ? { async publish() {}, async publishRooms() {} } : firestorePositions((line) => console.warn(`${new Date().toISOString()} ${line}`));
 store.publishRooms(rooms).catch((e) => console.error(`Couldn't write the room plans: ${e instanceof Error ? e.message : e}`));
 
+// Every time in the service comes from this, never from Date.now(): see service-clock.ts.
+const clock = serviceClock();
 const tracker = new Tracker(rooms);
 const layoutFitter = new LayoutFitter();
 const lastReport = new Map<string, number>();
@@ -59,9 +62,10 @@ const server = makeServer({
   rooms,
   tracker,
   layoutFitter,
+  now: clock,
   layoutStatus: () => rooms.map((room) => {
-    const pairs = layoutFitter.pairs(room, Date.now());
-    const fit = boards ? layoutFitter.fit(room, Date.now(), boards.powerAt1m, boards.exponent) : null;
+    const pairs = layoutFitter.pairs(room, clock());
+    const fit = boards ? layoutFitter.fit(room, clock(), boards.powerAt1m, boards.exponent) : null;
     return { room: room.id, layout: room.layout ?? "measured", boards: boards ?? null, pairsHeard: pairs.length, fit };
   }),
   onReport: (id, at) => {
@@ -77,7 +81,7 @@ const server = makeServer({
 });
 
 setInterval(() => {
-  const now = Date.now();
+  const now = clock();
   const positions = tracker.tick(now);
   store.publish(positions, now).catch((e) => console.error(`Firestore write failed: ${e instanceof Error ? e.message : e}`));
   if (dryRun) for (const p of positions) console.log(`${p.beacon} in ${p.roomId} at (${p.x.toFixed(1)}, ${p.z.toFixed(1)}) confidence ${p.confidence}`);
@@ -88,7 +92,7 @@ const loggedSpread = new Map<string, string>(); // room id -> the last spread lo
 // Every half minute the boards' own signals are looked at. In a room taped by hand they calibrate
 // the boards (once); in a room on "auto" they set its size, so nobody measures anything.
 setInterval(async () => {
-  const now = Date.now();
+  const now = clock();
   for (const room of rooms) {
     // What the boards hearing each other say about how each one sends against how it hears. Only
     // logged: it cancels each board's antenna and mounting, so it can't say how a board hears, and
@@ -153,7 +157,7 @@ function medianOf(values: number[]): number {
 
 // Once a minute, say which receivers have gone quiet; a dead receiver is the usual reason positions drift.
 setInterval(() => {
-  const now = Date.now();
+  const now = clock();
   for (const room of rooms) {
     for (const r of room.receivers) {
       const at = lastReport.get(r.id);

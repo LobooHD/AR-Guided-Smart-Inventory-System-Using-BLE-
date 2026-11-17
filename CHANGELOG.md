@@ -16,10 +16,15 @@ on a tool's page the beacon's signal finishes the last metre.
 (supersedes ADR 0002).
 
 ### Added
-- Locating: a phone's `toolPositions` document carries `track`, its positions over the last 6 s
+- Locating: a phone's document also says when it was written on a clock that never steps
+  (`sentSteady`, `run`), how far back a fit looks (`windowMs`) and what each fit was made from
+  (`b`: every board's signal and its age); a room's plan carries the boards' heights (`y`) and
+  `toolHeight`. All for the AR finder.
+- Locating: a phone's `toolPositions` document carries `track`, its positions over the last 8 s
   before the map's smoothing, with their times and confidence, and `sentAt`, written every 2 s
-  while the boards place it (up to 30 writes a minute per open app), so the app can line the room
-  up with its AR tracking without the map's smoothing delay.
+  while it moves and every 4 s while it stands (up to 30 writes a minute per open app), so the
+  app can line the room up with its AR tracking without the map's smoothing delay. A listener
+  that misses one write still gets every position from the next.
 - Locating: a tool's beacon can broadcast one advertising set per channel (majors 1, 38 and 39,
   same minor, `docs/setup/ble-beacons.md`); the service counts each board's least-faded channel and
   the phone treats the three as the one tool (`BeaconTwins`). A beacon with one set works as before.
@@ -138,6 +143,15 @@ on a tool's page the beacon's signal finishes the last metre.
   `tags/{chipId}`, the `nfcTagId` field and the dashboard's chip line.
 
 ### Fixed
+- Locating: a Firestore write that hung on a dropped connection let every following second's
+  write queue up behind it and land late or out of order, and a write that failed was not
+  tried again for up to a minute for a tool that then stood still. One write goes out at a time,
+  a position counts as written only once the write went through, and a write that hasn't come
+  back after 10 s is given up on and said in the service's log.
+- Locating: the laptop's time of day being set back (a network sync, waking from sleep) stopped
+  every write until the clock caught up, and kept old readings in the boards' medians meanwhile.
+  The service now runs on its own clock (`service-clock.ts`): the time of day at its start plus
+  the time run since, which never steps.
 - Locating: the map follows a carried tool or person faster. Each board's median now covers 4 s
   (was 6), and the dot switches to its faster follow (half the gap each second, was 0.35) after 2
   seconds away (was 3). In simulation a dot reached within 1 m of a tool moved 3.7 m in about 4 s
@@ -221,6 +235,8 @@ on a tool's page the beacon's signal finishes the last metre.
   only.
 
 ### Changed
+- Locating: a phone standing still is written every 4 s instead of every 2 (a standing phone's
+  fits say little that is new), and `GET /positions` no longer shows a phone's track.
 - Existing tool documents need `beaconId` instead of `nfcTagId` before an admin can edit their
   details; re-run the seed (`npm run seed:reset`) to get it.
 

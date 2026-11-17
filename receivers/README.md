@@ -112,14 +112,40 @@ so the receivers place the person on the room map the same way; the service writ
 `toolPositions` with `kind: "person"`. A phone's radio is not a coin-cell beacon and reads
 differently at 1 m, so the setup page's signal model has its own "Phone reading 1 m from a
 board" field: hold a phone 1 m from a board and type what it reads, or leave it blank to use the
-tools' number. A phone's document also carries `track`, its positions over the last 6 s before the
-map's smoothing (`x`, `z`, `t` in ms, `c` its confidence; about one a second, with a gap where the
-boards couldn't place it), and `sentAt`, for lining the room up with the phone's own AR tracking.
-`sentAt - t` is how long before the write each one was made; how long the write took to reach the
-phone is not known, so the app should fit that offset itself. Each still trails the phone by
-about 2.5 to 3 s (half of each board's 4 s median, plus the board's report; estimated). A phone is
-written every 2 s while the boards place it: at most 30 writes a minute, and 30 reads a minute
-per listener, while the app is open.
+tools' number.
+
+A phone's document also carries what the app's AR finder needs to line the room up with the
+phone's camera ([ADR 0008](../docs/adr/0008-ar-pin-on-the-tracker.md)):
+
+- `track`: its positions over the last 8 s before the map's smoothing, oldest first, about one a
+  second (with a gap where the boards couldn't place it). Each is `x`, `z`, `t` (ms, the
+  service's time), `c` (its confidence) and `b`: per board, the signal the fit counted with (dB, its
+  median with the hearing correction added) and how old that board's newest reading was (ms).
+- `sentAt` (the service's time at the write) and `sentSteady` (the same moment on a clock that
+  means nothing by itself), with `run`, a name for this run of the service, since both start
+  afresh each run. The service's time is the laptop's time of day when it started plus the time
+  run since: it never steps, whatever a network sync or waking from sleep does to the time of
+  day. `sentAt - t` is how long before the write a fit was made. The app never compares the laptop's clock with its own:
+  the smallest "arrived minus sentSteady" it has seen in a run is its offset.
+- `windowMs`: how long a window each board's median is taken over (4000), which is how far back
+  a fit looks. A fit trails the phone by about 2.5 to 3 s (half the window, plus the board's
+  report; estimated, not yet measured with a phone).
+
+A phone is written while the boards place it: every 2 s while its dot moves and every 4 s while
+it stands, so at most 30 writes a minute, and 30 reads a minute per listener, while the app is
+open, and each write carries twice the longest gap's worth of fits, so a listener that misses
+one loses none. One write goes out at a time: a write that hangs on a dropped connection makes
+the next ticks skip instead of queueing up behind it, and after 10 s it is given up on (the log
+says so) and the next tick writes what is current. The trade: a write given up on can still land
+later, and then shows an old position as fresh until the next write a moment after; measured
+against the emulator, the first write after a one-minute outage otherwise came 40 s after the
+connection was back. `GET /positions` leaves the track out because nothing reads it there; it is
+not private (every signed-in user can read it from Firestore, and `GET /readings` shows each
+board's signal of every phone to the whole network).
+
+The room's plan in `rooms/{id}` carries each board's height (`y`) and the room's `toolHeight`
+where `rooms.json` has them, so the AR finder can draw at the right height. A room without
+`toolHeight` is located as if tools sat at 1 m; a reader must assume the same. Never the keys.
 
 ## Security
 

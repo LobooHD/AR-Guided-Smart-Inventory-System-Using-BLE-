@@ -107,10 +107,20 @@ describe("Tracker", () => {
     walk(0, 10);
     const shown = t.current();
     const person = shown.find((p) => p.kind === "person")!;
-    expect(person.track!.map((f) => f.t)).toEqual([4000, 5000, 6000, 7000, 8000, 9000]);
+    expect(person.track!.map((f) => f.t)).toEqual([2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000]);
     expect(person.track!.every((f) => f.c > 0 && f.c <= 1)).toBe(true);
+    // Each fit says what it was made from: every board's signal, and how old its newest reading was.
+    const newest = person.track![person.track!.length - 1]!;
+    expect(Object.keys(newest.b!).sort()).toEqual(room.receivers.map((r) => r.id).sort());
+    for (const r of room.receivers) {
+      const [db, ageMs] = newest.b![r.id]!;
+      expect(db).toBeLessThan(-30);
+      expect(db).toBeGreaterThan(-100);
+      expect(db * 2).toBe(Math.round(db * 2));
+      expect(ageMs).toBe(0);
+    }
     // Before smoothing: the newest fit is further along the walk than the dot.
-    expect(person.track![5]!.x).toBeGreaterThan(person.x);
+    expect(newest.x).toBeGreaterThan(person.x);
     expect(shown.find((p) => p.kind === "tool")!.track).toBeUndefined();
     // A track handed out stays as it was; after a gap longer than the track, it starts afresh.
     const handed = person.track!.map((f) => ({ ...f }));

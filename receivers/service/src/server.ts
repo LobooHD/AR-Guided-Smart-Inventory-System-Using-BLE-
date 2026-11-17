@@ -25,15 +25,20 @@ export type ServerOptions = {
   /** Called after a room's layout changed, to save it and tell the dashboard. */
   onRoomsChanged?: (rooms: Room[]) => Promise<void>;
   log?: (line: string) => void;
+  /** The service's time (service-clock.ts). The time of day when left out, for tests. */
+  now?: () => number;
 };
 
 export function makeServer(options: ServerOptions): Server {
   const log = options.log ?? (() => {});
+  const clock = options.now ?? Date.now;
   return createServer(async (req, res) => {
     try {
       if (req.method === "POST" && req.url === "/report") return await report(req, res);
-      if (req.method === "GET" && req.url === "/positions") return json(res, 200, options.tracker.current());
-      if (req.method === "GET" && req.url === "/readings") return json(res, 200, options.tracker.heard(Date.now()));
+      // Without a phone's track: nothing that reads this route uses it (the setup page draws the
+      // dots). It is no secret either way: every signed-in user can read it from Firestore.
+      if (req.method === "GET" && req.url === "/positions") return json(res, 200, options.tracker.current().map(({ track: _track, ...position }) => position));
+      if (req.method === "GET" && req.url === "/readings") return json(res, 200, options.tracker.heard(clock()));
       if (req.method === "GET" && req.url === "/layout") return json(res, 200, options.layoutStatus?.() ?? []);
       if (req.method === "GET" && req.url === "/health") return json(res, 200, { ok: true });
       // Setting a room up is done from the laptop the service runs on; the rest of the Wi-Fi can't move the walls.
@@ -121,7 +126,7 @@ export function makeServer(options: ServerOptions): Server {
       // One answer for every refusal, so a stranger learns nothing about ids or keys.
       return json(res, 403, { error: "refused" });
     }
-    const now = Date.now();
+    const now = clock();
     options.tracker.add(result.room.id, result.report.receiverId, result.report.readings, now);
     for (const r of result.report.readings) {
       if (kindOf(r.beacon) === "board") options.layoutFitter?.add(result.report.receiverId, minorOf(r.beacon), r.rssi, now);

@@ -14,8 +14,13 @@ import type { Reading } from "./report.ts";
 /**
  * One fit before the dot's smoothing: where the boards put a beacon on one tick, that tick's time
  * (ms, this laptop's clock) and the fit's own confidence (0 to 1), so a poor one can count for less.
+ * `b` is what the fit was made from: per board, the signal it counted with (dB, its median over
+ * the window with the board's hearing correction added, to half a dB) and how old that board's
+ * newest reading was (ms). The body behind a phone shades the boards behind the walker, which
+ * pushes the fit the way they walk; only with each board's own number can the app, which knows
+ * which way the phone faced, see that or fit the spot again without it.
  */
-export type Fit = { x: number; z: number; t: number; c: number };
+export type Fit = { x: number; z: number; t: number; c: number; b?: Record<string, [number, number]> };
 
 export type Tracked = Position & {
   beacon: string;
@@ -45,7 +50,7 @@ const KeepMs = 8_000;
  * instead of 6 in simulation (4 boards, 3 dB of noise), the still dot wandering as before at
  * 3 dB and 0.3 m instead of 0.2 at 5 dB.
  */
-const WindowMs = 4_000;
+export const WindowMs = 4_000;
 /**
  * How much of a new estimate goes into the shown position each second (0 to 1). A fit that
  * lands near the shown spot is most likely the same tool wobbling in the noise, so it moves the
@@ -65,8 +70,12 @@ const AwayMetres = 1.0;
 const ConfidenceSmoothing = 0.2;
 /** This many ticks away in a row before the dot follows at the faster rate. */
 const AwayTicks = 2;
-/** How far back a phone's unsmoothed fits are kept (Tracked.track). */
-const TrackMs = 6_000;
+/**
+ * How far back a phone's unsmoothed fits are kept (Tracked.track). Twice the longest gap between
+ * two writes of a phone (positions-store.ts FitsOnlyGapMs), so a listener that misses one write
+ * still gets every fit from the next.
+ */
+const TrackMs = 8_000;
 /** Forget a beacon nobody has heard for this long. */
 const ForgetMs = 30_000;
 
@@ -175,7 +184,13 @@ export class Tracker {
         // A new array each tick, so a track already handed out never changes; fits from "after" now
         // (the clock stepped back) go too.
         track = (this.fits.get(key) ?? []).filter((f) => f.t <= now && now - f.t < TrackMs);
-        track.push({ x: fresh.x, z: fresh.z, t: now, c: fresh.confidence });
+        const b: Record<string, [number, number]> = {};
+        for (const h of heard) {
+          const newest = Math.max(...[...w.get(h.receiverId)!.values()].map((recent) => recent[recent.length - 1]!.at));
+          const hearsLowDb = room.receivers.find((r) => r.id === h.receiverId)?.hearsLowDb ?? 0;
+          b[h.receiverId] = [Math.round((h.rssi + hearsLowDb) * 2) / 2, now - newest];
+        }
+        track.push({ x: fresh.x, z: fresh.z, t: now, c: fresh.confidence, b });
         this.fits.set(key, track);
       }
 

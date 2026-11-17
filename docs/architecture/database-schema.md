@@ -106,10 +106,16 @@ keyed by the tool's beacon id so the service needs no lookup; readers join throu
 | `receivers` | number | How many receivers the estimate rests on |
 | `residualMetres` | number | How far the receivers' distances disagree with the fix; big means the room needs calibrating |
 | `at` | timestamp | Server time of the write |
+| `track` | array | Phones only. The last 8 s of fits before the map's smoothing, oldest first: `{ x, z, t, c, b }` with `t` in ms (the service's time: the laptop's time of day at the service's start plus the time run since, so it never steps), `c` the fit's confidence and `b` a map of board id to `[dB, ageMs]`, what each board counted with. For the AR finder ([ADR 0008](../adr/0008-ar-pin-on-the-tracker.md)) |
+| `sentAt` | number | Phones only. The service's time at the write, ms (same clock as `t`) |
+| `sentSteady` | number | Phones only. The same moment on the service's steady clock, ms; only differences within one `run` mean anything |
+| `run` | string | Phones only. Names one run of the service |
+| `windowMs` | number | Phones only. How long a window each board's median covers |
 
 Written only by the locating service (Admin SDK, service account); the rules let active users read
 and nobody write. Written when a tool moved 0.2 m, its confidence changed by 0.1, or a minute
-passed, at most every 2 s per tool, so a still tool costs one write a minute.
+passed, at most every 2 s per tool, so a still tool costs one write a minute. A phone is also
+written when it has new fits: every 2 s while it moves, every 4 s while it stands.
 
 ### `rooms/{roomId}`
 
@@ -120,7 +126,8 @@ The plan of a room with receivers, written by the locating service when it start
 |---|---|---|
 | `name` | string | |
 | `bounds` | map | `minX`, `maxX`, `minZ`, `maxZ` in metres |
-| `receivers` | array | `{ id, x, z }` per receiver |
+| `receivers` | array | `{ id, x, z }` per receiver, with `y` (metres above the floor) where it is known |
+| `toolHeight` | number | How high tools usually sit in this room, metres; left out when not set, and the service then counts with 1 m |
 | `updatedAt` | timestamp | |
 
 Readable by active users, writable by nobody but the service.

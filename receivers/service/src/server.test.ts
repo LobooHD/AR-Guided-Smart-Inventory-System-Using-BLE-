@@ -30,6 +30,18 @@ describe("GET /positions", () => {
     }
     expect(ticks).toBe(0);
   });
+
+  it("leaves a phone's track out: the route is open to the whole network", async () => {
+    const phone = { ...placed, kind: "person", track: [{ x: 1, z: 2, t: 1000, c: 0.7 }] };
+    const tracker = { current: () => [phone] } as unknown as Tracker;
+    const server = makeServer({ rooms: [room], tracker });
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    close = () => server.close();
+    const { port } = server.address() as AddressInfo;
+    const [shown] = (await (await fetch(`http://127.0.0.1:${port}/positions`)).json()) as Record<string, unknown>[];
+    expect(shown).not.toHaveProperty("track");
+    expect(shown).toMatchObject({ kind: "person", x: placed.x, z: placed.z });
+  });
 });
 
 describe("POST /rooms/{id}/hearing", () => {
