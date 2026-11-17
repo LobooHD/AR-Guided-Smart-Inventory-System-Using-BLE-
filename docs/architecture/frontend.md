@@ -111,8 +111,9 @@ the phone's own id from `ScreenServices.PhoneBeaconId`.
 
 ### Camera view (ADR 0008)
 
-UNVERIFIED on a phone: written against the AR Foundation 6.6.2 sources and compiled outside
-Unity against stand-ins for the AR packages, not yet built in Unity or run in a room.
+Written against the AR Foundation 6.6.2 sources; compiled in Unity 6000.3.0f1 with no errors
+or warnings on 2026-11-17, where the scene was rebuilt with the AR objects. UNVERIFIED on a
+phone: not yet run on a phone or in a room.
 
 1. "Find with camera" on a tool's room map opens `ArFinderScreen`, which calls
    `IArFinder.Begin(beaconId)` and from then on only reads `IArFinder.State` ten times a second

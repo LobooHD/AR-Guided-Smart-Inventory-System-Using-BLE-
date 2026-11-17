@@ -6,8 +6,9 @@ option, with the beacon signal for the last metre. How that is done below (point
 author's design, reviewed by four agents and still to be confirmed by Salem; where a point goes
 beyond what was decided, it says so. The core logic, the service fields and the camera view
 (points 1, 2 and 5) are written; points 3 and 4 are not. Nothing has been measured in a room
-yet, and the Unity side (`GP.AR`, the camera screen, the one line changed in the Firebase
-layer's `FirestoreMapping`) has not been compiled in Unity or run on a phone.
+yet. The Unity side (`GP.AR`, the camera screen, the one line changed in the Firebase
+layer's `FirestoreMapping`) compiles in Unity 6000.3.0f1 (2026-11-17) and has not been run on a
+phone.
 **Builds on:** [ADR-0006](0006-fixed-receivers-locate-tools.md). Partly supersedes
 [ADR-0007](0007-room-map-instead-of-ar-arrow.md): the room map stays as it is, and AR comes back
 beside it without the marker and without any step for the worker.

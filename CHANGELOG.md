@@ -22,8 +22,7 @@ on a tool's page the beacon's signal finishes the last metre.
   matched with where the camera was over the seconds the fit was made from, the clocks are lined
   up without ever being compared (`ClockOffset`), and the pull of the phone's facing on the fits
   is fitted along with the turn and the shift. Simulated only: about 1 m off after 12 s of
-  walking, about 0.6 m after 30 s, and it says how sure it is. 83 new core tests. UNVERIFIED in
-  Unity: the one line that hands the document to the core (`FirestoreMapping`) is not compiled yet.
+  walking, about 0.6 m after 30 s, and it says how sure it is. 83 new core tests.
 - App core: what the camera view shows while finding a tool (`ArFinderSession`): it watches
   where the receivers place the tool and this phone, lines the room up as the user walks, and
   says what to draw: "walk a few steps", a pin with a circle as big as its own doubt, how far
@@ -49,11 +48,11 @@ on a tool's page the beacon's signal finishes the last metre.
   that ARCore re-places is noticed by anchors dropped along the walk (`MapJumpWatch`) and
   starts the line-up again. The test APK writes every search to the phone
   (`Android/data/com.gp.maintenancear/files/walks/`) for playing back in tests. New assembly
-  `GP.AR`; the scene's AR objects come from **GP > Build Main Scene**, which has to be run
-  once after this change. ARCore and its depth feature are now Optional in the build
+  `GP.AR`; the scene's AR objects come from **GP > Build Main Scene**, and the committed
+  scene has been rebuilt with it. ARCore and its depth feature are now Optional in the build
   (`ARCoreSettings.asset`; they were Required), so the app installs on a phone without them.
-  UNVERIFIED: compiled outside Unity only (against Unity 2021.3 reference assemblies and
-  stand-ins for the AR packages), not built in Unity and not run on a phone or in a room.
+  Compiled in Unity 6000.3.0f1 with no errors or warnings on 2026-11-17, where the scene was
+  rebuilt. UNVERIFIED: not built into an APK yet, and not run on a phone or in a room.
 - Locating: a phone's document also says when it was written on a clock that never steps
   (`sentSteady`, `run`), how far back a fit looks (`windowMs`) and what each fit was made from
   (`b`: every board's signal and its age); a room's plan carries the boards' heights (`y`) and
