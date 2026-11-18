@@ -7,10 +7,10 @@ namespace GP.AR
     /// The arrow that floats in front of the camera and points along the floor at the pin: the
     /// thing to follow. It glows and beats harder the stronger the phone itself hears the tool's
     /// beacon, so it gets livelier on the way to the circle. There is no arrow without a pin: one
-    /// pointing straight ahead would look like a direction. And none once the pin has nothing
-    /// more to say (inside its circle, or with the tool heard loudly): in the room test of
-    /// 18 November it held the user on the pin's spot, 1.8 m from the tool, for two minutes.
-    /// Drawn by the controller every frame.
+    /// pointing straight ahead would look like a direction. And none within a metre of a pin the
+    /// receivers placed: the pin is a metre or two off itself, and in the room test of
+    /// 18 November the arrow held the user on the pin's spot, 1.8 m from the tool, for two
+    /// minutes. Drawn by the controller every frame.
     /// The mesh comes from <see cref="ArrowMeshes"/> and points along its local +Z.
     /// </summary>
     public sealed class GuideArrowView : MonoBehaviour
@@ -35,7 +35,7 @@ namespace GP.AR
         /// <summary><paramref name="eye"/> is the camera; <paramref name="pin"/> where the pin stands now.</summary>
         public void Show(ArFinderState state, Vector3 pin, Transform eye)
         {
-            var guiding = state.HasPin && state.Status == ArFinderStatus.Guiding;
+            var guiding = state.HasPin && state.ArrowLeads;
             if (!guiding || transform.forward.y < SteepestLookDown)
             {
                 Hide();

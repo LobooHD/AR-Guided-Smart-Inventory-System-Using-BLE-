@@ -7,29 +7,31 @@ namespace GP.Core.Tests
     public class ArFinderPinGateTests
     {
         /// <summary>
-        /// A short walk that ends a step from the tool with a line-up likely about a metre off
-        /// there: too rough for a pin next to the user, good enough from across the room. Picked
+        /// A short walk that ends with a line-up likely a little over PinNearMetres off at the
+        /// tool: too rough for a pin next to the user, good enough from across the room. Picked
         /// by that number, not by a seed that happens to give it.
         /// </summary>
         private static ArFinderRig AfterAShortWalk(out FloorPoint here, out FloorPoint acrossTheRoom)
         {
-            for (ulong seed = 1; seed <= 12; seed++)
-            {
-                var sim = new WalkSimulation(seed).LShapedWalk();
-                var rig = new ArFinderRig();
-                rig.PlaceTool(ArFinderRig.ToolSpot.X, ArFinderRig.ToolSpot.Z);
-                rig.Walk(sim, 40);
-                if (rig.State.HasPin || rig.State.Progress <= 0.3) continue;
-                // The bar is 0.3 + 0.7 x (PinNearMetres / likely error at the tool) while there is no pin.
-                var likelyError = 0.7 * ArFinderTuning.PinNearMetres / (rig.State.Progress - 0.3);
-                if (likelyError < 0.9 || likelyError > 1.3) continue;
-                here = sim.Truth.ToSession(sim.PositionAt(40));
-                acrossTheRoom = sim.Truth.ToSession(new FloorPoint(0.8, 0.8));
-                // No document comes after this, so the line-up stays as it is wherever the user walks.
-                rig.Frame(here.X, here.Z);
-                return rig;
-            }
-            throw new AssertionException("No simulated walk ends with a line-up of about a metre.");
+            // The longest walk first: a line-up this rough after a long walk is the rarer and the harder case.
+            foreach (var seconds in new[] { 40, 20, 12 })
+                for (ulong seed = 1; seed <= 12; seed++)
+                {
+                    var sim = new WalkSimulation(seed).LShapedWalk();
+                    var rig = new ArFinderRig();
+                    rig.PlaceTool(ArFinderRig.ToolSpot.X, ArFinderRig.ToolSpot.Z);
+                    rig.Walk(sim, seconds);
+                    if (rig.State.HasPin || rig.State.Progress <= 0.3) continue;
+                    // The bar is 0.3 + 0.7 x (PinNearMetres / likely error at the tool) while there is no pin.
+                    var likelyError = 0.7 * ArFinderTuning.PinNearMetres / (rig.State.Progress - 0.3);
+                    if (likelyError < ArFinderTuning.PinNearMetres + 0.1 || likelyError > ArFinderTuning.PinNearMetres + 0.5) continue;
+                    here = sim.Truth.ToSession(sim.PositionAt(seconds));
+                    acrossTheRoom = sim.Truth.ToSession(new FloorPoint(0.8, 0.8));
+                    // No document comes after this, so the line-up stays as it is wherever the user walks.
+                    rig.Frame(here.X, here.Z);
+                    return rig;
+                }
+            throw new AssertionException("No simulated walk ends with a line-up just too rough for a pin next to the user.");
         }
 
         [Test]

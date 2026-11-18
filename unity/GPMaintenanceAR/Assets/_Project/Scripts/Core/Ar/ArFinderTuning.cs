@@ -32,8 +32,15 @@
         /// pin ended in the first. At 0.8 they go up 25 to 32 s in, 0.1 and 0.3 m from the tool
         /// in the second search and 1.0 m from where the pin ended in the first. See the research
         /// note of 17 November, "Second room test".
+        /// Since the circle became a zone of 2 m (ADR 0009) a pin no longer has to be within a
+        /// step when it goes up, only inside its circle, and 0.8 kept the user waiting: played
+        /// over the six stretches of the five recorded searches at 1.2, the pins of three go up
+        /// 9 to 14 s sooner (after 13 to 16 s instead of 23 to 30 s) and three are unchanged;
+        /// where the tool's place is known none starts further from it, and the worst look
+        /// before the touch is 1.2 m instead of 1.1 m in one. At 2.0 one goes up 3.7 m off.
+        /// UNVERIFIED beyond those recordings.
         /// </summary>
-        public const double PinNearMetres = 0.8;
+        public const double PinNearMetres = 1.2;
 
         /// <summary>
         /// From further away the pin may be off by this share of the way to the tool: across a
@@ -63,9 +70,17 @@
         public const double ZoneMetres = 2.0;
 
         /// <summary>
-        /// Inside the pin's circle there is nothing left to point at, and the phone's own signal
-        /// takes over. Once in, the phone has to be this far outside the circle to be out of it
-        /// again (metres), so a hand swaying at the line doesn't flip the view.
+        /// Inside the circle the arrow goes on pointing at its middle, the best guess, until the
+        /// phone is this near it (metres). Nearer, the direction turns with every step and says
+        /// nothing: the pin itself is a metre or two off. Salem asked for the arrow inside the
+        /// circle after the first walk with the zone (18 November, 18:22), where the pin went up
+        /// with him already inside it and no arrow ever showed. UNVERIFIED as a number.
+        /// </summary>
+        public const double ArrowStopsMetres = 1.0;
+
+        /// <summary>
+        /// Once inside the circle, or inside the arrow's last metre, the phone has to be this far
+        /// back out to be out again (metres), so a hand swaying at the line doesn't flip the view.
         /// </summary>
         public const double CircleSlackMetres = 0.5;
 

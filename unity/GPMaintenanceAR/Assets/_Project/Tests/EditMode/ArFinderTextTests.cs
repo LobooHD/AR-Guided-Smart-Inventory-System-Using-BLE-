@@ -113,6 +113,9 @@ namespace GP.Core.Tests
                 var detail = ArFinderText.Detail(new ArFinderState(status, ArFinderIssue.None, hasPin: true, heard: true, inCircle: true, loud: true));
                 Assert.That(detail, Does.Contain("most likely"), status.ToString());
             }
+            // And the arrow inside the circle is called what it is.
+            var led = new ArFinderState(ArFinderStatus.Close, ArFinderIssue.None, hasPin: true, inCircle: true, arrowLeads: true);
+            Assert.That(ArFinderText.Detail(led), Does.Contain("most likely").And.Contain("best guess"));
         }
 
         // Metres from the signal were wrong by a factor of two in the room: the meter says only what held.

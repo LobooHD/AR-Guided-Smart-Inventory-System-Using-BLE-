@@ -7,9 +7,9 @@ namespace GP.AR
     /// The pin over the spot where the receivers place the tool: a beam standing on the spot, a
     /// ring on the floor as wide as the pin's own doubt, and a small arrow hovering over it,
     /// pointing down. The beam is the main cue from across the room: it shows where the circle
-    /// is whatever the floor's height is taken to be, which the ring does not. Inside a circle
-    /// the receivers placed, the small arrow goes and the beam fades: the middle is no likelier
-    /// to be the tool's spot than the rest of it, and in the room test of 18 November it held
+    /// is whatever the floor's height is taken to be, which the ring does not. Within a metre of
+    /// a pin the receivers placed, where the arrow stops, the small arrow goes and the beam
+    /// fades: the middle is only the best guess, and in the room test of 18 November it held
     /// the user 1.8 m from the tool. Drawn by the controller every frame; has no Update of its own.
     /// </summary>
     public sealed class PinView : MonoBehaviour
@@ -72,7 +72,7 @@ namespace GP.AR
             if (_ringFilter.sharedMesh != ringMesh) _ringFilter.sharedMesh = ringMesh;
             beam.localScale = new Vector3(1f, BeamMetres, 1f);
             // A spot the phone touched is exact, from however near.
-            var faint = state.InCircle && state.Status != ArFinderStatus.Found && state.PinRadiusMetres > ToolPin.SmallestRadiusMetres;
+            var faint = state.InCircle && !state.ArrowLeads && state.Status != ArFinderStatus.Found && state.PinRadiusMetres > ToolPin.SmallestRadiusMetres;
             if (marker.gameObject.activeSelf == faint) marker.gameObject.SetActive(!faint);
 
             // The small arrow hovers over the spot at about the tool's height, pointing down at it,

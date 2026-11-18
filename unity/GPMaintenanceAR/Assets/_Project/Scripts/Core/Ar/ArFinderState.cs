@@ -22,8 +22,8 @@
         Guiding,
 
         /// <summary>
-        /// In the pin's circle, or the phone hears the tool loudly: the pin has nothing more to
-        /// say, and no arrow is drawn. The phone's own signal leads from here.
+        /// In the pin's circle, or the phone hears the tool loudly: the tool is most likely
+        /// within a few steps. The arrow goes on to the best guess until that is within a metre.
         /// </summary>
         Close,
 
@@ -70,7 +70,7 @@
 
         public ArFinderState(ArFinderStatus status, ArFinderIssue issue, bool hasPin = false, FloorPoint pin = default,
             double pinRadiusMetres = 0, double? distanceMetres = null, double? bearingDegrees = null,
-            double progress = 0, bool heard = false, double signal = 0, string roomName = null, bool inCircle = false, bool loud = false)
+            double progress = 0, bool heard = false, double signal = 0, string roomName = null, bool inCircle = false, bool loud = false, bool arrowLeads = false)
         {
             Status = status;
             Issue = issue;
@@ -85,6 +85,7 @@
             RoomName = roomName;
             InCircle = inCircle;
             Loud = loud;
+            ArrowLeads = arrowLeads;
         }
 
         public ArFinderStatus Status { get; }
@@ -100,6 +101,9 @@
 
         /// <summary>The camera is inside the pin's circle.</summary>
         public bool InCircle { get; }
+
+        /// <summary>An arrow is drawn: to the circle from outside it, to its middle (the best guess) from inside.</summary>
+        public bool ArrowLeads { get; }
 
         /// <summary>Along the floor from the camera to the pin. Null without a pin.</summary>
         public double? DistanceMetres { get; }

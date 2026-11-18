@@ -20,6 +20,9 @@ namespace GP.Core.Ar
         public FloorPoint Pin { get; private set; }
         public double RadiusMetres { get; private set; }
 
+        /// <summary>The pin is the spot the phone touched, not one the receivers placed.</summary>
+        public bool IsTouchedSpot => _reached.HasValue;
+
         /// <summary>How far off the line-up may be at the tool, metres; infinite while that can't be said.</summary>
         public double SigmaAtTool { get; private set; } = double.PositiveInfinity;
 

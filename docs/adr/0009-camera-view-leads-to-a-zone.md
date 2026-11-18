@@ -1,7 +1,8 @@
 # ADR-0009: The camera view leads to a zone, not to a spot
 
 **Status:** Accepted by Salem on 18 November 2026 (his choice among three options put to him
-that day). Built on `feature/ar-finder-screen`; not yet walked in a room.
+that day). Built on `feature/ar-finder-screen` and walked once in the home room the same
+evening, after which Salem asked for the arrow inside the circle too (point 2).
 **Builds on:** [ADR-0008](0008-ar-pin-on-the-tracker.md). Replaces its point 2's circle ("the
 alignment's own stated uncertainty") and drops its point 3 (narrowing the pin with the phone's
 own signal along the path), which was tried and does not work.
@@ -41,8 +42,12 @@ and from there the user looks, with the phone's own signal saying only what it c
    the tool in 85 % of 91 looks (56 %, all and 87 % search by search); 1.5 m in 40 %.
    **UNVERIFIED** beyond those three searches, one room and one phone.
 2. The arrow leads to the circle and the headline counts the metres to its line. Inside the
-   circle, or with the tool heard loudly, there is no arrow, the pin's small arrow goes and
-   its beam fades: the view says "Look around here".
+   circle, or with the tool heard loudly, the view says "Look around here", and the arrow
+   goes on to the circle's middle, called "the best guess", until the phone is within a metre
+   of it; there the arrow goes, the pin's small arrow goes and its beam fades. (As first
+   built there was no arrow anywhere inside the circle. In a room as wide as the circle that
+   left no arrow at all: in the first walk the pin went up with Salem already inside, and he
+   asked for it back.)
 3. The signal meter speaks in levels, not metres: "Weak", "Strong: within a few steps"
    (-54 dBm or louder, held down to -58) and "Right here" (held against the tool). In the
    room about the same reading came from half a metre in one search and from two metres in

@@ -597,6 +597,41 @@ says "Weak", "Strong: within a few steps" or "Right here". By the looks of the s
 9 s after the pin went up, to the touch at 195 s but for two walks out of it (91 to 97 s and
 138 to 148 s), with the tool up to 2.2 m from where they stood.
 
+## Seventh room test, 2026-11-18 (home room): the first walk with the zone
+
+Test APK from `895fc0e` (the zone), installed 18:08. Recording `walk-20261118-182237.csv`
+(project files, `ar-pin/walks/`), 103 s, 30 m walked over about 2.6 by 5.3 m; the app's log
+has no exception or assertion. The phone read "immediate" at 42.9 s with the camera at
+(0.68, 2.86), taken as the tool's place, and again at 101.8 s. Salem's account: accurate, and
+the arrow looks good, but inside the big circle there was no arrow at all and there should be
+one; nearer the tool, with the small circle, it was very accurate.
+
+| What | Value |
+|---|---|
+| The camera's map | one map throughout |
+| The pin in the app | up at 31.9 s, 23 s after the camera began tracking, with the user 1.2 m from the tool and 1.6 m from the pin: inside the circle, so the view went straight to "Look around here" with no arrow |
+| The pin against the touched spot, replayed | 1.1 m when it went up, 1.0 to 1.1 m until the touch 11 s later; 0.7 to 1.5 m over the whole search. Inside the 2 m circle in every look |
+| The receivers' fix of the tool | (0.9 to 1.3, 3.0 to 4.0), confidence 0.32 to 0.61 |
+| The phone's reading of the tool | median -49 dBm within 0.6 m of it, -55 at 0.6 to 1.2 m, -56 at 1.2 to 2 m, -62 at 2 to 3 m |
+| After the touch | the pin is the touched spot with its half-metre circle, and the arrow led to it; the headline changed between "Look around here" and the distance eight times in 25 s (68.6 to 93.4 s), from the reading crossing the loud level and the phone crossing the small circle's line (not told apart here) |
+
+- **The circle held the tool.** One search; it says nothing new about how often it will.
+- **In a room as wide as the circle, the user is inside it from the start,** so an arrow that
+  only leads to the circle never shows. The arrow now goes on inside the circle to its middle,
+  worded as "the best guess", and stops a metre from it (`ArFinderTuning.ArrowStopsMetres`,
+  **UNVERIFIED** as a number): nearer than the pin's own error the direction says nothing, and
+  that last metre is where the sixth test's user was held.
+- **A loud signal no longer changes the headline for a spot the phone touched.** The touched
+  spot says more than "within a few steps". **UNVERIFIED** how much of the flicker above it takes away.
+- **The wait for the pin.** A pin next to the user had to be likely within 0.8 m at the tool,
+  set when the pin was a spot. For a 2 m circle that is stricter than the promise. At 1.2 m
+  (`PinNearMetres`), replayed over the six stretches of the five searches: 15.9 s instead of
+  29.9 (first search), 13.5 instead of 24.7 (second, first stretch; 0.24 m from the tool
+  instead of 0.30), 14.0 instead of 23.0 (this search; 0.34 m instead of 1.11); unchanged at
+  12.0, 25.0 and 10.4 s in the other three. At 1.5 the fifth test's pin goes up at 16 s,
+  0.95 m off; at 2.0 at 12 s, 3.7 m off, so 1.2 keeps a margin. The table in "The zone" above
+  was made with 0.8. **UNVERIFIED** beyond these recordings.
+
 ## To measure in the room (first test)
 
 1. Record walks with the AR screen open (camera path, each document as it arrives, each fit's

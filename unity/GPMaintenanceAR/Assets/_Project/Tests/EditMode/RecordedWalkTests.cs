@@ -19,7 +19,7 @@ namespace GP.Core.Tests
     /// before then are kept as they were written and played with x turned round, as the room is
     /// drawn now: the service's fits are the same either way but for that.
     /// </summary>
-    public class RecordedWalkTests
+    public partial class RecordedWalkTests
     {
         private sealed class Look
         {
@@ -117,6 +117,9 @@ namespace GP.Core.Tests
         /// <summary>The second search on the right map: the pin stood beside the tool, 1.4 to 2.2 m off, and the user on the pin for two minutes.</summary>
         private const string SearchThatLandedBesideTheTool = "home-room-2026-11-18-1732.csv";
 
+        /// <summary>The first search with the zone: the pin went up with the user already inside its circle, about 1 m from the tool.</summary>
+        private const string FirstSearchWithTheZone = "home-room-2026-11-18-1822.csv";
+
         private static readonly string[] RecordedOnTheMirroredMap = { FirstSearch, SecondSearch, MeasuringWalk };
 
         [Test]
@@ -169,11 +172,12 @@ namespace GP.Core.Tests
         [Test]
         public void EveryStretchOfARecordedSearchGetsAPinWithinHalfAMinuteOrSo()
         {
-            foreach (var stretch in Play(FirstSearch).Concat(Play(SecondSearch)).Concat(Play(SearchOnTheRightMap)))
+            // 10 to 16 s in five of the six stretches, 25 s in the first search on the right map.
+            foreach (var stretch in new[] { FirstSearch, SecondSearch, SearchOnTheRightMap, SearchThatLandedBesideTheTool, FirstSearchWithTheZone }.SelectMany(Play))
             {
                 var first = stretch.Looks.FirstOrDefault(l => l.WentUp);
                 Assert.NotNull(first, $"no pin in the stretch from {stretch.From:0}");
-                Assert.Less(first.At - stretch.From, 35, $"the stretch from {stretch.From:0}");
+                Assert.Less(first.At - stretch.From, 27, $"the stretch from {stretch.From:0}");
             }
         }
 
@@ -204,38 +208,6 @@ namespace GP.Core.Tests
             Assert.AreEqual(2, stretches.Count);
             Assert.Less(Worst(stretches[0]), 1.3);
             Assert.Less(Worst(stretches[1]), 2.7);
-        }
-
-        [Test]
-        public void TheSmallestCircleHoldsTheToolInMostLooksOfTheSearchesThatReachedIt()
-        {
-            // What ZoneMetres was set from, kept so that a smaller circle has to answer to the
-            // same recordings: 56 %, all and 87 % of the looks search by search, 85 % together.
-            var inside = 0;
-            var looks = 0;
-            foreach (var name in new[] { SecondSearch, SearchOnTheRightMap, SearchThatLandedBesideTheTool })
-            {
-                var pinned = Play(name).Where(s => s.Touched.HasValue).SelectMany(s => s.PinnedBeforeTheTouch.Select(l => l.Pin.DistanceTo(s.Touched.Value))).ToList();
-                Assert.Greater(pinned.Count, 15, name);
-                Assert.GreaterOrEqual(pinned.Count(off => off <= ArFinderTuning.ZoneMetres), pinned.Count / 2, name);
-                inside += pinned.Count(off => off <= ArFinderTuning.ZoneMetres);
-                looks += pinned.Count;
-            }
-            Assert.GreaterOrEqual(inside, looks * 8 / 10);
-        }
-
-        [Test]
-        public void TheSearchThatLandedBesideTheToolIsNoWorseThanItWas()
-        {
-            // Not good, and not hidden: one camera map, a line-up that called itself good to
-            // 0.4 m, and the pin 1.4 to 2.2 m from the tool from the moment it went up. Nothing
-            // tried on the radio's side brought it nearer (research note, "Sixth room test"),
-            // so the circle is drawn to hold it. Kept so that a change which makes it worse shows.
-            var stretch = Play(SearchThatLandedBesideTheTool).Single();
-            var off = stretch.PinnedBeforeTheTouch.Select(l => l.Pin.DistanceTo(stretch.Touched.Value)).ToList();
-            Assert.Greater(off.Count, 40);
-            Assert.Less(off.Max(), 2.3);
-            Assert.Less(stretch.Looks.First(l => l.WentUp).At - stretch.From, 30);
         }
 
         [Test]

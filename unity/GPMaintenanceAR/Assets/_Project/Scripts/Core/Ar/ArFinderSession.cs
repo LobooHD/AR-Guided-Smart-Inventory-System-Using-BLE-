@@ -29,9 +29,10 @@ namespace GP.Core.Ar
         private readonly CameraPath _path = new CameraPath();
         private readonly PinPlacer _pin = new PinPlacer();
         private readonly ToolSignal _signal = new ToolSignal();
+        private readonly PinReach _reach = new PinReach();
 
         private string _toolBeaconId;
-        private bool _phoneCanBroadcast, _toolCarriesPin, _inCircle;
+        private bool _phoneCanBroadcast, _toolCarriesPin;
         private ArCamera _camera;
         private double _lastTrackAt, _beganAt, _cameraSince, _poseKeptAt;
         private double _refreshedAt = double.NegativeInfinity;
@@ -151,7 +152,7 @@ namespace GP.Core.Ar
             if (IsActive) Trace?.Event(_clock.Seconds, "forget");
             _aligner.ResetSession();
             _pin.Forget();
-            _inCircle = false;
+            _reach.Forget();
             _poseKeptAt = double.NegativeInfinity;
         }
 
@@ -211,12 +212,12 @@ namespace GP.Core.Ar
 
             double? distance = null, bearing = null;
             if (_pin.HasPin) distance = _path.DistanceTo(_pin.Pin, out bearing);
-            _inCircle = _pin.HasPin && distance < _pin.RadiusMetres + (_inCircle ? CircleSlackMetres : 0);
+            _reach.Look(_pin.HasPin, distance, _pin.RadiusMetres);
 
             ArFinderStatus shown;
             var issue = ArFinderIssue.None;
             if (_signal.Held) shown = ArFinderStatus.Found;
-            else if (_pin.HasPin) shown = _inCircle || _signal.CloseBy ? ArFinderStatus.Close : ArFinderStatus.Guiding;
+            else if (_pin.HasPin) shown = _reach.Shown(_signal.CloseBy, _pin.IsTouchedSpot);
             else if (toolIssue != ArFinderIssue.None)
             {
                 shown = ArFinderStatus.NoPin;
@@ -231,7 +232,8 @@ namespace GP.Core.Ar
             }
 
             Show(new ArFinderState(shown, issue, _pin.HasPin, _pin.Pin, _pin.RadiusMetres, distance, bearing,
-                _pin.LineUpProgress(estimate, _aligner.FitCount), _signal.Heard, _signal.Strength, _feed.ToolRoomName(), _inCircle, _signal.CloseBy), now);
+                _pin.LineUpProgress(estimate, _aligner.FitCount), _signal.Heard, _signal.Strength, _feed.ToolRoomName(), _reach.InCircle, _signal.CloseBy,
+                _reach.ArrowLeads && shown != ArFinderStatus.Found), now);
         }
 
         // The camera gives no picture of where it is (yet, or at all): words and the signal only.

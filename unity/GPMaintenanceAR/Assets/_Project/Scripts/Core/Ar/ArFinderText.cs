@@ -55,7 +55,8 @@ namespace GP.Core.Ar
                 case ArFinderStatus.Guiding:
                     return "Follow the arrow to the circle. The tool is most likely inside it.";
                 case ArFinderStatus.Close:
-                    return "The tool is most likely within a few steps of you. Hold the phone to it when you find it.";
+                    return state.ArrowLeads ? "The tool is most likely within a few steps. The arrow points at the best guess."
+                        : "The tool is most likely within a few steps of you. Hold the phone to it when you find it.";
                 case ArFinderStatus.Found:
                     return "The phone is right at the tool.";
                 case ArFinderStatus.NoPin:

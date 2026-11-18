@@ -69,8 +69,8 @@ namespace GP.Core.Tests
             // With no place for the camera, nothing says the user is far away.
             Assert.AreEqual(ArFinderTuning.PinNearMetres, ToolPin.GoesUpWithin(double.NaN));
 
-            Assert.IsFalse(ToolPin.Stands(false, 1.2, 1.0));
-            Assert.IsTrue(ToolPin.Stands(false, 1.2, 4.0));
+            Assert.IsFalse(ToolPin.Stands(false, 1.3, 1.0));
+            Assert.IsTrue(ToolPin.Stands(false, 1.3, 4.0));
             // Three metres away but likely 1.4 m off: the tool may be a step and a half from the user.
             Assert.IsFalse(ToolPin.Stands(false, 1.4, 3.0));
             Assert.IsTrue(ToolPin.Stands(false, 1.4, 4.2 + 1e-9));
