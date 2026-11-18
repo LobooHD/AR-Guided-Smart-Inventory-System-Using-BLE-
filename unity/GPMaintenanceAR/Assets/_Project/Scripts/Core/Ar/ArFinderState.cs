@@ -23,7 +23,8 @@
 
         /// <summary>
         /// In the pin's circle, or the phone hears the tool loudly: the tool is most likely
-        /// within a few steps. The arrow goes on to the best guess until that is within a metre.
+        /// within a few steps. Inside the circle the arrow goes on to the best guess until that
+        /// is within a metre; heard loudly from outside it there is no arrow.
         /// </summary>
         Close,
 
@@ -102,7 +103,7 @@
         /// <summary>The camera is inside the pin's circle.</summary>
         public bool InCircle { get; }
 
-        /// <summary>An arrow is drawn: to the circle from outside it, to its middle (the best guess) from inside.</summary>
+        /// <summary>An arrow is drawn: to the circle from outside it, to its middle (the best guess) from inside. Never once the tool is reached.</summary>
         public bool ArrowLeads { get; }
 
         /// <summary>Along the floor from the camera to the pin. Null without a pin.</summary>

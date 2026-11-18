@@ -99,8 +99,8 @@ on a tool's page the beacon's signal finishes the last metre.
   Walked once that evening: the tool was inside the circle throughout, about a metre from
   its middle, and no arrow ever showed, because the pin went up with the user already inside
   a circle as wide as the room. So the arrow now goes on inside the circle to its middle,
-  called "the best guess", and stops a metre from it; a spot the phone touched keeps its
-  arrow whatever the signal says; and a pin next to the user goes up once the line-up is
+  called "the best guess", and stops a metre from it (none while the tool is heard loudly
+  from outside the circle); a spot the phone touched keeps its arrow whatever the signal says; and a pin next to the user goes up once the line-up is
   likely within 1.2 m at the tool (was 0.8, set when the pin was a spot), which replayed
   brings three of six recorded stretches' pins up after 13 to 16 s instead of 23 to 30 s.
   Research note, "Seventh room test".

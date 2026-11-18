@@ -212,12 +212,12 @@ namespace GP.Core.Ar
 
             double? distance = null, bearing = null;
             if (_pin.HasPin) distance = _path.DistanceTo(_pin.Pin, out bearing);
-            _reach.Look(_pin.HasPin, distance, _pin.RadiusMetres);
+            _reach.Look(_pin.HasPin, _pin.Pin, distance, _pin.RadiusMetres, _signal.CloseBy, _pin.IsTouchedSpot);
 
             ArFinderStatus shown;
             var issue = ArFinderIssue.None;
             if (_signal.Held) shown = ArFinderStatus.Found;
-            else if (_pin.HasPin) shown = _reach.Shown(_signal.CloseBy, _pin.IsTouchedSpot);
+            else if (_pin.HasPin) shown = _reach.Shown;
             else if (toolIssue != ArFinderIssue.None)
             {
                 shown = ArFinderStatus.NoPin;

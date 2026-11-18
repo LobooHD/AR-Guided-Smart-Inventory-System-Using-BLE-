@@ -42,9 +42,11 @@ and from there the user looks, with the phone's own signal saying only what it c
    the tool in 85 % of 91 looks (56 %, all and 87 % search by search); 1.5 m in 40 %.
    **UNVERIFIED** beyond those three searches, one room and one phone.
 2. The arrow leads to the circle and the headline counts the metres to its line. Inside the
-   circle, or with the tool heard loudly, the view says "Look around here", and the arrow
-   goes on to the circle's middle, called "the best guess", until the phone is within a metre
-   of it; there the arrow goes, the pin's small arrow goes and its beam fades. (As first
+   circle, or with the tool heard loudly, the view says "Look around here". Inside the circle
+   the arrow goes on to its middle, called "the best guess", until the phone is within a
+   metre of it; there the arrow goes, the pin's small arrow goes and its beam fades. Heard
+   loudly from outside the circle there is no arrow: the tool is then a few steps from the
+   phone, and the circle's middle is not. (As first
    built there was no arrow anywhere inside the circle. In a room as wide as the circle that
    left no arrow at all: in the first walk the pin went up with Salem already inside, and he
    asked for it back.)

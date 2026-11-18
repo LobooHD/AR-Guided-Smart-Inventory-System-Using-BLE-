@@ -118,6 +118,51 @@ namespace GP.Core.Tests
         }
 
         [Test]
+        public void AToolTheReceiversCannotPlaceGetsNoPinAndAReason()
+        {
+            var rig = ArFinderRig.WithAPin(out var sim);
+            var here = sim.Truth.ToSession(sim.PositionAt(30));
+
+            rig.PlaceTool(ArFinderRig.ToolSpot.X, ArFinderRig.ToolSpot.Z, room: "store");
+            rig.Positions.Rooms(new RoomPlan("store", "Store room", 0, 3, 0, 3, new RoomReceiver[0]));
+            rig.Frame(here.X, here.Z);
+            Assert.AreEqual(ArFinderStatus.NoPin, rig.State.Status);
+            Assert.AreEqual(ArFinderIssue.ToolInOtherRoom, rig.State.Issue);
+            Assert.AreEqual("Store room", rig.State.RoomName);
+            Assert.IsFalse(rig.State.HasPin);
+
+            rig.PlaceTool(ArFinderRig.ToolSpot.X, ArFinderRig.ToolSpot.Z, confidence: 0.1f);
+            rig.Frame(here.X, here.Z);
+            Assert.AreEqual(ArFinderIssue.ToolVague, rig.State.Issue);
+
+            rig.PlaceTool(ArFinderRig.ToolSpot.X, ArFinderRig.ToolSpot.Z, ageSeconds: 600);
+            rig.Frame(here.X, here.Z);
+            Assert.AreEqual(ArFinderIssue.ToolStale, rig.State.Issue);
+
+            rig.Positions.Fail(ArFinderRig.Tool);
+            rig.Frame(here.X, here.Z);
+            Assert.AreEqual(ArFinderIssue.CannotRead, rig.State.Issue);
+
+            // And back: a good place brings the pin back without a new walk.
+            rig.PlaceTool(ArFinderRig.ToolSpot.X, ArFinderRig.ToolSpot.Z);
+            rig.Frame(here.X, here.Z);
+            Assert.IsTrue(rig.State.HasPin);
+        }
+
+        [Test]
+        public void AToolNeverPlacedSaysSoOnceThatIsKnown()
+        {
+            var rig = new ArFinderRig();
+            rig.Frame(0, 0);
+            // Not yet answered: it doesn't claim the tool isn't placed while that is still loading.
+            Assert.AreEqual(ArFinderStatus.LiningUp, rig.State.Status);
+            rig.Positions.Send(null, ArFinderRig.Tool);
+            rig.Walk(ArFinderRig.AroundTheRoom(), 30);
+            Assert.AreEqual(ArFinderStatus.NoPin, rig.State.Status);
+            Assert.AreEqual(ArFinderIssue.ToolNotPlaced, rig.State.Issue);
+        }
+
+        [Test]
         public void AToolHoveringAroundVagueKeepsItsPin()
         {
             var rig = ArFinderRig.WithAPin(out var sim);

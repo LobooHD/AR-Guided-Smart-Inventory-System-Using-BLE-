@@ -108,7 +108,7 @@ namespace GP.Core.Ar
             return bearing > 0 ? "The circle is to your right" : "The circle is to your left";
         }
 
-        // To the circle's line, not its middle: the middle is no likelier than the rest of it.
+        // To the circle's line, not its middle: the promise is the circle, and the middle only the best guess in it.
         // To the half metre: the pin itself is only good to a metre or two.
         private static string ToTheCircle(ArFinderState state)
         {

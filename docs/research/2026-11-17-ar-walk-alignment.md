@@ -612,7 +612,7 @@ one; nearer the tool, with the small circle, it was very accurate.
 | The pin in the app | up at 31.9 s, 23 s after the camera began tracking, with the user 1.2 m from the tool and 1.6 m from the pin: inside the circle, so the view went straight to "Look around here" with no arrow |
 | The pin against the touched spot, replayed | 1.1 m when it went up, 1.0 to 1.1 m until the touch 11 s later; 0.7 to 1.5 m over the whole search. Inside the 2 m circle in every look |
 | The receivers' fix of the tool | (0.9 to 1.3, 3.0 to 4.0), confidence 0.32 to 0.61 |
-| The phone's reading of the tool | median -49 dBm within 0.6 m of it, -55 at 0.6 to 1.2 m, -56 at 1.2 to 2 m, -62 at 2 to 3 m |
+| The phone's reading of the tool, whole recording | median -49 dBm within 0.6 m of it, -55 at 0.6 to 1.2 m, -56 at 1.2 to 2 m, -62 at 2 to 3 m (before the first touch only: -47, -54, -53, -64; the validating agent's figures) |
 | After the touch | the pin is the touched spot with its half-metre circle, and the arrow led to it; the headline changed between "Look around here" and the distance eight times in 25 s (68.6 to 93.4 s), from the reading crossing the loud level and the phone crossing the small circle's line (not told apart here) |
 
 - **The circle held the tool.** One search; it says nothing new about how often it will.
@@ -621,6 +621,23 @@ one; nearer the tool, with the small circle, it was very accurate.
   worded as "the best guess", and stops a metre from it (`ArFinderTuning.ArrowStopsMetres`,
   **UNVERIFIED** as a number): nearer than the pin's own error the direction says nothing, and
   that last metre is where the sixth test's user was held.
+- **How wrong that arrow is.** The bearing to the pin against the bearing to the touched spot,
+  by the camera's distance to the pin, median (90th percentile), the validating agent's
+  figures from the recordings (its own scripts, 2026-11-18):
+
+  | Search | 2 to 3 m from the pin | 1 to 2 m | under 1 m |
+  |---|---|---|---|
+  | Fifth (16:52) | 7° (8°) | 13° (16°) | 78° (125°) |
+  | Sixth (17:32) | 44° (56°) | 88° (156°) | 110° (171°) |
+  | Seventh (18:22) | 22° (27°) | 40° (49°) | 43° (54°) |
+
+  So inside the circle the arrow is a rough side of the room, not a direction, and in the
+  sixth test it was a quarter turn off. It is there because Salem asked for it, and it is
+  worded as a guess; the agent's own advice was to stop it at 2 m.
+- **Heard loudly from outside the circle, there is no arrow.** The reading then says the tool
+  is within a few steps of the phone, and the circle's middle is 2 m off or more: in the
+  second search's second stretch the user stood 0.3 to 0.9 m from the tool with the pin 2.2
+  to 2.6 m away (the plan check's figures).
 - **A loud signal no longer changes the headline for a spot the phone touched.** The touched
   spot says more than "within a few steps". **UNVERIFIED** how much of the flicker above it takes away.
 - **The wait for the pin.** A pin next to the user had to be likely within 0.8 m at the tool,

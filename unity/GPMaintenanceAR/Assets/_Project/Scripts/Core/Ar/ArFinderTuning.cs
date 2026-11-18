@@ -74,7 +74,10 @@
         /// phone is this near it (metres). Nearer, the direction turns with every step and says
         /// nothing: the pin itself is a metre or two off. Salem asked for the arrow inside the
         /// circle after the first walk with the zone (18 November, 18:22), where the pin went up
-        /// with him already inside it and no arrow ever showed. UNVERIFIED as a number.
+        /// with him already inside it and no arrow ever showed. Between one and two metres from
+        /// the pin the arrow was 13, 40 and 88 degrees off the tool at the median in the three
+        /// searches that reached it, and 43 to 110 within a metre (research note, "Seventh room
+        /// test"). UNVERIFIED as a number.
         /// </summary>
         public const double ArrowStopsMetres = 1.0;
 
