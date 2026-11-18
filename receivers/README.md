@@ -39,12 +39,15 @@ board waits up to 3 s after joining for an announcement before falling back). A 
    the service works out how loud a board is at 1 m and how the signal fades, and saves it at the
    top of `rooms.json` as `boards`. From then on, any room set to `"layout": "auto"` (on the
    setup page or in `rooms.json`) is measured by the boards themselves: tape them high in the
-   corners in order, r1 front-left then r2, r3, r4 clockwise seen from the door, plug them in,
+   corners in order (stand at the door looking in: r1 front-left, r2 front-right, r3 back-right,
+   r4 back-left), plug them in,
    and within a minute the room's width, depth and corners follow their signals (`GET /layout`
    shows the fit). Expect the size to be right to about a metre; a taped room is better when
    there is time for a tape. A board off its corner shows as a bad fit in the log and on the
    dashboard. The order is the one thing the boards can't tell: r1 and r2 swapped mirrors the
-   whole map, so write each board's number on it and tape them in order.
+   whole map, so write each board's number on it and tape them in order. A mirrored map still
+   places tools the same distance from every board, so nothing here shows it, but the phone's
+   camera view can never line such a room up (found in the home room, 2026-11-18).
 6. **Lay the room out, in the room.** Open `http://localhost:8787/setup` on the laptop running
    the service (only that laptop can; the rest of the Wi-Fi gets a refusal). Measure the room
    with a tape, type its width and depth, and pick each board's corner as seen from the door.

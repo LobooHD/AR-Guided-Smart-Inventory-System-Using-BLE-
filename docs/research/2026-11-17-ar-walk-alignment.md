@@ -389,6 +389,60 @@ What follows from it:
 - **The camera's map was unsteady** in this search, ten forgets in 67 s. **UNVERIFIED** why
   (the phone was low on memory; the marks' 0.3 m and 5 degrees may also be too tight).
 
+## Fourth room test, 2026-11-18 (home room): a measuring walk, and a mirrored map
+
+No search: Salem was asked to stand about 15 s under each board and then hold the phone to the
+tool, so the camera's path could be set against known spots. Recording
+`walk-20261118-155444.csv` (project files, `ar-pin/walks/`), same APK (`6e9dd81`), 181 s. The
+camera's map held from 2047.5 s to a 3.7 m jump at 2193.8 s (one "lost" at 2077.9 s moved the
+pose 0.01 m), so the four stands before the jump are in one camera frame; the touch came after
+it. Numbers were worked out with throwaway scripts on 2026-11-18; levels are the ones in the
+recording's fits, which already carry `hearsLowDb`.
+
+| Stand | Camera's clock, s | Camera (x, z) | r1 | r2 | r3 | r4 | Receivers' fit of the phone (mean) | Phone's reading of the tool |
+|---|---|---|---|---|---|---|---|---|
+| A | 2050.7 to 2079.3 | (1.25, 1.08) | -74 | -71.5 | -73 | -72 | (2.03, 3.03) | -63 |
+| B | 2082.9 to 2114.8 | (2.82, -0.83) | -62 | -69 | -72 | -78 | (1.49, 1.71) | -65 |
+| C | 2121.6 to 2161.0 | (5.76, 1.47) | -73.5 | **-53** | -68.5 | -72.5 | (2.71, 1.77) | -71 |
+| D | 2171.8 to 2192.0 | (3.82, 3.10) | **-60** | -77 | -75 | -85 | (0.43, 1.03) | -70 |
+| touch | 2197.6 to 2227.3 | after the jump | -63.5 | -59.5 | -60 | -71.5 | (2.50, 2.63) | -36 |
+
+- **Where Salem stood.** C is under r2 and D is under r1: each hears its board 15 dB or more
+  above every other, at the level the model gives for a board 1.1 m overhead. The camera puts
+  C and D 2.53 m apart (the boards are 3.04 m apart), A 3.27 m from D and B 3.73 m from C. So A
+  and B were about mid-room along its length, near the two long walls, not under r4 and r3.
+  **UNVERIFIED** why (Salem has not been asked).
+- **The map looks mirrored.** With C under r2 and D under r1, the room has to lie on A's and
+  B's side of the line from D to C. Seen from above (Unity's x to the right, z ahead), that
+  puts r1 on the left for someone facing the r1/r2 wall from inside. The map (`rooms.json`: r1
+  x 0.30, r2 x 3.34, the room at z > 0) puts it on the right. `RoomAlignment` turns and shifts
+  the room and cannot flip it, so with a mirrored map no walk lines up. Replayed through
+  `WalkAligner` as built: with the map as it is, the line-up at 2191.7 s puts r2 0.3 m from C
+  and r1 5.2 m from D, outside any room that holds the walk; with x replaced by 3.89 - x in
+  every fit, it puts r1 0.4 m from D and r2 0.3 m from C (0.4 and 0.8 m when the stand before
+  the "lost" is kept). Salem's own message of 2026-10-28, sent with a photo of that wall,
+  agrees: "R1 is to the left and r2 is on the right" (found by the laptop's session on
+  2026-11-18). The boards were placed on the map by hand that day with r1 called "front-left"
+  at x near 0, and nobody checked which way x ran (the laptop session's account).
+  The earlier searches could not tell: they stayed within a metre or two of the tool, where the
+  fits' own error is as large as the walk, and the tool sits near the middle of the room's
+  width, where a mirrored map moves the pin least.
+- **How far the fits are from the truth** (taking the mirrored reading): about 0.7 m at D, 1.5 m
+  at C, 1.6 to 2.2 m at A and 2.4 m at B, each pulled toward the middle of the room. The far
+  boards hear the phone 10 to 16 dB louder than the model's exponent of 3.5 gives (r3 from under
+  r2: -68.5 measured, -85 modelled), which is what pulls a fit inward.
+- **The tool.** The touch is in a new camera frame, so it does not say where the tool is in the
+  first one. Carried across the jump by the pose and the facing either side of it, it comes to
+  about (3.4, 0.1); the mirrored line-up draws the tool at (2.8, 0.5), 0.7 m away, and the
+  phone's own readings along the walk fit best at x 2.5 to 5.1, z 0 to 0.8. Rough, all three.
+- **What follows.** The map is to be flipped on the laptop (x becomes 3.89 - x for the four
+  boards; asked of the laptop's session 2026-11-18, **UNVERIFIED** here that it is live). Every
+  room x in this note and in the notes of 28 October is in the mirrored map. The two recordings
+  kept as tests (`Tests/EditMode/Walks/`) are too: what they show about the pin's rule holds,
+  what they seemed to show about accuracy does not. No search has run on a right map yet.
+- **The camera's map.** Besides the 3.7 m jump there was a 0.4 m step at 2191.9 s that the
+  watch let through. Not looked into.
+
 ## To measure in the room (first test)
 
 1. Record walks with the AR screen open (camera path, each document as it arrives, each fit's

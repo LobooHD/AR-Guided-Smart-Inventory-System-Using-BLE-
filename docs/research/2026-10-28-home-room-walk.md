@@ -11,6 +11,13 @@ and r2 at (3.34, 0), from Salem's tape later the same evening (read on the lapto
 2026-11-18 by the session working there; not checked from here). The rows below are left as
 they were measured and written; the -58 dBm / 3.5 model was fitted with the old positions.
 
+**Mirrored, found 2026-11-18:** the map these positions are in runs x the wrong way. Facing the
+r1/r2 wall from inside the room, r1 is on the left (Salem, 2026-10-28, with a photo; the
+measuring walk of 2026-11-18 agrees), and the map puts it on the right. The service cannot
+see this: every distance is the same either way. The phone's camera can, and could not line
+the room up. Every x on this page reads right as 3.89 - x. See
+[the walk alignment note](2026-11-17-ar-walk-alignment.md), "Fourth room test".
+
 One beacon (`9DD3C467-8A71-4F61-9CCE-B5F011ACA86C`, major 1, minor 1), 30 s per spot, about 29
 `/readings` samples per board, medians in dBm ("-" = board not heard). Fixes from the
 service's own `locate()`. Times are UTC.

@@ -71,6 +71,11 @@ on a tool's page the beacon's signal finishes the last metre.
   in all three recordings the receivers' track of the phone moves only 0.34 to 0.64 as far as
   the phone and the camera's path explains 16 to 48 % of it, so the line-up has little to go
   on. Not fixed; see the research note, "Third room test".
+  A measuring walk the same day found why: the home room's map was laid out mirrored (r1 and
+  r2 the other way round from the real wall), and the camera view can turn and shift a room
+  but not flip it. With the map flipped, the walk's line-up puts r1 and r2 0.3 to 0.8 m from
+  where the phone stood under them. The fix is the room's map on the laptop, not the app;
+  research note, "Fourth room test".
 - Locating: a phone's document also says when it was written on a clock that never steps
   (`sentSteady`, `run`), how far back a fit looks (`windowMs`) and what each fit was made from
   (`b`: every board's signal and its age); a room's plan carries the boards' heights (`y`) and
