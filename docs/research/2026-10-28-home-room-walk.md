@@ -5,6 +5,12 @@ co-developer remounted them high: r1 (0.70, 0) y 2.27, r2 (3.20, 0) y 2.23, r3 (
 y 2.31, r4 (0, 6.01) y 2.39. r1/r2 x are estimates; r3/r4 z come from Salem's board-to-board
 tape (r2-r3 about 5.97 m, r1-r4 about 6.05 m).
 
+**Correction, 2026-11-18:** the r1/r2 x values above (0.70 and 3.20) and the S1/S1b/S2/S2b
+spots built on them were estimates. The live `rooms.json` on the laptop has r1 at (0.30, 0)
+and r2 at (3.34, 0), from Salem's tape later the same evening (read on the laptop on
+2026-11-18 by the session working there; not checked from here). The rows below are left as
+they were measured and written; the -58 dBm / 3.5 model was fitted with the old positions.
+
 One beacon (`9DD3C467-8A71-4F61-9CCE-B5F011ACA86C`, major 1, minor 1), 30 s per spot, about 29
 `/readings` samples per board, medians in dBm ("-" = board not heard). Fixes from the
 service's own `locate()`. Times are UTC.

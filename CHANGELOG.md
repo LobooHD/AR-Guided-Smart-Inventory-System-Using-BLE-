@@ -67,6 +67,10 @@ on a tool's page the beacon's signal finishes the last metre.
   `Tests/EditMode/Walks/`). A fault while a map mark is asked for now counts as a refusal
   instead of being thrown again every frame, and a mark still awaited when a search ends no
   longer holds up the marks of the next.
+  A third search on 18 November showed the pin drawn where the user walks, not at the tool:
+  in all three recordings the receivers' track of the phone moves only 0.34 to 0.64 as far as
+  the phone and the camera's path explains 16 to 48 % of it, so the line-up has little to go
+  on. Not fixed; see the research note, "Third room test".
 - Locating: a phone's document also says when it was written on a clock that never steps
   (`sentSteady`, `run`), how far back a fit looks (`windowMs`) and what each fit was made from
   (`b`: every board's signal and its age); a room's plan carries the boards' heights (`y`) and

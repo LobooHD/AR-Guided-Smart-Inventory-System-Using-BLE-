@@ -329,6 +329,66 @@ What it says:
 - **Step 3 has nothing to work with here either**: the phone's reading tells "against the tool"
   from "not", and nothing in between.
 
+## Third room test, 2026-11-18 (home room): the pin stands where the user walks
+
+Test APK from `6e9dd81` (the 0.8 m rule, before the review's fixes). One recording,
+`walk-20261118-153638.csv` (in the project's files under `ar-pin/walks/`), 131 s, 44 m walked.
+Salem's account: he walked between r1 and r2, the tool sat on the coffee table in the middle
+of the room as before, and the pin kept being drawn between r1 and r2, where he walked. He
+touched the tool at the end (1086.4 s). Numbers are from the three recordings, worked out with
+throwaway scripts on 2026-11-18; the laptop's figures are that session's report.
+
+| What | Value |
+|---|---|
+| The receivers' fix of the tool | x 2.05 to 2.77, z 1.91 to 3.08 in the recording; never nearer the r1/r2 wall than z 1.68 in the laptop's log of the whole 19 minutes the phone was heard |
+| The receivers' fits of the phone | 230, mean (2.47, 3.24), z 1.71 to 4.79: mid-room throughout |
+| Each board's level for the phone (with `hearsLowDb`) | medians r1 -68, r2 -68, r3 -62.5, r4 -73.5 dB: the far board r3 is the loudest |
+| The camera's map | moved (the marks) six times and jumped 1.0 to 1.6 m five times, eleven forgets between 1014 and 1081 s; the app's log has two "low memory" lines |
+| The pin | up 14 to 17 s after each of the three longer stretches began ("shown Close") |
+
+**The receivers' fits of the phone barely follow the phone, in all three recordings.** Each fit
+beside the camera's mean spot over its four seconds, per stretch of one camera map:
+
+| Stretch | Camera's spread | Best scale | Left over: scaled / rigid / fits taken as one point | Explained by the camera path |
+|---|---|---|---|---|
+| 17 Nov 19:59, 152 to 311 s | 1.21 m | 0.34 | 0.95 / 1.24 / 1.03 m | 16 % |
+| 17 Nov 20:28, 136 to 208 s | 0.70 m | 0.64 | 0.92 / 0.96 / 1.02 m | 19 % |
+| 17 Nov 20:28, 208 to 254 s | 0.98 m | 0.53 | 0.70 / 0.83 / 0.87 m | 36 % |
+| 18 Nov 15:36, 961 to 1014 s | 0.72 m | 0.45 | 0.68 / 0.79 / 0.75 m | 18 % |
+| 18 Nov 15:36, 1050 to 1081 s | 0.88 m | 0.38 | 0.35 / 0.65 / 0.49 m | 48 % |
+
+"Best scale" is how far the fits move for each metre the camera moves when a turn, a shift
+and a scale are fitted; "rigid" is a turn and a shift only, which is what `WalkAligner` fits.
+In three of the five stretches the rigid lay-over leaves more than taking every fit as the
+same point. So the line-up carries little more than "the middle of the walk is where the
+middle of the fits is", the fits sit mid-room, the tool sits mid-room, and the pin is drawn
+near the middle of wherever the user walks.
+
+What follows from it:
+
+- **The 0.10 to 0.35 m of the second test was not accuracy.** Salem walked around the tool
+  there, so the middle of his walk and the tool were the same place. This corrects the first
+  bullet of the second test above. The pin rule (0.8 m) is honest about the line-up's own
+  claim, but the claim rests on a track that does not carry the phone's place.
+- **It is not the lag.** With the lag scanned from -2 to 10 s the best match is at -1 to 0.8 s
+  in every stretch (`LagSeconds` is 0.8).
+- **The raw board levels say mid-room too.** Fitting the room's place directly to each board's
+  level with a path-loss model (-57 dBm at 1 m, exponent 3.5, boards as on the laptop: r1
+  (0.30, 0), r2 (3.34, 0), r3 (3.89, 5.93), r4 (0, 6.01)) and a shadow behind the phone's
+  facing puts the walk of this search at room (3.1, 3.4) and (2.7, 3.0). Each board's level
+  does change with the camera's place (3 to 10 dB a metre; the place explains 14 to 83 % of a
+  board's spread, most for r3), and in three of five stretches the directions in which the
+  four boards get louder fit the room as seen from its middle, with r1 and r2 about 25 degrees
+  apart. **UNVERIFIED** which is true: the boards hear the phone wrongly at the r1/r2 wall
+  (on 28 October a beacon held between r1 and r2 read r1 -70, r2 -81, r3 -70, r4 -81), or
+  Salem walked somewhere else than the wall the plan calls r1/r2. A walk with stops under each
+  board is asked for to settle it.
+- **The phone's own reading of the tool** falls from -51 to -55 dBm (medians) within a metre to
+  -60 to -66 at 1.5 to 2.5 m in the second test's two stretches; a path-loss fit along the
+  camera's path was 0.5 to 2.3 m off the touched spot. Not enough to place the tool.
+- **The camera's map was unsteady** in this search, eleven forgets in 67 s. **UNVERIFIED** why
+  (the phone was low on memory; the marks' 0.3 m and 5 degrees may also be too tight).
+
 ## To measure in the room (first test)
 
 1. Record walks with the AR screen open (camera path, each document as it arrives, each fit's
