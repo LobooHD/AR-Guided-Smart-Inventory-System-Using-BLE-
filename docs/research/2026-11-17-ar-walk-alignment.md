@@ -556,7 +556,7 @@ look per document, looks with a pin up before the touch:
   correlations, 2026-11-18).
 - So the circle has a floor of 2 m (`ArFinderTuning.ZoneMetres`). **UNVERIFIED** beyond these
   three searches: the looks of one search are much alike, so this is about three samples, in
-  one room with one phone. 2.5 m would hold every look, and is the whole width of this room.
+  one room with one phone. 2.5 m would hold every look: a circle 5 m across in a room 3.89 m wide.
 
 **The phone's own reading of the tool**, against the camera's distance to the touched spot,
 the same three searches (3,450 readings; the app's smoothed reading, about 8 a second):

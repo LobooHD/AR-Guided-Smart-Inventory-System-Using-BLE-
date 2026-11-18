@@ -6,7 +6,7 @@ namespace GP.AR
     /// <summary>
     /// The arrow that floats in front of the camera and points along the floor at the pin: the
     /// thing to follow. It glows and beats harder the stronger the phone itself hears the tool's
-    /// beacon, so it gets livelier as the tool gets near. There is no arrow without a pin: one
+    /// beacon, so it gets livelier on the way to the circle. There is no arrow without a pin: one
     /// pointing straight ahead would look like a direction. And none once the pin has nothing
     /// more to say (inside its circle, or with the tool heard loudly): in the room test of
     /// 18 November it held the user on the pin's spot, 1.8 m from the tool, for two minutes.

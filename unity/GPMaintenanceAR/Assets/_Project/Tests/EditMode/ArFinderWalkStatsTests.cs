@@ -25,7 +25,7 @@ namespace GP.Core.Tests
             public string Route, Config;
             public ulong Seed;
             public int Drops;
-            public double WorstRatio;
+            public double WorstRatio, WorstMetres;
             public bool HasPinAtEnd;
         }
 
@@ -43,7 +43,10 @@ namespace GP.Core.Tests
             {
                 var s = rig.State;
                 if (s.HasPin)
+                {
                     result.WorstRatio = Math.Max(result.WorstRatio, driver.PinError / s.PinRadiusMetres);
+                    result.WorstMetres = Math.Max(result.WorstMetres, driver.PinError);
+                }
                 else if (hadPin) result.Drops++;
                 hadPin = s.HasPin;
             });
@@ -68,6 +71,12 @@ namespace GP.Core.Tests
             var bad = all.Where(x => x.WorstRatio > 2.5).ToList();
             Assert.AreEqual(0, bad.Count, "runs with a pin more than 2.5 radii from the truth at some moment: " +
                 string.Join("; ", bad.Select(x => $"{x.Route}/{x.Config}/{x.Seed} {x.WorstRatio:0.0}")));
+            // In metres too, now that the circle is never small: at its worst moment a pin was
+            // 2.7 m off with the noise as measured (1.8 m with the body's shadow, 1.2 m at half
+            // the noise) and 4.9 m at twice the noise.
+            var far = all.Where(x => x.WorstMetres > (x.Config == "noise x2" ? 5.5 : 3.0)).ToList();
+            Assert.AreEqual(0, far.Count, "runs with a pin too many metres from the truth at some moment: " +
+                string.Join("; ", far.Select(x => $"{x.Route}/{x.Config}/{x.Seed} {x.WorstMetres:0.0} m")));
         }
 
         [Test]

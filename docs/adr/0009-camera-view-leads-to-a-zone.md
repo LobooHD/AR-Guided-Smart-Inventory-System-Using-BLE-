@@ -33,7 +33,7 @@ hardware (UWB), both declined before.
 
 ## Decision
 
-**The camera view promises a zone: a circle about 4 m across that most likely holds the tool,
+**The camera view promises a zone: a circle at least 4 m across that most likely holds the tool,
 and from there the user looks, with the phone's own signal saying only what it can.**
 
 1. A pin the receivers placed has a circle of at least 2 m radius (`ArFinderTuning.ZoneMetres`).
