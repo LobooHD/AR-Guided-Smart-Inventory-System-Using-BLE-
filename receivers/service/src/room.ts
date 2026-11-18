@@ -52,7 +52,8 @@ export type Room = {
   model: SignalModel;
   /**
    * "auto": the boards measure the room (layout.ts) and bounds and receivers follow them, with
-   * the boards taped in the corners in order (r1 front-left, then clockwise from the door).
+   * the boards taped in the corners in order (from the door looking in: r1 front-left, r2
+   * front-right, r3 back-right, r4 back-left).
    * "measured" (the default): bounds and receivers are what the setup page or this file says.
    */
   layout?: "auto" | "measured";

@@ -76,6 +76,9 @@ on a tool's page the beacon's signal finishes the last metre.
   but not flip it. With the map flipped, the walk's line-up puts r1 and r2 0.3 to 0.8 m from
   where the phone stood under them. The fix is the room's map on the laptop, not the app;
   research note, "Fourth room test".
+- Locating: the setup page and README name each board's corner (from the door looking in: r1
+  front-left, r2 front-right, r3 back-right, r4 back-left) instead of "clockwise from the
+  door", which reads either way round and gives a mirrored map when read the wrong way.
 - Locating: a phone's document also says when it was written on a clock that never steps
   (`sentSteady`, `run`), how far back a fit looks (`windowMs`) and what each fit was made from
   (`b`: every board's signal and its age); a room's plan carries the boards' heights (`y`) and

@@ -1,7 +1,8 @@
 // The boards measure the room themselves. Each board broadcasts as a beacon (major 3, minor =
 // its number), so every board hears the other three. With the boards in the four corners (each
 // keeps the corner it is nearest on the plan, so the setup page's corner choice holds; by
-// default r1 front-left, then r2, r3, r4 clockwise seen from the door), six board-to-board
+// default, from the door looking in, r1 front-left, r2 front-right, r3 back-right, r4 back-left),
+// six board-to-board
 // signals give the room's width and depth. Two numbers have to be known beforehand: how loud a
 // board reads 1 m from another, and how fast the signal fades (signal strength alone can't tell
 // a small room with quiet boards from a big one with loud boards). Both are measured once, in a
