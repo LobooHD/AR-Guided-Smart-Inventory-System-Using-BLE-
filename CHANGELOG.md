@@ -79,9 +79,10 @@ on a tool's page the beacon's signal finishes the last metre.
   The first search on the flipped map (18 November, 16:52) put the pin 0.4 m from the tool
   with the user 2.6 m away and kept it within 0.6 m to the end, with no reset of the camera's
   map. It also took 54 s to come up and said "Close" from 2.6 m. So a pin now goes up from
-  further away once it is likely within three quarters of the way (was half): 21 s into that
-  search instead of 52 s, 0.8 m off at 2.8 m away. And "Close" by the phone's own signal needs
-  -54 dBm or louder, not the plugin's "close", which read from 2 to 3 m away 85 % of the time.
+  further away once it is likely within three quarters of the way (was half): replayed, 25 s
+  into that search instead of 56 s, 0.8 m off with the user 2.3 m from the tool. And "Close"
+  by the phone's own signal needs -54 dBm or louder (and holds down to -58), not the plugin's
+  "close", which read from 2 to 3 m away 85 % of the time.
   The four recordings are played in `RecordedWalkTests`, the earlier ones with x turned round
   as the room is drawn now. Research note, "Fifth room test".
 - Locating: the setup page and README name each board's corner (from the door looking in: r1

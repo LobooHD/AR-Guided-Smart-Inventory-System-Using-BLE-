@@ -39,10 +39,10 @@
         /// From further away the pin may be off by this share of the way to the tool: across a
         /// room a rough pin still shows which way to walk, and it sharpens as the user walks to
         /// it. Set from the first search on a room map drawn the right way round (home room,
-        /// 18 November, Tests/EditMode/Walks): at a half the pin went up 52 s into the search,
-        /// 0.4 m from the tool; at three quarters it goes up 21 s in, 0.8 m off with the user
-        /// 2.8 m away, and is within 0.6 m by the time the user is there. One search: UNVERIFIED
-        /// beyond it.
+        /// 18 November, Tests/EditMode/Walks), replayed: at a half the pin went up 56 s after the
+        /// camera's first pose, 0.4 m from the tool; at three quarters it goes up after 25 s,
+        /// 0.8 m off with the user 2.3 m from the tool, and is within 0.6 m by the time the user
+        /// is there. One search: UNVERIFIED beyond it.
         /// </summary>
         public const double PinShareOfTheWay = 0.75;
 
@@ -75,6 +75,14 @@
         /// from 2 to 3 m. UNVERIFIED for another phone or beacon.
         /// </summary>
         public const int CloseBySignalDbm = -54;
+
+        /// <summary>
+        /// Once it has said "close", the reading goes on saying so down to this (dBm). Over the
+        /// five recordings of 17 and 18 November the headline's "close" by signal changed 57
+        /// times with one level and 45 with this one, and holds 95 % of the time within 0.6 m
+        /// (89 % with one level), for 9 % from 2 to 3 m (4 %).
+        /// </summary>
+        public const int CloseBySignalUntilDbm = -58;
 
         /// <summary>"Close" by the signal stays this long after the beacon last read that loud (seconds).</summary>
         public const double CloseHeldSeconds = 2;

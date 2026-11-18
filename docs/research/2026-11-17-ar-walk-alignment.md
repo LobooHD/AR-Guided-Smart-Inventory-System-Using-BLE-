@@ -472,14 +472,17 @@ the tool steady at (0.8, 2.9), off its usual table.
 - **The flip is what was wrong.** Same room, same boards, same app code as the third search
   three hours before, where the pin followed the user.
 - **The wait.** The pin stayed down until the line-up's own figure fell under half the way to
-  it. `PinShareOfTheWay` is now 0.75: replayed, the pin goes up 21 s in, 0.8 m off with the
-  user 2.8 m away. One search; the line-up's figure was pessimistic here and is not always
-  (next point).
+  it. `PinShareOfTheWay` is now 0.75: replayed (one look per document), the pin goes up 25 s
+  after the camera's first pose where a half gives 56 s, 0.8 m off with the user 2.3 m from
+  the tool. One search; the line-up's figure was pessimistic here and is not always (next
+  point).
 - **Not every stretch is good on the right map.** The second search of 17 November, replayed
   with x turned round, has the pin 0.3 m off when it goes up in its first stretch and 1 m off
   by that stretch's end; in its second stretch (47 s after a map move, pacing within a metre
-  of the tool) the room's turn swings through half a circle and the pin stands 1.6 to 2.2 m
-  off while the line-up claims 0.8 m. Not fixed. The fits of a phone standing at the tool are
+  of the tool) the room's turn swings through half a circle and the pin stands up to 2.5 m
+  off with the user at the tool while the line-up claims 0.8 m; at 0.75 a first pin also goes
+  up there 12 s in, 2.0 m off from 4.2 m away (the line-up's own figure then: 1.75 m). Not
+  fixed; `RecordedWalkTests` holds both stretches to no worse than this. The fits of a phone standing at the tool are
   themselves 1.5 to 2 m out (last row of the table), so a walk that never leaves the tool has
   little to line up with.
 - **"Close" by the signal.** Against the touched spot in three stretches (this search and the
@@ -487,7 +490,8 @@ the tool steady at (0.8, 2.9), off its usual table.
   88 % from 1.2 to 3 m. The smoothed strength at -54 dBm or louder is 71 % within 0.6 m, 39 %
   from 0.6 to 1.2 m, 9 % from 1.2 to 2 m and none of 358 readings from 2 to 3 m. The camera
   view now uses that (`ArFinderTuning.CloseBySignalDbm`). **UNVERIFIED** for another phone,
-  beacon or room.
+  beacon or room. Once said, "close" holds down to -58 dBm (`CloseBySignalUntilDbm`): over
+  the five recordings the reading then changes 45 times where one level gives 57.
 
 ## To measure in the room (first test)
 

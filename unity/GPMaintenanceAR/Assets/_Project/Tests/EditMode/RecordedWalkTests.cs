@@ -113,7 +113,7 @@ namespace GP.Core.Tests
         {
             var stretch = Play(SearchOnTheRightMap).Single();
             var first = stretch.Looks.First(l => l.WentUp);
-            // At a half of the way (the rule before) it took 52 s; the user was 2.8 m off and waiting.
+            // At a half of the way (the rule before) it took 56 s; the user was 2.3 m from the tool and waiting.
             Assert.Less(first.At - stretch.From, 30);
             Assert.Greater(first.Away, ArFinderTuning.CloseUntilMetres);
             Assert.Less(first.Pin.DistanceTo(stretch.Touched.Value), 1.0);
@@ -177,6 +177,22 @@ namespace GP.Core.Tests
                     Assert.Less(look.Pin.DistanceTo(stretch.Touched.Value), 0.5, $"at {look.At:0.0}");
                 }
             Assert.Greater(nextToTheUser, 0);
+        }
+
+        [Test]
+        public void InTheSecondSearchThePinAtTheToolIsNoWorseThanItWas()
+        {
+            // Not good, and not hidden. Played on the room as it is drawn now, the first stretch
+            // has the pin up to 1.2 m off with the user at the tool, and the second (47 s after
+            // the camera's map moved, pacing within a metre of the tool) up to 2.5 m, where the
+            // line-up says 0.8 m. Kept so that a change which makes either worse shows.
+            var stretches = Play(SecondSearch);
+            double Worst(Stretch stretch) => stretch.Looks
+                .Where(l => l.Up && l.Camera.DistanceTo(stretch.Touched.Value) < 1.0)
+                .Max(l => l.Pin.DistanceTo(stretch.Touched.Value));
+            Assert.AreEqual(2, stretches.Count);
+            Assert.Less(Worst(stretches[0]), 1.3);
+            Assert.Less(Worst(stretches[1]), 2.7);
         }
 
         [Test]

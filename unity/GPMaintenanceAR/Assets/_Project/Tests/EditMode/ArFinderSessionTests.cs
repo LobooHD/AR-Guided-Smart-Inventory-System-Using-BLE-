@@ -135,6 +135,19 @@ namespace GP.Core.Tests
             rig.Hear(BeaconProximity.Close, ArFinderTuning.CloseBySignalDbm);
             rig.Frame(0, 4.0);
             Assert.AreEqual(ArFinderStatus.Close, rig.State.Status);
+
+            // A little quieter keeps it, so a reading at the line doesn't flip the headline; quieter than that lets go.
+            rig.Hear(BeaconProximity.Close, ArFinderTuning.CloseBySignalUntilDbm);
+            rig.Frame(0, 4.0, afterSeconds: ArFinderTuning.CloseHeldSeconds + 1);
+            Assert.AreEqual(ArFinderStatus.Close, rig.State.Status);
+            rig.Hear(BeaconProximity.Close, ArFinderTuning.CloseBySignalUntilDbm - 1);
+            rig.Frame(0, 4.0, afterSeconds: ArFinderTuning.CloseHeldSeconds + 1);
+            Assert.AreEqual(ArFinderStatus.Guiding, rig.State.Status);
+
+            // No reading at all is not a loud one.
+            rig.Hear(BeaconProximity.Close, 0);
+            rig.Frame(0, 4.0);
+            Assert.AreEqual(ArFinderStatus.Guiding, rig.State.Status);
         }
 
         [Test]

@@ -13,6 +13,7 @@ namespace GP.Core.Ar
         private double _againstAt = double.NegativeInfinity;
         private double _againstSince = double.PositiveInfinity;
         private double _closeAt = double.NegativeInfinity;
+        private bool _loud;
 
         public bool Heard { get; private set; }
 
@@ -49,7 +50,11 @@ namespace GP.Core.Ar
             else _againstSince = double.PositiveInfinity;
             Against = now - _againstSince >= ArFinderTuning.AgainstSeconds;
             Held = now - _againstAt <= ArFinderTuning.HeldSeconds;
-            if (Proximity == BeaconProximity.Immediate || (Heard && Rssi >= ArFinderTuning.CloseBySignalDbm)) _closeAt = now;
+            // Louder than the first level to begin with, no quieter than the second to go on: a
+            // reading that hovers at one level would otherwise flip the headline every few seconds.
+            // Zero and above is the radio saying it has no reading, not a loud one.
+            _loud = Heard && Rssi < 0 && Rssi >= (_loud ? ArFinderTuning.CloseBySignalUntilDbm : ArFinderTuning.CloseBySignalDbm);
+            if (Proximity == BeaconProximity.Immediate || _loud) _closeAt = now;
             CloseBy = now - _closeAt <= ArFinderTuning.CloseHeldSeconds;
         }
 
@@ -57,7 +62,7 @@ namespace GP.Core.Ar
         {
             _againstAt = _closeAt = double.NegativeInfinity;
             _againstSince = double.PositiveInfinity;
-            Heard = Against = Held = CloseBy = false;
+            Heard = Against = Held = CloseBy = _loud = false;
             Strength = 0;
             Rssi = 0;
             Proximity = BeaconProximity.Unknown;
