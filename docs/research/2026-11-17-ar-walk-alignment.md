@@ -449,6 +449,46 @@ recording's fits, which already carry `hearsLowDb`.
 - **The camera's map.** Besides the 3.7 m jump there was a 0.4 m step at 2191.9 s that the
   watch let through. Not looked into.
 
+## Fifth room test, 2026-11-18 (home room): the first search on the map drawn the right way
+
+The map was flipped on the laptop at 16:15:47; test APK from `f1d8c5c`, installed 16:22.
+Recording `walk-20261118-165249.csv` (project files, `ar-pin/walks/`; kept as
+`Tests/EditMode/Walks/home-room-2026-11-18-1652.csv`), 120 s, 35 m walked. Salem paced along
+the r1/r2 wall for 55 s, walked to the tool and stood within a step of it from 90 s on; the
+phone read "immediate" at 126.6 to 127.2 s with the camera at (-0.24, 2.07), which is taken
+as the tool's place (good to perhaps 0.3 m: the touch was short). The laptop's session had
+the tool steady at (0.8, 2.9), off its usual table.
+
+| What | Value |
+|---|---|
+| The camera's map | one map throughout: no jump, no move, one loss of 0.6 s |
+| The pin in the app | up at 80.7 s, 54.5 s after the camera began tracking, the user 2.6 m from it |
+| The pin against the touched spot, replayed | 0.9 m off at 16 s, 0.6 m at 32 s, 0.4 m when it went up, 0.3 to 0.6 m from then to the end |
+| The line-up's own figure for its error at the tool | 1.4 m at 16 s, 1.06 m at 32 s, 0.85 m when the pin went up: about twice what the error was |
+| r1 and r2 as the line-up draws them | on a line 0.6 to 0.9 m from the one Salem paced and nearly parallel to it, which fits a walk along that wall |
+| The headline | "Close" from the moment the pin went up, 2.6 m away: the plugin's "close" level, never "About N m" |
+| The receivers' fits of the phone while it stood at the tool (16:55 to 16:58, the laptop's log) | (2.1 to 2.8, 2.3 to 2.5), 1.5 to 2 m from their fix of the tool, r1 loudest |
+
+- **The flip is what was wrong.** Same room, same boards, same app code as the third search
+  three hours before, where the pin followed the user.
+- **The wait.** The pin stayed down until the line-up's own figure fell under half the way to
+  it. `PinShareOfTheWay` is now 0.75: replayed, the pin goes up 21 s in, 0.8 m off with the
+  user 2.8 m away. One search; the line-up's figure was pessimistic here and is not always
+  (next point).
+- **Not every stretch is good on the right map.** The second search of 17 November, replayed
+  with x turned round, has the pin 0.3 m off when it goes up in its first stretch and 1 m off
+  by that stretch's end; in its second stretch (47 s after a map move, pacing within a metre
+  of the tool) the room's turn swings through half a circle and the pin stands 1.6 to 2.2 m
+  off while the line-up claims 0.8 m. Not fixed. The fits of a phone standing at the tool are
+  themselves 1.5 to 2 m out (last row of the table), so a walk that never leaves the tool has
+  little to line up with.
+- **"Close" by the signal.** Against the touched spot in three stretches (this search and the
+  second): the plugin's "close" or better is 100 % of readings within 1.2 m and still 85 to
+  88 % from 1.2 to 3 m. The smoothed strength at -54 dBm or louder is 71 % within 0.6 m, 39 %
+  from 0.6 to 1.2 m, 9 % from 1.2 to 2 m and none of 358 readings from 2 to 3 m. The camera
+  view now uses that (`ArFinderTuning.CloseBySignalDbm`). **UNVERIFIED** for another phone,
+  beacon or room.
+
 ## To measure in the room (first test)
 
 1. Record walks with the AR screen open (camera path, each document as it arrives, each fit's

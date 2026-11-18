@@ -24,7 +24,7 @@ namespace GP.Core.Ar
         /// <summary>The reading has said "immediate" for a moment: the phone's spot is the tool's.</summary>
         public bool Against { get; private set; }
 
-        /// <summary>Close by the signal, now or a moment ago, so the headline doesn't flip with each reading.</summary>
+        /// <summary>Loud enough to be within a step or so, now or a moment ago, so the headline doesn't flip with each reading.</summary>
         public bool CloseBy { get; private set; }
 
         /// <summary>
@@ -49,7 +49,7 @@ namespace GP.Core.Ar
             else _againstSince = double.PositiveInfinity;
             Against = now - _againstSince >= ArFinderTuning.AgainstSeconds;
             Held = now - _againstAt <= ArFinderTuning.HeldSeconds;
-            if (Proximity == BeaconProximity.Close || Proximity == BeaconProximity.Immediate) _closeAt = now;
+            if (Proximity == BeaconProximity.Immediate || (Heard && Rssi >= ArFinderTuning.CloseBySignalDbm)) _closeAt = now;
             CloseBy = now - _closeAt <= ArFinderTuning.CloseHeldSeconds;
         }
 

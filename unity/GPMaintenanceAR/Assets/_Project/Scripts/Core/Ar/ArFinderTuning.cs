@@ -37,11 +37,14 @@
 
         /// <summary>
         /// From further away the pin may be off by this share of the way to the tool: across a
-        /// room a pin two metres off still shows which way to walk. UNVERIFIED: a guess (half is
-        /// about 27 degrees off the true way). The home room is too small for it to come into
-        /// play in either recorded search.
+        /// room a rough pin still shows which way to walk, and it sharpens as the user walks to
+        /// it. Set from the first search on a room map drawn the right way round (home room,
+        /// 18 November, Tests/EditMode/Walks): at a half the pin went up 52 s into the search,
+        /// 0.4 m from the tool; at three quarters it goes up 21 s in, 0.8 m off with the user
+        /// 2.8 m away, and is within 0.6 m by the time the user is there. One search: UNVERIFIED
+        /// beyond it.
         /// </summary>
-        public const double PinShareOfTheWay = 0.5;
+        public const double PinShareOfTheWay = 0.75;
 
         /// <summary>However far away, a pin never goes up past the first, and one that is up comes down past the second (metres).</summary>
         public const double PinFromMetres = 2.5;
@@ -63,7 +66,17 @@
         /// </summary>
         public const double AgainstSeconds = 1.0;
 
-        /// <summary>"Close" by the signal stays this long after the beacon last read close (seconds).</summary>
+        /// <summary>
+        /// The phone's own reading of the tool's beacon says "close" from this strength up
+        /// (dBm). The plugin's own "close" is no use here: in the home room it read "close" 85 %
+        /// of the time from 2 to 3 m away. Measured against the touched spot in three stretches
+        /// of two searches (17 and 18 November, S23 Ultra, the DFRobot beacon): -54 or louder is
+        /// 71 % of readings within 0.6 m, 39 % from 0.6 to 1.2 m, 9 % from 1.2 to 2 m and none
+        /// from 2 to 3 m. UNVERIFIED for another phone or beacon.
+        /// </summary>
+        public const int CloseBySignalDbm = -54;
+
+        /// <summary>"Close" by the signal stays this long after the beacon last read that loud (seconds).</summary>
         public const double CloseHeldSeconds = 2;
 
         /// <summary>

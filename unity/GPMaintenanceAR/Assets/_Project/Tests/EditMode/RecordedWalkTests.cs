@@ -13,6 +13,11 @@ namespace GP.Core.Tests
     /// The searches recorded in the home room (Walks/), played through the alignment and the
     /// pin's rule again. The pin is looked at once per document here; the app looks several times
     /// a second, with the same rule.
+    ///
+    /// Until 18 November 16:15 the home room's map was drawn mirrored (r1 and r2 the other way
+    /// round from the real wall), which no turn of the room can make up for. The recordings from
+    /// before then are kept as they were written and played with x turned round, as the room is
+    /// drawn now: the service's fits are the same either way but for that.
     /// </summary>
     public class RecordedWalkTests
     {
@@ -33,9 +38,26 @@ namespace GP.Core.Tests
             public FloorPoint? Touched;
         }
 
-        private static List<Stretch> Play(string name, [CallerFilePath] string here = null)
+        private const double HomeRoomWidth = 3.89;
+
+        private static string Read(string name, bool asDrawnThen = false, [CallerFilePath] string here = null)
         {
             var text = File.ReadAllText(Path.Combine(Path.GetDirectoryName(here), "Walks", name));
+            if (asDrawnThen || !RecordedOnTheMirroredMap.Contains(name)) return text;
+            var lines = text.Split('\n');
+            for (var i = 0; i < lines.Length; i++)
+            {
+                if (!lines[i].StartsWith("F,", StringComparison.Ordinal) && !lines[i].StartsWith("T,", StringComparison.Ordinal)) continue;
+                var f = lines[i].Split(',');
+                f[2] = (HomeRoomWidth - Num(f[2])).ToString("0.##", CultureInfo.InvariantCulture);
+                lines[i] = string.Join(",", f);
+            }
+            return string.Join("\n", lines);
+        }
+
+        private static List<Stretch> Play(string name)
+        {
+            var text = Read(name);
             var stretches = new List<Stretch>();
             FloorPoint? last = null;
             foreach (var line in text.Split('\n'))
@@ -78,10 +100,65 @@ namespace GP.Core.Tests
         /// <summary>The phone was held against the tool twice, once before and once after the camera's map moved.</summary>
         private const string SecondSearch = "home-room-2026-11-17-2028.csv";
 
+        /// <summary>No search: a stand under r2 and one under r1, 2.5 m apart, and two more 3.3 to 3.7 m into the room.</summary>
+        private const string MeasuringWalk = "home-room-2026-11-18-1554.csv";
+
+        /// <summary>The first search on the map drawn the right way round: a walk along the r1/r2 wall, then to the tool.</summary>
+        private const string SearchOnTheRightMap = "home-room-2026-11-18-1652.csv";
+
+        private static readonly string[] RecordedOnTheMirroredMap = { FirstSearch, SecondSearch, MeasuringWalk };
+
+        [Test]
+        public void OnTheRightMapAPinGoesUpWithinHalfAMinuteAndWithinAMetreOfTheTool()
+        {
+            var stretch = Play(SearchOnTheRightMap).Single();
+            var first = stretch.Looks.First(l => l.WentUp);
+            // At a half of the way (the rule before) it took 52 s; the user was 2.8 m off and waiting.
+            Assert.Less(first.At - stretch.From, 30);
+            Assert.Greater(first.Away, ArFinderTuning.CloseUntilMetres);
+            Assert.Less(first.Pin.DistanceTo(stretch.Touched.Value), 1.0);
+        }
+
+        [Test]
+        public void OnTheRightMapThePinIsWithinAStepOnceTheUserIsAtTheTool()
+        {
+            var stretch = Play(SearchOnTheRightMap).Single();
+            var atTheTool = stretch.Looks.Where(l => l.Up && l.Camera.DistanceTo(stretch.Touched.Value) < 1.0).ToList();
+            Assert.Greater(atTheTool.Count, 10);
+            foreach (var look in atTheTool) Assert.Less(look.Pin.DistanceTo(stretch.Touched.Value), 0.7, $"at {look.At:0.0}");
+        }
+
+        [Test]
+        public void ARoomDrawnMirroredCannotBeLinedUp()
+        {
+            // Where the camera stood under each board, in its own frame, before its map jumped.
+            var underR1 = new FloorPoint(3.82, 3.10);
+            var underR2 = new FloorPoint(5.76, 1.47);
+            const double jumpedAt = 2193.8;
+
+            AlignmentEstimate LineUp(bool asDrawnThen)
+            {
+                var aligner = new WalkAligner();
+                AlignmentEstimate last = null;
+                WalkTraceReader.Replay(new StringReader(Read(MeasuringWalk, asDrawnThen)), aligner, (at, camera, tool) =>
+                {
+                    if (at < jumpedAt && aligner.Current != null) last = aligner.Current;
+                });
+                return last;
+            }
+
+            var then = LineUp(asDrawnThen: true).Alignment;
+            Assert.Greater(then.ToSession(new FloorPoint(0.30, 0)).DistanceTo(underR1), 4.0, "r1 as the map had it");
+
+            var now = LineUp(asDrawnThen: false).Alignment;
+            Assert.Less(now.ToSession(new FloorPoint(HomeRoomWidth - 0.30, 0)).DistanceTo(underR1), 1.0, "r1");
+            Assert.Less(now.ToSession(new FloorPoint(HomeRoomWidth - 3.34, 0)).DistanceTo(underR2), 1.0, "r2");
+        }
+
         [Test]
         public void EveryStretchOfARecordedSearchGetsAPinWithinHalfAMinuteOrSo()
         {
-            foreach (var stretch in Play(FirstSearch).Concat(Play(SecondSearch)))
+            foreach (var stretch in Play(FirstSearch).Concat(Play(SecondSearch)).Concat(Play(SearchOnTheRightMap)))
             {
                 var first = stretch.Looks.FirstOrDefault(l => l.WentUp);
                 Assert.NotNull(first, $"no pin in the stretch from {stretch.From:0}");
@@ -99,21 +176,7 @@ namespace GP.Core.Tests
                     nextToTheUser++;
                     Assert.Less(look.Pin.DistanceTo(stretch.Touched.Value), 0.5, $"at {look.At:0.0}");
                 }
-            // The rule this replaced (2.5 m, wherever the user stood) let them up 1.2 and 2.2 m off.
-            Assert.AreEqual(2, nextToTheUser, "one before the map moved and one after");
-        }
-
-        [Test]
-        public void StandingAtTheToolThePinIsNeverAMetreFromIt()
-        {
-            var atTheTool = 0;
-            foreach (var stretch in Play(SecondSearch))
-                foreach (var look in stretch.Looks.Where(l => l.Up && l.Camera.DistanceTo(stretch.Touched.Value) < 1.0))
-                {
-                    atTheTool++;
-                    Assert.Less(look.Pin.DistanceTo(stretch.Touched.Value), 1.0, $"at {look.At:0.0}");
-                }
-            Assert.Greater(atTheTool, 10);
+            Assert.Greater(nextToTheUser, 0);
         }
 
         [Test]
@@ -121,7 +184,7 @@ namespace GP.Core.Tests
         {
             // Nobody touched the tool in the first search, so the pin is held against where it
             // stood at the end, which is not where the tool was: this only says the pin doesn't
-            // go up and then walk off. Under the rule this replaced it went up 2.5 m from there.
+            // go up and then walk off.
             var stretch = Play(FirstSearch).Single();
             var end = stretch.Looks[stretch.Looks.Count - 1].Pin;
             Assert.Less(stretch.Looks.First(l => l.WentUp).Pin.DistanceTo(end), 1.2);

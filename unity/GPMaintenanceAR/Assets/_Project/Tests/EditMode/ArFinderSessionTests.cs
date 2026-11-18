@@ -128,7 +128,11 @@ namespace GP.Core.Tests
             Assert.AreEqual(ArFinderStatus.Close, rig.State.Status);
             rig.WalkTo(0, 4.0);
             Assert.AreEqual(ArFinderStatus.Guiding, rig.State.Status);
-            rig.Hear(BeaconProximity.Close);
+            // What the plugin calls "close" reads from three metres off in a real room: only loud counts.
+            rig.Hear(BeaconProximity.Close, ArFinderTuning.CloseBySignalDbm - 1);
+            rig.Frame(0, 4.0, afterSeconds: ArFinderTuning.CloseHeldSeconds + 1);
+            Assert.AreEqual(ArFinderStatus.Guiding, rig.State.Status);
+            rig.Hear(BeaconProximity.Close, ArFinderTuning.CloseBySignalDbm);
             rig.Frame(0, 4.0);
             Assert.AreEqual(ArFinderStatus.Close, rig.State.Status);
         }
