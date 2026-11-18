@@ -62,7 +62,8 @@ and from there the user looks, with the phone's own signal saying only what it c
    "roughly". In the second walk the confidence stayed at 0.15 to 0.25, the place was 0.7 to
    0.9 m from the tool, and Salem had no circle and no arrow for a minute. The confidence
    had already been found not to say which places are off; the circle is what says how far
-   to trust the pin.)
+   to trust the pin. Under 0.3 the circle does not grow further as the confidence falls:
+   nothing measured says it should.)
 
 ## Consequences
 

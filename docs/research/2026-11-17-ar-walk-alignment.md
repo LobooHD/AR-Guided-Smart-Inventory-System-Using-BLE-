@@ -669,7 +669,8 @@ the receivers couldn't say where, and the meter said "Weak" at the start and gre
 - The place itself was no worse than before: (0.92 to 1.12, 2.57 to 2.76) against a touched
   spot at (1.74, 2.40) in the room's frame, 0.7 to 0.9 m.
 - Replayed without the refusal, the pin goes up at 35.6 s, 11 s into the walk and 1.44 m from
-  the tool, and is 0.66 to 1.14 m from it in every later look: inside the 2 m circle throughout.
+  the tool, and is 0.70 to 1.14 m from it in every later look before the touch: inside the 2 m
+  circle throughout.
 - The phone's own reading of the tool before the touch, by distance from the touched spot:
   median -54 dBm under 0.6 m (54 % of 123 readings at -54 or louder), -54 at 0.6 to 1.2 m
   (53 % of 104), -56 at 1.2 to 2 m (42 % of 181), -65 at 2 to 3 m (16 % of 89). So "Weak" at

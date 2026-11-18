@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using GP.Core.Domain;
 using GP.Core.Navigation;
 using NUnit.Framework;
@@ -139,6 +139,7 @@ namespace GP.Core.Tests
             StringAssert.StartsWith("You were last placed 5 min ago", RoomPositionText.YouAre(new ToolPosition("b", "workshop", 1f, 1f, 0.9f, 4, Now.AddMinutes(-5)), tool, Now));
             StringAssert.StartsWith("You're somewhere in the room", RoomPositionText.YouAre(new ToolPosition("b", "workshop", 1f, 1f, 0.1f, 4, Now), tool, Now));
             StringAssert.StartsWith("You're on the map; the tool isn't placed", RoomPositionText.YouAre(new ToolPosition("b", "workshop", 1f, 1f, 0.9f, 4, Now), null, Now));
+            StringAssert.StartsWith("You're on the map; the receivers can't say where in the room the tool is", RoomPositionText.YouAre(new ToolPosition("b", "workshop", 1f, 1f, 0.9f, 4, Now), new ToolPosition("t", "workshop", 2f, 2f, 0.2f, 4, Now), Now));
             StringAssert.StartsWith("You're in another room", RoomPositionText.YouAre(new ToolPosition("b", "yard", 1f, 1f, 0.9f, 4, Now), tool, Now));
         }
 

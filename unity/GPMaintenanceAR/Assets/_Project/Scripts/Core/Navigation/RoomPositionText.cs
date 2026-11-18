@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Globalization;
 using GP.Core.Domain;
 
@@ -91,7 +91,9 @@ namespace GP.Core.Navigation
             if (you == null) return "You're not on the map yet: the receivers haven't heard this phone.";
             if (IsStale(you, nowUtc)) return $"You were last placed {Ago(you.At, nowUtc)}.";
             if (you.Confidence < RoughlyFrom) return "You're somewhere in the room; the receivers can't say where yet.";
-            if (tool == null || IsStale(tool, nowUtc) || tool.Confidence < RoughlyFrom) return "You're on the map; the tool isn't placed right now.";
+            if (tool == null || IsStale(tool, nowUtc)) return "You're on the map; the tool isn't placed right now.";
+            // Placed, only not to a spot: the camera view still draws its circle, so "isn't placed" would be untrue.
+            if (tool.Confidence < RoughlyFrom) return "You're on the map; the receivers can't say where in the room the tool is yet.";
             if (tool.RoomId != you.RoomId) return "You're in another room from the tool.";
             var metres = (float)Math.Sqrt((you.X - tool.X) * (you.X - tool.X) + (you.Z - tool.Z) * (you.Z - tool.Z));
             if (metres < 1.5f) return "You're right by it. Hold the phone next to the tool to confirm.";

@@ -28,8 +28,8 @@ namespace GP.Core.Tests
             // The search of 18 November 19:43: 0.15 to 0.25 throughout, the place 0.7 to 0.9 m from the tool.
             Assert.AreEqual(ArFinderIssue.None, ToolPin.Check(At("workshop", 0.15f), At("workshop"), Now));
             Assert.AreEqual(ArFinderIssue.None, ToolPin.Check(At("workshop", 0f), null, Now));
-            // And its circle is the zone's, no smaller for being unsure.
-            Assert.GreaterOrEqual(ToolPin.Radius(0.5, ToolPin.ToolSigma(0.15)), ArFinderTuning.ZoneMetres);
+            // And its circle is no smaller for being unsure, here with a line-up 2 m off at the tool.
+            Assert.Greater(ToolPin.Radius(2.0, ToolPin.ToolSigma(0.15)), ToolPin.Radius(2.0, ToolPin.ToolSigma(0.8)));
         }
 
         [Test]
