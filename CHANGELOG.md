@@ -85,6 +85,9 @@ on a tool's page the beacon's signal finishes the last metre.
   "close", which read from 2 to 3 m away 85 % of the time.
   The four recordings are played in `RecordedWalkTests`, the earlier ones with x turned round
   as the room is drawn now. Research note, "Fifth room test".
+  A second search on that map the same evening had the pin 1.8 m from the tool throughout,
+  with the line-up claiming 0.3 m: the receivers' fix of the tool and the line-up were each
+  about a metre off and added up. Not fixed; research note, "Sixth room test".
 - Locating: the setup page and README name each board's corner (from the door looking in: r1
   front-left, r2 front-right, r3 back-right, r4 back-left) instead of "clockwise from the
   door", which reads either way round and gives a mirrored map when read the wrong way.

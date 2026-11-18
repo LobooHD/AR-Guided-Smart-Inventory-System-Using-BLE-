@@ -493,6 +493,44 @@ the tool steady at (0.8, 2.9), off its usual table.
   beacon or room. Once said, "close" holds down to -58 dBm (`CloseBySignalUntilDbm`): over
   the five recordings the reading then changes 45 times where one level gives 57.
 
+## Sixth room test, 2026-11-18 (home room): 1.8 m off, on the right map
+
+Test APK from `26b972c` (the pin from further away, "Close" at -54 dBm), installed 17:15.
+Recording `walk-20261118-173238.csv` (project files, `ar-pin/walks/`), 171 s, 50 m walked
+over about 4.6 by 5.2 m. The phone read "immediate" from 195 s with the camera at
+(-0.67, 2.73), taken as the tool's place. Salem's account: the marker and arrow were off, "around
+the right side of the TV", not near the tool, which lay in the middle of the room on the coffee
+table.
+
+| What | Value |
+|---|---|
+| The camera's map | one map throughout, no jump over 0.3 m |
+| The pin in the app | up at 42.7 s, 10.5 s after the camera began tracking |
+| The pin against the touched spot, replayed | 2.3 m off when it went up, 1.5 to 2.1 m from 45 s to the end; 1.76 m at the touch |
+| The line-up's own figure for its error at the tool | 1.24 m when the pin went up, 0.6 m by 60 s, 0.33 m at the end |
+| Where Salem stood | at the pin (0.2 to 0.5 m from it) for most of 54 to 190 s, 1.6 to 2.1 m from the tool |
+| The phone's reading of the tool there | medians of -52 to -58 dBm over 8 s; -45 to -48 at the touch |
+| The receivers' fix of the tool | (0.8 to 1.0, 2.4 to 3.05) in the recording; the table's spot S5 is about (2.0, 3.15) on the map as drawn now |
+| Where the line-up puts the touched spot in the room | (2.5, 2.0); in the fifth test it put it at (1.2, 2.6), the tool not having moved between them by the laptop's log |
+
+- **Two errors of about a metre.** If the tool lay at S5, the receivers' fix of it was 1.1 m
+  off and the line-up 1.3 m off at the touched spot, in directions that added up. In the
+  fifth test the same two errors mostly cancelled, so its 0.4 m was partly luck.
+  **UNVERIFIED** where on the table the tool lay; the receivers had it within about 0.5 m of
+  S5 until Salem carried it to the boards at 16:16 and put it back, and about a metre toward
+  the x = 0 wall since, with every board's level 5 to 8 dB different (the laptop's log).
+- **The line-up's own figure is not to be believed.** It fell to 0.33 m while the pin was
+  1.8 m off. Its errors are not noise that averages out: standing at the tool in the fifth
+  test the receivers placed the phone 1.5 to 2 m from it.
+- **The phone's own reading did not rescue it.** At 1.8 m it read as loud as it does within a
+  metre elsewhere (the "Close" level of -54 was passed many times: "Close" and "About N m"
+  alternated four times), and nothing on screen led from the pin to the tool.
+- **Placing the tool from the phone's readings along the camera's path does not work
+  either.** A path-loss fit over the readings before the user reached the tool (exponent 2,
+  1.5 or free, with and without a facing shadow), on this search, the fifth test's and both
+  stretches of the second: 0.3 to 5.2 m from the touched spot, moving by metres from one
+  half-minute to the next (throwaway script, 2026-11-18).
+
 ## To measure in the room (first test)
 
 1. Record walks with the AR screen open (camera path, each document as it arrives, each fit's
