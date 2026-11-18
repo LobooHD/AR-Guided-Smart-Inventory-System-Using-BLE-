@@ -24,7 +24,24 @@
         /// <summary>The camera can't have moved further than this between two looks, plus walking pace for the time between (metres).</summary>
         public const double JumpMetres = 0.5;
 
-        /// <summary>A pin goes up once the line-up is likely within this at the tool, and comes down past the second (metres).</summary>
+        /// <summary>
+        /// Next to the tool a pin goes up once the line-up is likely within this at the tool
+        /// (metres). Set from the two searches recorded in the home room on 17 November
+        /// (Tests/EditMode/Walks): pins let up at 2.5 stood 1.1 to 2.1 m from the tool with the
+        /// user a step or two from it; at 0.8 they go up 25 to 30 s into the walk and within
+        /// 0.8 m. See the research note of 17 November, "Second room test".
+        /// </summary>
+        public const double PinNearMetres = 0.8;
+
+        /// <summary>
+        /// From further away the pin may be off by this share of the way to it: across a room a
+        /// pin two metres off still shows which way to walk. UNVERIFIED: a guess (half is about
+        /// 27 degrees off the true way), with one case behind it: in the second recorded search a
+        /// pin let up from 4.2 m stood 2.2 m off, and 0.5 m off three seconds later.
+        /// </summary>
+        public const double PinShareOfTheWay = 0.5;
+
+        /// <summary>However far away, a pin never goes up past the first, and one that is up comes down past the second (metres).</summary>
         public const double PinFromMetres = 2.5;
         public const double PinUntilMetres = 3.2;
 

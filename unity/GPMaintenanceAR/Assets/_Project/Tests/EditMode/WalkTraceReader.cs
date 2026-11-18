@@ -14,8 +14,13 @@ namespace GP.Core.Tests
     /// </summary>
     internal static class WalkTraceReader
     {
-        /// <summary>Returns how many lines were understood; throws on a file that isn't a trace.</summary>
-        public static int Replay(TextReader trace, WalkAligner aligner, Action<double, WalkAligner> afterEachDocument = null)
+        /// <summary>
+        /// Returns how many lines were understood; throws on a file that isn't a trace.
+        /// <paramref name="afterEachDocument"/> is told the moment, where the camera stood (null
+        /// right after the line-up was forgotten) and where the receivers placed the tool (null
+        /// until they did).
+        /// </summary>
+        public static int Replay(TextReader trace, WalkAligner aligner, Action<double, FloorPoint?, FloorPoint?> afterEachDocument = null)
         {
             if (trace.ReadLine() != WalkTraceWriter.Header) throw new FormatException("Not a walk trace.");
             var understood = 0;
@@ -24,13 +29,14 @@ namespace GP.Core.Tests
             var steady = false;
             string run = null;
             List<TrackFit> fits = null;
+            FloorPoint? camera = null, tool = null;
 
             void Deliver()
             {
                 if (fits == null) return;
                 aligner.AddTrack(new PhoneTrack(fits, sentMs, run, windowMs, steady), arrivedAt);
                 aligner.Solve();
-                afterEachDocument?.Invoke(arrivedAt, aligner);
+                afterEachDocument?.Invoke(arrivedAt, camera, tool);
                 fits = null;
             }
 
@@ -42,7 +48,8 @@ namespace GP.Core.Tests
                 switch (f[0])
                 {
                     case "P":
-                        aligner.AddPose(Num(f[1]), new FloorPoint(Num(f[2]), Num(f[3])), new FloorPoint(Num(f[4]), Num(f[5])));
+                        camera = new FloorPoint(Num(f[2]), Num(f[3]));
+                        aligner.AddPose(Num(f[1]), camera.Value, new FloorPoint(Num(f[4]), Num(f[5])));
                         break;
                     case "D":
                         arrivedAt = Num(f[1]);
@@ -59,9 +66,13 @@ namespace GP.Core.Tests
                         fits.Add(new TrackFit(Num(f[1]), Num(f[2]), Num(f[3]), Num(f[4]), boards.Count > 0 ? boards : null));
                         break;
                     case "E":
-                        if (f[2] == "forget") aligner.ResetSession();
+                        if (f[2] != "forget") break;
+                        aligner.ResetSession();
+                        camera = null;
                         break;
                     case "T":
+                        tool = new FloorPoint(Num(f[2]), Num(f[3]));
+                        break;
                     case "R":
                         break;
                     default:

@@ -77,7 +77,8 @@ namespace GP.Core.Tests
         public void AReplayOfASearchThatLostItsCameraLinesUpLikeTheLiveOne()
         {
             // Lost for 3 s in the middle of the search: the replay has to line up like the live one after the break.
-            var sim = ArFinderRig.AroundTheRoom(2);
+            // A second time around after the break: the walk before it counts for nothing.
+            var sim = ArFinderRig.AroundTheRoom(2).WalkTo(3.1, 5.6).WalkTo(3.1, 0.8).WalkTo(0.8, 0.8).WalkTo(0.8, 5.6);
             var rig = new ArFinderRig();
             rig.PlaceTool(ArFinderRig.ToolSpot.X, ArFinderRig.ToolSpot.Z);
             var d = new ArFinderDriver(rig, sim) { Camera = t => new CamFrame { Tracking = !(t >= 15 && t < 18) } };

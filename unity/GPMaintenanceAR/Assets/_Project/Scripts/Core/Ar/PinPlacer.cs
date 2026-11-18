@@ -11,6 +11,7 @@ namespace GP.Core.Ar
     internal sealed class PinPlacer
     {
         private bool _up;
+        private double _goesUpWithin = ArFinderTuning.PinNearMetres;
         private FloorPoint? _reached;
         private ToolPosition _toolWhenReached;
 
@@ -70,11 +71,14 @@ namespace GP.Core.Ar
         {
             if (estimate == null) return 0.3 * Math.Min(1.0, fits / 8.0);
             if (double.IsInfinity(SigmaAtTool)) return 1.0;
-            return 0.3 + 0.7 * Math.Min(1.0, ArFinderTuning.PinFromMetres / Math.Max(ArFinderTuning.PinFromMetres, SigmaAtTool));
+            return 0.3 + 0.7 * Math.Min(1.0, _goesUpWithin / Math.Max(_goesUpWithin, SigmaAtTool));
         }
 
-        /// <summary><paramref name="tool"/> is null when the receivers' place for it can't carry a pin.</summary>
-        public void Place(AlignmentEstimate estimate, ToolPosition tool)
+        /// <summary>
+        /// <paramref name="tool"/> is null when the receivers' place for it can't carry a pin;
+        /// <paramref name="camera"/> is null while the camera has no place on its path.
+        /// </summary>
+        public void Place(AlignmentEstimate estimate, ToolPosition tool, FloorPoint? camera)
         {
             HasPin = false;
             SigmaAtTool = double.PositiveInfinity;
@@ -95,10 +99,13 @@ namespace GP.Core.Ar
             if (tool == null) return;
             var spot = new FloorPoint(tool.X, tool.Z);
             SigmaAtTool = estimate.SigmaAt(spot);
-            _up = SigmaAtTool <= (_up ? ArFinderTuning.PinUntilMetres : ArFinderTuning.PinFromMetres);
+            var pin = estimate.Alignment.ToSession(spot);
+            var away = camera.HasValue ? camera.Value.DistanceTo(pin) : double.NaN;
+            _goesUpWithin = ToolPin.GoesUpWithin(away);
+            _up = ToolPin.Stands(_up, SigmaAtTool, away);
             if (!_up) return;
             HasPin = true;
-            Pin = estimate.Alignment.ToSession(spot);
+            Pin = pin;
             RadiusMetres = ToolPin.Radius(SigmaAtTool, ToolPin.ToolSigma(tool.Confidence));
         }
     }

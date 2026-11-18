@@ -56,7 +56,13 @@ on a tool's page the beacon's signal finishes the last metre.
   same evening: the pin stood about a metre from the tool, which is the receivers' fix of the
   tool and not the line-up (`docs/research/2026-11-17-ar-walk-alignment.md`). That run showed
   the marks watching for ARCore moving its map had never worked and tripped an assertion in AR
-  Foundation; they are now asked of the anchor manager. UNVERIFIED: the marks on a phone.
+  Foundation; they are now asked of the anchor manager, and in the second search that evening
+  they caught one move of the map. That search, with the phone held against the tool twice,
+  showed the pin going up too early: it stood 1.1 to 1.5 m from the tool with the user next to
+  it. A pin now goes up only once the line-up is likely within 0.8 m at the tool when the user
+  stands near where it would be, and within half the way to it from further off (2.5 m at
+  most); one that is up stays up as before. Both recorded searches are played back in the core
+  tests (`RecordedWalkTests`, recordings in `Tests/EditMode/Walks/`).
 - Locating: a phone's document also says when it was written on a clock that never steps
   (`sentSteady`, `run`), how far back a fit looks (`windowMs`) and what each fit was made from
   (`b`: every board's signal and its age); a room's plan carries the boards' heights (`y`) and

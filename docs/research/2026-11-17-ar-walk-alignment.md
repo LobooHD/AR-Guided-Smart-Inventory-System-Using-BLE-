@@ -237,7 +237,10 @@ What it says:
   with the tool "right to my right": the table is then 0.65 m to the right, as he said.
   **UNVERIFIED:** that the tool sat on S5 exactly (Salem: "the middle table"), and the camera's
   true spot; no tape was used. On 28 October the same spot, with nobody next to it, was fixed
-  0.23 m off; **UNVERIFIED** whether the person standing at the tool is what moves the fix.
+  0.23 m off. The person standing at the tool is not what moved it: the laptop's session
+  measured the same metre with nobody near the tool that evening and traced it to board r4,
+  whose correction (`hearsLowDb`) stood at zero; it was put back at 20:22, before the second
+  search (reported by that session, not measured here).
 - **The phone's own reading does not rise on the way in.** Sorted by distance to that table
   it is -58 dBm at 0.4 to 0.8 m and -58 at 1.6 to 2.0 m. A fit of distance against reading
   along the walked path finds no spot (its best answer runs to the edge of any search area).
@@ -245,7 +248,8 @@ What it says:
   work with in this room short of touching the tool; the phone never read "immediate" in this
   search, so the touch was not tried.
 - **The pin was shown too early.** For the first 20 s after the first line-up it stood 1.7 to
-  2.7 m from the table, with the likely turn error at 25 to 86 degrees.
+  2.7 m from the table, with the likely turn error at 25 to 86 degrees. The rule was changed after
+  the second test (below).
 - **The marks never worked.** `MapJumpWatch` added an `ARAnchor` component to its own object.
   AR Foundation 6.6.2 (`ARTrackableManager.CreateTrackableFromExisting`) files such an anchor
   with its spawner before giving it its id, so every one is filed under the empty id: the
@@ -256,6 +260,70 @@ What it says:
   `ARAnchorManager.TryAddAnchorAsync`, which makes the object itself. **UNVERIFIED** on a
   phone; with the marks working, how often 0.3 m or 5 degrees is passed is unknown.
 - Not measured, because the walk was not along a taped line: the lag and the facing pull.
+
+## Second room test, 2026-11-17 (home room, one search with two touches)
+
+Same phone, tool and table; test APK from `85d7678`, after r4's correction was put back. One
+recording, `walk-20261117-202807.csv`, read on 2026-11-18. Salem held the phone against the
+tool twice ("You've reached it" at 179.5 s and 252.1 s on the recording's clock), so for the
+first time there is a true spot to hold the pin against: where the camera stood at each touch.
+Numbers are from the file, played back through `WalkAligner` (`RecordedWalkTests` does the
+same).
+
+| What | Value |
+|---|---|
+| Camera tracking | 117 s (136.3 to 253.4 s), 27.5 m walked |
+| The map marks | worked: one move of the map caught at 207.5 s, 71 s into the search; the line-up and the touched spot were forgotten there, as built |
+| The receivers' fix of the still tool | 18 values, x 2.07 to 2.68, z 2.57 to 3.28; mean (2.30, 2.92), 0.46 m from S5 (first test: 0.96 m) |
+| The phone's reading of the tool | "immediate" only while held against it: -52 to -32 dBm, median -43 during the 15 s of the first touch. Walking before that touch, the median is -55 dBm within 0.5 m of the tool and -56 at 0.5 to 1 m; no reading short of "immediate" passes -44 |
+
+The pin against the touched spot, at each document (the pin as the line-up alone places it,
+without the touch; "claimed" is `SigmaAt` the tool):
+
+| When | Pin from the touched spot | Claimed | The room's turn |
+|---|---|---|---|
+| 144.8 s, first line-up (8.4 s after tracking) | 1.17 m | 2.41 m | 9 degrees |
+| 147.8 to 157.9 s | 1.11 to 1.46 m | 0.86 to 1.29 m | -10 to 6 |
+| 161.0 to 177.0 s | 0.28 to 0.75 m | 0.68 to 0.74 m | 24 to 53 |
+| 179.1 to 206.4 s (the first touch is 179.5 to 194.9 s) | 0.69 to 1.04 m | 0.57 to 0.74 m | -65 to -78 |
+| 219.5 s, first line-up after the map moved | 2.18 m, with the camera 2.5 m from the tool | 1.75 m | -40 |
+| 222.6 to 229.5 s | 0.50 to 0.96 m | 1.05 to 1.23 m | 58 to 62 |
+| 232.5 to 249.8 s | 0.10 to 0.35 m | 0.76 to 0.94 m | 27 to 46 |
+
+What it says:
+
+- **With the receivers' fix right, the pin ends within a step of the tool** (0.10 to 0.35 m in
+  the last 17 s). The metre of the first test was r4.
+- **The pin is shown too early, in both searches.** Under the rule then in force (up once the
+  claimed error at the tool is 2.5 m or less) it went up at the first line-up, 8 to 12 s after
+  tracking: 1.17 m from the tool here with the user 1.3 m from it, and in the first search
+  2.5 m from where it later stood. With under 0.8 m claimed the pin was 0.10 to 1.04 m off
+  (13 of 19 documents within 0.75 m); with 0.8 to 1.3 m claimed, 0.17 to 1.46 m. So the rule
+  is now:
+  up once the claimed error is within `PinNearMetres` (0.8) next to the user, and within
+  `PinShareOfTheWay` (half) of the distance to where the pin would stand from further off, at
+  most 2.5 m. Played back, the pin then goes up 24.7 s after tracking and 0.28 m from the
+  touched spot (first stretch), 12.0 s after the map moved and under 30 degrees off the true
+  way from 2.5 m (second stretch), and in the first search 29.9 s after tracking, 1.03 m from
+  where it ended instead of 2.50 m. A pin that is up still stays up, so the pin of the second
+  stretch was 0.69 to 0.96 m off while the user walked up to it.
+- **The room's turn is not known as well as it claims while the walk stays in one place.** The
+  walked spots spread about a metre around their middle in this search (`Spread` 0.8 to 1.1 m).
+  The turn went from 52 to -65 degrees between two documents at 179.1 s, claiming 30 degrees
+  of likely error both times; after the map moved it came back to 27 to 62 degrees. With the
+  pull not fitted (`FitsPull` off) it holds 42 to 59 degrees from 161 to 201 s and goes to -63
+  at 204.3 s. At the jump the pin went from 0.34 to 0.77 m off, not more, because the tool was
+  within a metre of the middle of the walk. **UNVERIFIED** why: fits whose error changes smoothly from place to
+  place would look like a turn, and five fits may count for less than one new one in a room.
+  Not changed; a walk across the room is the test.
+- **The touch is not what threw the turn.** The jump came 0.4 s before the first "immediate"
+  reading, and leaving out every fit made of readings from the touch changes nothing (turn
+  -66 against -65 to -78, pin 0.69 to 1.12 m off against 0.68 to 1.03 m). Tried and dropped.
+- **A map move costs the touched spot.** After 207.5 s the pin came from the receivers again
+  and was 2.18 m off at first. Not changed. An idea, not built: fit how the marks moved and
+  carry the line-up and the touched spot over.
+- **Step 3 has nothing to work with here either**: the phone's reading tells "against the tool"
+  from "not", and nothing in between.
 
 ## To measure in the room (first test)
 

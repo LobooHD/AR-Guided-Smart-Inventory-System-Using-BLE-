@@ -68,7 +68,8 @@ namespace GP.Core.Tests
         public void ARecordedSearchPlaysBackToTheSameLineUp()
         {
             var sim = new WalkSimulation(5) { Truth = new RoomAlignment(-0.6, 2.0, 1.0) }
-                .From(0.8, 0.8).WalkTo(0.8, 5.6).WalkTo(3.1, 5.6).WalkTo(3.1, 0.8).WalkTo(0.8, 0.8).WalkTo(0.8, 5.6).WalkTo(3.1, 5.6);
+                .From(0.8, 0.8).WalkTo(0.8, 5.6).WalkTo(3.1, 5.6).WalkTo(3.1, 0.8).WalkTo(0.8, 0.8).WalkTo(0.8, 5.6).WalkTo(3.1, 5.6)
+                .WalkTo(3.1, 0.8).WalkTo(0.8, 0.8).WalkTo(0.8, 5.6);
             var rig = new ArFinderRig();
             rig.PlaceTool(2.6, 4.8);
             rig.Walk(sim, 10);
@@ -76,7 +77,7 @@ namespace GP.Core.Tests
             // the search did.
             var here = sim.Truth.ToSession(sim.PositionAt(10));
             rig.Frame(here.X + 6, here.Z, afterSeconds: 0.01);
-            rig.Walk(sim, 20);
+            rig.Walk(sim, 40);
             Assert.IsTrue(rig.State.HasPin);
             Assert.That(rig.Trace.ToString(), Does.Contain(",forget"));
 

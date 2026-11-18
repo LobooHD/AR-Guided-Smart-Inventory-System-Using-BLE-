@@ -197,7 +197,7 @@ namespace GP.Core.Ar
             var toolIssue = _feed.CannotRead ? ArFinderIssue.CannotRead
                 : _feed.ToolAnswered ? ToolPin.Check(_feed.Tool, _feed.Phone, _utcNow(), _toolCarriesPin) : ArFinderIssue.None;
             _toolCarriesPin = _feed.ToolAnswered && toolIssue == ArFinderIssue.None;
-            _pin.Place(estimate, toolIssue == ArFinderIssue.None ? _feed.Tool : null);
+            _pin.Place(estimate, toolIssue == ArFinderIssue.None ? _feed.Tool : null, _path.HasPose ? _path.Pose : (FloorPoint?)null);
 
             if (!_path.Tracking)
             {

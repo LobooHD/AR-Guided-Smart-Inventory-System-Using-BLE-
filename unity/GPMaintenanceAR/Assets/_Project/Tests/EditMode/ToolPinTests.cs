@@ -60,6 +60,30 @@ namespace GP.Core.Tests
         }
 
         [Test]
+        public void APinGoesUpOnARougherLineUpFromFurtherAway()
+        {
+            Assert.AreEqual(ArFinderTuning.PinNearMetres, ToolPin.GoesUpWithin(0));
+            Assert.AreEqual(ArFinderTuning.PinNearMetres, ToolPin.GoesUpWithin(1.0));
+            Assert.AreEqual(ArFinderTuning.PinShareOfTheWay * 3.0, ToolPin.GoesUpWithin(3.0), 1e-9);
+            Assert.AreEqual(ArFinderTuning.PinFromMetres, ToolPin.GoesUpWithin(40));
+            // With no place for the camera, nothing says the user is far away.
+            Assert.AreEqual(ArFinderTuning.PinNearMetres, ToolPin.GoesUpWithin(double.NaN));
+
+            Assert.IsFalse(ToolPin.Stands(false, 1.2, 1.0));
+            Assert.IsTrue(ToolPin.Stands(false, 1.2, 3.0));
+            Assert.IsTrue(ToolPin.Stands(false, ArFinderTuning.PinNearMetres, 0), "exactly good enough is good enough");
+            Assert.IsFalse(ToolPin.Stands(false, double.PositiveInfinity, 40));
+        }
+
+        [Test]
+        public void APinThatIsUpStaysHoweverNearTheUserComes()
+        {
+            Assert.IsTrue(ToolPin.Stands(true, 1.2, 0));
+            Assert.IsTrue(ToolPin.Stands(true, ArFinderTuning.PinUntilMetres, 0));
+            Assert.IsFalse(ToolPin.Stands(true, ArFinderTuning.PinUntilMetres + 0.01, 40));
+        }
+
+        [Test]
         public void TheCircleJoinsBothDoubtsAndStaysWithinItsLimits()
         {
             Assert.AreEqual(5.0 / 4, ToolPin.Radius(1.0, 0.75), 1e-9);

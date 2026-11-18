@@ -46,6 +46,26 @@ namespace GP.Core.Ar
             return 1.5 - 1.1 * sureness;
         }
 
+        /// <summary>
+        /// How far off the line-up may be at the tool for a pin to go up, with the camera
+        /// <paramref name="awayMetres"/> from where the pin would stand (not a number when the
+        /// camera has no place): tight next to it, looser from across the room, where the pin
+        /// only has to show the way.
+        /// </summary>
+        public static double GoesUpWithin(double awayMetres)
+        {
+            if (double.IsNaN(awayMetres)) return ArFinderTuning.PinNearMetres;
+            return Math.Min(ArFinderTuning.PinFromMetres, Math.Max(ArFinderTuning.PinNearMetres, ArFinderTuning.PinShareOfTheWay * awayMetres));
+        }
+
+        /// <summary>
+        /// Whether a pin stands, with the line-up likely this far off at the tool. How near the
+        /// user stands only counts for a pin to go up: one that is up stays while they walk to
+        /// it, which is also when the line-up gets better.
+        /// </summary>
+        public static bool Stands(bool isUp, double sigmaAtToolMetres, double awayMetres) =>
+            sigmaAtToolMetres <= (isUp ? ArFinderTuning.PinUntilMetres : GoesUpWithin(awayMetres));
+
         /// <summary>The circle around the pin: the room's line-up and the tool's own place, each as likely to be off as the other says.</summary>
         public static double Radius(double alignmentSigma, double toolSigma)
         {
