@@ -18,10 +18,13 @@
         /// <summary>The receivers have no place for the tool that a pin could stand on. <see cref="ArFinderIssue"/> says why.</summary>
         NoPin,
 
-        /// <summary>A pin is up and the arrow points at it.</summary>
+        /// <summary>A pin is up and the arrow points at its circle.</summary>
         Guiding,
 
-        /// <summary>Within a step or two: the pin is too rough from here, the phone's own signal leads.</summary>
+        /// <summary>
+        /// In the pin's circle, or the phone hears the tool loudly: the pin has nothing more to
+        /// say, and no arrow is drawn. The phone's own signal leads from here.
+        /// </summary>
         Close,
 
         /// <summary>The phone is held against the tool.</summary>
@@ -67,7 +70,7 @@
 
         public ArFinderState(ArFinderStatus status, ArFinderIssue issue, bool hasPin = false, FloorPoint pin = default,
             double pinRadiusMetres = 0, double? distanceMetres = null, double? bearingDegrees = null,
-            double progress = 0, bool heard = false, double signal = 0, string roomName = null)
+            double progress = 0, bool heard = false, double signal = 0, string roomName = null, bool inCircle = false, bool loud = false)
         {
             Status = status;
             Issue = issue;
@@ -80,6 +83,8 @@
             Heard = heard;
             Signal = signal;
             RoomName = roomName;
+            InCircle = inCircle;
+            Loud = loud;
         }
 
         public ArFinderStatus Status { get; }
@@ -90,8 +95,11 @@
         /// <summary>Where the pin stands on the AR session's floor plan. The view glides to it.</summary>
         public FloorPoint Pin { get; }
 
-        /// <summary>How far off the pin may be (one standard deviation, never under half a metre): the circle's size.</summary>
+        /// <summary>The circle's size: how far from the pin the tool may be. Half a metre around a spot the phone touched.</summary>
         public double PinRadiusMetres { get; }
+
+        /// <summary>The camera is inside the pin's circle.</summary>
+        public bool InCircle { get; }
 
         /// <summary>Along the floor from the camera to the pin. Null without a pin.</summary>
         public double? DistanceMetres { get; }
@@ -107,6 +115,9 @@
 
         /// <summary>0 to 1, how strongly the phone hears the tool's beacon: the arrow's glow and the meter.</summary>
         public double Signal { get; }
+
+        /// <summary>The phone hears the tool's beacon loudly enough to be within a few steps of it.</summary>
+        public bool Loud { get; }
 
         /// <summary>The tool's room, for "it is in another room".</summary>
         public string RoomName { get; }

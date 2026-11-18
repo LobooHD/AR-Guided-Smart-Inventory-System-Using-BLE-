@@ -89,8 +89,9 @@ namespace GP.Core.Tests
         [Test]
         public void TheCircleJoinsBothDoubtsAndStaysWithinItsLimits()
         {
-            Assert.AreEqual(5.0 / 4, ToolPin.Radius(1.0, 0.75), 1e-9);
-            Assert.AreEqual(ToolPin.SmallestRadiusMetres, ToolPin.Radius(0.1, 0.1));
+            Assert.AreEqual(2.5, ToolPin.Radius(2.0, 1.5), 1e-9);
+            // However sure both say they are, the recorded searches say a pin is good to about two metres.
+            Assert.AreEqual(ArFinderTuning.ZoneMetres, ToolPin.Radius(0.3, 1.0));
             Assert.AreEqual(ToolPin.LargestRadiusMetres, ToolPin.Radius(30, 1));
         }
     }

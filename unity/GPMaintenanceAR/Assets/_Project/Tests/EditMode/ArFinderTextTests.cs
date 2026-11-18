@@ -58,11 +58,11 @@ namespace GP.Core.Tests
             }
         }
 
-        [TestCase(0.1, "About 0.5 m")]
-        [TestCase(1.2, "About 1 m")]
-        [TestCase(1.25, "About 1.5 m")]
-        [TestCase(3.8, "About 4 m")]
-        [TestCase(12.4, "About 12.5 m")]
+        [TestCase(0.1, "About 0.5 m to the circle")]
+        [TestCase(1.2, "About 1 m to the circle")]
+        [TestCase(1.25, "About 1.5 m to the circle")]
+        [TestCase(3.8, "About 4 m to the circle")]
+        [TestCase(12.4, "About 12.5 m to the circle")]
         public void TheDistanceIsToTheHalfMetre(double metres, string expected)
         {
             Assert.AreEqual(expected, ArFinderText.Headline(new ArFinderState(ArFinderStatus.Guiding, ArFinderIssue.None, hasPin: true, distanceMetres: metres)));
@@ -78,22 +78,53 @@ namespace GP.Core.Tests
 
         [TestCase(10, null)]
         [TestCase(-25, null)]
-        [TestCase(40, "The pin is to your right")]
-        [TestCase(-130, "The pin is to your left")]
-        [TestCase(-170, "The pin is behind you")]
-        [TestCase(180, "The pin is behind you")]
+        [TestCase(40, "The circle is to your right")]
+        [TestCase(-130, "The circle is to your left")]
+        [TestCase(-170, "The circle is behind you")]
+        [TestCase(180, "The circle is behind you")]
         [TestCase(double.NaN, null)]
-        public void ThePinsSideIsSaidOnlyWhenItIsOutOfView(double bearing, string expected)
+        public void TheCirclesSideIsSaidOnlyWhenItIsOutOfView(double bearing, string expected)
         {
             Assert.AreEqual(expected, ArFinderText.SideHint(new ArFinderState(ArFinderStatus.Guiding, ArFinderIssue.None, hasPin: true, bearingDegrees: bearing)));
         }
 
         [Test]
-        public void NoSideIsSaidWithoutAPinOrOnceTheToolIsReached()
+        public void NoSideIsSaidWithoutAPinOrOnceThePinNoLongerLeads()
         {
+            Assert.IsNull(ArFinderText.SideHint(new ArFinderState(ArFinderStatus.Close, ArFinderIssue.None, hasPin: true, bearingDegrees: 90, inCircle: true)));
             Assert.IsNull(ArFinderText.SideHint(new ArFinderState(ArFinderStatus.LiningUp, ArFinderIssue.Walk, bearingDegrees: 90)));
             Assert.IsNull(ArFinderText.SideHint(new ArFinderState(ArFinderStatus.Guiding, ArFinderIssue.None, hasPin: true)));
             Assert.IsNull(ArFinderText.SideHint(new ArFinderState(ArFinderStatus.Found, ArFinderIssue.None, hasPin: true, bearingDegrees: 90)));
+        }
+
+        [Test]
+        public void TheDistanceIsToTheCirclesLineNotItsMiddle()
+        {
+            var state = new ArFinderState(ArFinderStatus.Guiding, ArFinderIssue.None, hasPin: true, pinRadiusMetres: 2, distanceMetres: 5.1);
+            Assert.AreEqual("About 3 m to the circle", ArFinderText.Headline(state));
+        }
+
+        // The pin was up to 2.5 m from the tool in the recorded searches: nothing says the tool "is" anywhere.
+        [Test]
+        public void WhereTheToolIsIsOnlyEverSaidAsMostLikely()
+        {
+            foreach (var status in new[] { ArFinderStatus.Guiding, ArFinderStatus.Close })
+            {
+                var detail = ArFinderText.Detail(new ArFinderState(status, ArFinderIssue.None, hasPin: true, heard: true, inCircle: true, loud: true));
+                Assert.That(detail, Does.Contain("most likely"), status.ToString());
+            }
+        }
+
+        // Metres from the signal were wrong by a factor of two in the room: the meter says only what held.
+        [Test]
+        public void TheMeterSpeaksInLevelsAndNeverInMetres()
+        {
+            Assert.AreEqual("Not heard", ArFinderText.Signal(new ArFinderState(ArFinderStatus.Guiding, ArFinderIssue.None, hasPin: true)));
+            Assert.AreEqual("Weak", ArFinderText.Signal(new ArFinderState(ArFinderStatus.Guiding, ArFinderIssue.None, hasPin: true, heard: true)));
+            Assert.AreEqual("Strong: within a few steps", ArFinderText.Signal(new ArFinderState(ArFinderStatus.Close, ArFinderIssue.None, hasPin: true, heard: true, loud: true)));
+            Assert.AreEqual("Right here", ArFinderText.Signal(new ArFinderState(ArFinderStatus.Found, ArFinderIssue.None, heard: true, loud: true)));
+            // A beacon that fell silent a moment ago is not heard, whatever it last said.
+            Assert.AreEqual("Not heard", ArFinderText.Signal(new ArFinderState(ArFinderStatus.Close, ArFinderIssue.None, hasPin: true, loud: true)));
         }
     }
 }

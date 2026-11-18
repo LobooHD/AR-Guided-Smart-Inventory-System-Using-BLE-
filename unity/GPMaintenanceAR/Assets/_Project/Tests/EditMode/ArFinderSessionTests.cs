@@ -25,10 +25,10 @@ namespace GP.Core.Tests
                 Assert.That(state.Status, Is.EqualTo(ArFinderStatus.Guiding).Or.EqualTo(ArFinderStatus.Close), $"seed {seed}");
                 var off = state.Pin.DistanceTo(sim.Truth.ToSession(ArFinderRig.ToolSpot));
                 Assert.Less(off, 2.5, $"seed {seed}");
-                Assert.GreaterOrEqual(state.PinRadiusMetres, ToolPin.SmallestRadiusMetres);
-                if (off <= 2 * state.PinRadiusMetres) inside++;
+                Assert.GreaterOrEqual(state.PinRadiusMetres, ArFinderTuning.ZoneMetres);
+                if (off <= state.PinRadiusMetres) inside++;
             }
-            // The circle is one standard deviation: nearly every pin should be within two of them.
+            // The circle is drawn to hold the tool: nearly every pin should have it inside.
             Assert.GreaterOrEqual(inside, walks - 1);
         }
 
@@ -118,14 +118,20 @@ namespace GP.Core.Tests
         }
 
         [Test]
-        public void WithinAStepOrTwoThePhonesOwnSignalLeads()
+        public void InsideTheCircleOrWithTheToolHeardLoudlyThePinNoLongerLeads()
         {
             var rig = new ArFinderRig();
             rig.Touch(0, 0);
             rig.Hear(BeaconProximity.Near);
             rig.WalkTo(0, 1.0);
             rig.Frame(0, 1.0, afterSeconds: 4);
+            // A step from a spot the phone itself touched, the arrow still has something to point at.
+            Assert.AreEqual(ArFinderStatus.Guiding, rig.State.Status);
+            Assert.IsFalse(rig.State.InCircle);
+            rig.WalkTo(0, 0.4);
             Assert.AreEqual(ArFinderStatus.Close, rig.State.Status);
+            Assert.IsTrue(rig.State.InCircle);
+            Assert.IsFalse(rig.State.Loud);
             rig.WalkTo(0, 4.0);
             Assert.AreEqual(ArFinderStatus.Guiding, rig.State.Status);
             // What the plugin calls "close" reads from three metres off in a real room: only loud counts.
@@ -135,6 +141,8 @@ namespace GP.Core.Tests
             rig.Hear(BeaconProximity.Close, ArFinderTuning.CloseBySignalDbm);
             rig.Frame(0, 4.0);
             Assert.AreEqual(ArFinderStatus.Close, rig.State.Status);
+            Assert.IsTrue(rig.State.Loud);
+            Assert.IsFalse(rig.State.InCircle);
 
             // A little quieter keeps it, so a reading at the line doesn't flip the headline; quieter than that lets go.
             rig.Hear(BeaconProximity.Close, ArFinderTuning.CloseBySignalUntilDbm);
@@ -196,24 +204,38 @@ namespace GP.Core.Tests
         }
 
         [Test]
-        public void AtTheEdgeOfCloseTheWordsDoNotFlip()
+        public void APinFromTheReceiversHasACircleThePhoneWalksInto()
         {
-            var rig = new ArFinderRig();
-            rig.Touch(0, 0);
-            rig.Hear(BeaconProximity.Near);
-            rig.WalkTo(0, 3);
-            rig.Frame(0, 3, afterSeconds: ArFinderTuning.HeldSeconds + 1);
-            Assert.AreEqual(ArFinderStatus.Guiding, rig.State.Status);
-            rig.WalkTo(0, 1.45);
-            Assert.AreEqual(ArFinderStatus.Close, rig.State.Status);
-            // A hand's sway around the line stays "close"; only a real step away ends it.
-            foreach (var z in new[] { 1.55, 1.45, 1.6, 1.9 })
+            var rig = ArFinderRig.WithAPin(out var sim);
+            rig.Hear(BeaconProximity.Near, -70);
+            var pin = rig.State.Pin;
+            var radius = rig.State.PinRadiusMetres;
+            Assert.GreaterOrEqual(radius, ArFinderTuning.ZoneMetres);
+            var here = sim.Truth.ToSession(sim.PositionAt(30));
+            rig.Frame(here.X, here.Z);
+            // Along the line from where the walk ended to the pin, to this far from it.
+            void Stand(double metresFromPin)
             {
-                rig.Frame(0, z);
-                Assert.AreEqual(ArFinderStatus.Close, rig.State.Status, $"{z} m");
+                var whole = here.DistanceTo(pin);
+                rig.WalkTo(pin.X + (here.X - pin.X) * metresFromPin / whole, pin.Z + (here.Z - pin.Z) * metresFromPin / whole);
             }
-            rig.Frame(0, ArFinderTuning.CloseUntilMetres + 0.1);
+
+            Stand(radius + ArFinderTuning.CircleSlackMetres + 0.3);
             Assert.AreEqual(ArFinderStatus.Guiding, rig.State.Status);
+            Stand(radius + 0.1);
+            Assert.AreEqual(ArFinderStatus.Guiding, rig.State.Status, "a circle walked up to from outside begins at its line");
+            Stand(radius - 0.1);
+            Assert.AreEqual(ArFinderStatus.Close, rig.State.Status);
+            Assert.IsTrue(rig.State.InCircle);
+            // A hand's sway around the line stays inside; only a real step out ends it.
+            foreach (var metres in new[] { radius + 0.1, radius - 0.05, radius + 0.4 })
+            {
+                Stand(metres);
+                Assert.IsTrue(rig.State.InCircle, $"{metres} m");
+            }
+            Stand(radius + ArFinderTuning.CircleSlackMetres + 0.1);
+            Assert.AreEqual(ArFinderStatus.Guiding, rig.State.Status);
+            Assert.IsFalse(rig.State.InCircle);
         }
 
         [Test]

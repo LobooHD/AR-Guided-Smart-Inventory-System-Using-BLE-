@@ -81,10 +81,8 @@ namespace GP.UI.Screens
             SetVisible(_side, side != null);
             if (side != null) _side.text = side;
 
-            var reading = state.Heard && _target != null ? _services.Nearby.ReadingOf(_target.BeaconId) : null;
             // "Not heard" would be untrue of a phone that isn't listening at all.
-            _signalText.text = reading.HasValue ? BeaconText.Short(reading.Value)
-                : ScanState.CanScan(_services.Beacons) ? "Not heard" : "Bluetooth or location is off";
+            _signalText.text = state.Heard || ScanState.CanScan(_services.Beacons) ? ArFinderText.Signal(state) : "Bluetooth or location is off";
             _signalFill.style.width = Length.Percent(state.Heard ? (float)state.Signal * 100f : 0f);
         }
     }

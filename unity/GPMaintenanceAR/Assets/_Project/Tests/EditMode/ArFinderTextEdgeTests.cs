@@ -49,13 +49,13 @@ namespace GP.Core.Tests
                     Assert.IsNotEmpty(ArFinderText.Headline(new ArFinderState(status, issue, true, distanceMetres: 2)), $"{status}/{issue}");
         }
 
-        [TestCase(0.0, "About 0.5 m")]
-        [TestCase(0.24, "About 0.5 m")]
-        [TestCase(0.26, "About 0.5 m")]
-        [TestCase(0.74, "About 0.5 m")]
-        [TestCase(0.75, "About 1 m")]
-        [TestCase(9.9, "About 10 m")]
-        [TestCase(1000.0, "About 1000 m")]
+        [TestCase(0.0, "About 0.5 m to the circle")]
+        [TestCase(0.24, "About 0.5 m to the circle")]
+        [TestCase(0.26, "About 0.5 m to the circle")]
+        [TestCase(0.74, "About 0.5 m to the circle")]
+        [TestCase(0.75, "About 1 m to the circle")]
+        [TestCase(9.9, "About 10 m to the circle")]
+        [TestCase(1000.0, "About 1000 m to the circle")]
         public void TheDistanceIsSaidToTheHalfMetreAndNeverAsNothing(double metres, string expected)
         {
             Assert.AreEqual(expected, ArFinderText.Headline(new ArFinderState(ArFinderStatus.Guiding, ArFinderIssue.None, true, distanceMetres: metres)));
@@ -68,7 +68,7 @@ namespace GP.Core.Tests
             Thread.CurrentThread.CurrentCulture = new CultureInfo("de-DE");
             try
             {
-                Assert.AreEqual("About 1.5 m", ArFinderText.Headline(new ArFinderState(ArFinderStatus.Guiding, ArFinderIssue.None, true, distanceMetres: 1.5)));
+                Assert.AreEqual("About 1.5 m to the circle", ArFinderText.Headline(new ArFinderState(ArFinderStatus.Guiding, ArFinderIssue.None, true, distanceMetres: 1.5)));
             }
             finally
             {
@@ -88,11 +88,11 @@ namespace GP.Core.Tests
         }
 
         [TestCase(25.0, null)]
-        [TestCase(25.0001, "The pin is to your right")]
+        [TestCase(25.0001, "The circle is to your right")]
         [TestCase(-25.0, null)]
-        [TestCase(-25.0001, "The pin is to your left")]
-        [TestCase(135.0, "The pin is to your right")]
-        [TestCase(135.0001, "The pin is behind you")]
+        [TestCase(-25.0001, "The circle is to your left")]
+        [TestCase(135.0, "The circle is to your right")]
+        [TestCase(135.0001, "The circle is behind you")]
         [TestCase(0.0, null)]
         public void TheSideChangesExactlyAtTheEdgeOfTheView(double bearing, string expected)
         {

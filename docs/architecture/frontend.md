@@ -124,10 +124,10 @@ phone: not yet run on a phone or in a room.
    `ArFinderSession` (`GP.Core.Ar`).
 3. `ArFinderSession` watches where the receivers place the tool and this phone, lines the room
    up with the camera as the user walks (`WalkAligner`), and says what to draw: nothing yet and
-   why, or a pin with a circle as big as its own doubt, how far and to which side.
+   why, or a pin with a circle that most likely holds the tool (ADR 0009), how far and to which side.
 4. `PinView` draws the pin (a beam on the spot with a small arrow hovering over it, and a ring
-   on the floor as wide as the pin's doubt); `GuideArrowView` draws the arrow that floats ahead
-   of the camera and turns to the pin's bearing along the floor (`FloorFacing.BearingDegrees`,
+   on the floor as wide as the pin's circle); `GuideArrowView` draws the arrow that floats ahead
+   of the camera, while the user is outside the circle, and turns to the pin's bearing along the floor (`FloorFacing.BearingDegrees`,
    the same figure the words use). Its glow and beat follow how strongly the phone itself hears
    the tool's beacon.
 5. ARCore re-places its map without saying so. `MapJumpWatch` drops anchors along the walk
@@ -144,11 +144,12 @@ phone: not yet run on a phone or in a room.
 | Shown | When |
 |---|---|
 | Lining up the room | The camera runs; the walk so far doesn't give the room's turn yet |
-| A pin and "About N m" | The line-up is likely within 0.8 m at the tool, or, from further away, within three quarters of the way to where the pin would stand (2.5 m at most; the way is counted short by that likely error). A pin that is up stays up until the line-up is worse than 3.2 m |
-| Close | Within 1.5 m of the pin (until 2 m away again), or the phone heard the tool's beacon at -54 dBm or louder in the last 2 s, and from then on at -58 or louder (the plugin's own `CLOSE` reads from 3 m away in a real room): the signal leads from here |
+| A pin and "About N m to the circle" | The circle is at least 2 m in radius around a pin the receivers placed (ADR 0009), and N counts to its line. The line-up is likely within 0.8 m at the tool, or, from further away, within three quarters of the way to where the pin would stand (2.5 m at most; the way is counted short by that likely error). A pin that is up stays up until the line-up is worse than 3.2 m |
+| "Look around here" (`Close`) | Inside the pin's circle (until 0.5 m outside it again), or the phone heard the tool's beacon at -54 dBm or louder in the last 2 s, and from then on at -58 or louder (the plugin's own `CLOSE` reads from 3 m away in a real room). No arrow and no side hint; inside a circle the receivers placed, the pin's small arrow goes and its beam fades |
+| The meter's words | "Not heard", "Weak", "Strong: within a few steps" (the -54 / -58 dBm rule above) and "Right here" (reached). Never metres in this view: the same reading came from 0.5 m and from 2 m in different searches |
 | You've reached it | The phone is held against the tool's beacon (`IMMEDIATE`), camera or no camera; it stays for 3 s after the reading drops, so the button doesn't flicker |
 | The pin where the phone touched the tool | The reading has been `IMMEDIATE` for a second: the camera's spot then (the last one it saw, if the tool covers the lens) is the pin, with the smallest circle. It is let go when the receivers place the tool in another room or 3 m from where they did at the touch |
-| "The pin is to your left / right / behind you" | The pin is outside the camera's view (more than 25° to a side; behind past 135°) |
+| "The circle is to your left / right / behind you" | While the arrow leads, the pin is outside the camera's view (more than 25° to a side; behind past 135°) |
 | Lining up, and why not yet | The walk is too short still; the receivers haven't sent this phone's track for 10 s; the camera can't tell where it is (lost for 0.4 s or more, or never found its place in 5 s) |
 | No pin, and why | The receivers' place for the tool can't carry one: not placed, stale, vague, in another room, or unreadable |
 | Camera not allowed, not available | A sentence and the way back to the room map. The beacon's signal, and "You've reached it", still work |

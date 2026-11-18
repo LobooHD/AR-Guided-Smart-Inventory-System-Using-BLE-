@@ -36,6 +36,10 @@ namespace GP.Core.Tests
 
             /// <summary>Where the phone was held against the tool in this stretch: where the tool really is.</summary>
             public FloorPoint? Touched;
+            public double TouchedAt = double.PositiveInfinity;
+
+            /// <summary>The looks with a pin the receivers placed: from the touch on, the app's pin is the touched spot.</summary>
+            public IEnumerable<Look> PinnedBeforeTheTouch => Looks.Where(l => l.Up && l.At < TouchedAt);
         }
 
         private const double HomeRoomWidth = 3.89;
@@ -69,7 +73,11 @@ namespace GP.Core.Tests
                     if (stretches.Count == 0 || !double.IsPositiveInfinity(stretches[stretches.Count - 1].Until)) stretches.Add(new Stretch { From = Num(f[1]) });
                 }
                 else if (f[0] == "E" && f[2] == "forget" && stretches.Count > 0) stretches[stretches.Count - 1].Until = Num(f[1]);
-                else if (f[0] == "E" && f[2] == "shown Found None" && stretches.Count > 0) stretches[stretches.Count - 1].Touched = last;
+                else if (f[0] == "E" && f[2] == "shown Found None" && stretches.Count > 0 && !stretches[stretches.Count - 1].Touched.HasValue)
+                {
+                    stretches[stretches.Count - 1].Touched = last;
+                    stretches[stretches.Count - 1].TouchedAt = Num(f[1]);
+                }
             }
 
             var aligner = new WalkAligner();
@@ -106,6 +114,9 @@ namespace GP.Core.Tests
         /// <summary>The first search on the map drawn the right way round: a walk along the r1/r2 wall, then to the tool.</summary>
         private const string SearchOnTheRightMap = "home-room-2026-11-18-1652.csv";
 
+        /// <summary>The second search on the right map: the pin stood beside the tool, 1.4 to 2.2 m off, and the user on the pin for two minutes.</summary>
+        private const string SearchThatLandedBesideTheTool = "home-room-2026-11-18-1732.csv";
+
         private static readonly string[] RecordedOnTheMirroredMap = { FirstSearch, SecondSearch, MeasuringWalk };
 
         [Test]
@@ -115,7 +126,7 @@ namespace GP.Core.Tests
             var first = stretch.Looks.First(l => l.WentUp);
             // At a half of the way (the rule before) it took 56 s; the user was 2.3 m from the tool and waiting.
             Assert.Less(first.At - stretch.From, 30);
-            Assert.Greater(first.Away, ArFinderTuning.CloseUntilMetres);
+            Assert.Greater(first.Away, ArFinderTuning.ZoneMetres);
             Assert.Less(first.Pin.DistanceTo(stretch.Touched.Value), 1.0);
         }
 
@@ -171,7 +182,7 @@ namespace GP.Core.Tests
         {
             var nextToTheUser = 0;
             foreach (var stretch in Play(SecondSearch))
-                foreach (var look in stretch.Looks.Where(l => l.WentUp && l.Away < ArFinderTuning.CloseUntilMetres))
+                foreach (var look in stretch.Looks.Where(l => l.WentUp && l.Away < ArFinderTuning.ZoneMetres))
                 {
                     nextToTheUser++;
                     Assert.Less(look.Pin.DistanceTo(stretch.Touched.Value), 0.5, $"at {look.At:0.0}");
@@ -193,6 +204,38 @@ namespace GP.Core.Tests
             Assert.AreEqual(2, stretches.Count);
             Assert.Less(Worst(stretches[0]), 1.3);
             Assert.Less(Worst(stretches[1]), 2.7);
+        }
+
+        [Test]
+        public void TheSmallestCircleHoldsTheToolInMostLooksOfTheSearchesThatReachedIt()
+        {
+            // What ZoneMetres was set from, kept so that a smaller circle has to answer to the
+            // same recordings: 56 %, all and 87 % of the looks search by search, 85 % together.
+            var inside = 0;
+            var looks = 0;
+            foreach (var name in new[] { SecondSearch, SearchOnTheRightMap, SearchThatLandedBesideTheTool })
+            {
+                var pinned = Play(name).Where(s => s.Touched.HasValue).SelectMany(s => s.PinnedBeforeTheTouch.Select(l => l.Pin.DistanceTo(s.Touched.Value))).ToList();
+                Assert.Greater(pinned.Count, 15, name);
+                Assert.GreaterOrEqual(pinned.Count(off => off <= ArFinderTuning.ZoneMetres), pinned.Count / 2, name);
+                inside += pinned.Count(off => off <= ArFinderTuning.ZoneMetres);
+                looks += pinned.Count;
+            }
+            Assert.GreaterOrEqual(inside, looks * 8 / 10);
+        }
+
+        [Test]
+        public void TheSearchThatLandedBesideTheToolIsNoWorseThanItWas()
+        {
+            // Not good, and not hidden: one camera map, a line-up that called itself good to
+            // 0.4 m, and the pin 1.4 to 2.2 m from the tool from the moment it went up. Nothing
+            // tried on the radio's side brought it nearer (research note, "Sixth room test"),
+            // so the circle is drawn to hold it. Kept so that a change which makes it worse shows.
+            var stretch = Play(SearchThatLandedBesideTheTool).Single();
+            var off = stretch.PinnedBeforeTheTouch.Select(l => l.Pin.DistanceTo(stretch.Touched.Value)).ToList();
+            Assert.Greater(off.Count, 40);
+            Assert.Less(off.Max(), 2.3);
+            Assert.Less(stretch.Looks.First(l => l.WentUp).At - stretch.From, 30);
         }
 
         [Test]

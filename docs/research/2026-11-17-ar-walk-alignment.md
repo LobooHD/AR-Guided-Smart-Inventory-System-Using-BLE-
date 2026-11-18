@@ -531,6 +531,72 @@ table.
   stretches of the second: 0.3 to 5.2 m from the touched spot, moving by metres from one
   half-minute to the next (throwaway script, 2026-11-18).
 
+## The zone, 2026-11-18: what the circle and the meter can honestly say
+
+After the sixth test Salem chose what the camera view should promise
+([ADR 0009](../adr/0009-camera-view-leads-to-a-zone.md)): a zone that most likely holds the
+tool, then the phone's own signal. What that rests on, all from the recordings in
+`ar-pin/walks/` (project files), played on the room map as it is drawn now:
+
+**The circle.** The three searches that ended with the phone on the tool (17 Nov 20:28, both
+stretches; 18 Nov 16:52; 18 Nov 17:32), replayed through `WalkAligner` and the pin's rule, one
+look per document, looks with a pin up before the touch:
+
+| Search | Looks | Pin from the tool, median (max) | Inside the circle drawn then | Inside 1.5 m | Inside 2.0 m |
+|---|---|---|---|---|---|
+| 17 Nov 20:28 | 18 | 1.60 m (2.52) | 8 | 8 | 10 |
+| 18 Nov 16:52 | 26 | 0.49 m (0.77) | 26 | 26 | 26 |
+| 18 Nov 17:32 | 47 | 1.79 m (2.16) | 3 | 2 | 41 |
+| Together | 91 | 1.68 m (2.52) | 41 % | 40 % | 85 % |
+
+- The circle drawn until now (the line-up's own figure joined with a figure from the
+  receivers' confidence) was largest in the search where the pin was best (1.55 to 1.9 m, pin
+  0.5 m off) and no larger than 1.9 m where it was worst. Across the searches neither figure says which
+  pin is good; within a search they change sign from one search to the next (the plan check's
+  correlations, 2026-11-18).
+- So the circle has a floor of 2 m (`ArFinderTuning.ZoneMetres`). **UNVERIFIED** beyond these
+  three searches: the looks of one search are much alike, so this is about three samples, in
+  one room with one phone. 2.5 m would hold every look, and is the whole width of this room.
+
+**The phone's own reading of the tool**, against the camera's distance to the touched spot,
+the same three searches (3,450 readings; the app's smoothed reading, about 8 a second):
+
+| From the tool | Median | -54 dBm or louder |
+|---|---|---|
+| under 0.6 m | -52 dBm | 74 % |
+| 0.6 to 1.2 m | -56 | 42 % |
+| 1.2 to 2 m | -57 | 33 % |
+| 2 to 3 m | -61 | 7 % |
+| over 3 m (37 readings, one search) | -66 | none |
+
+- **Loud means "within a few steps", not "within one".** And the level moves between
+  searches: under 0.6 m the median was -53 in the fifth test and -46 in the sixth; at 1.2 to
+  2 m, -61 and -55.
+- **It cannot say warmer or colder.** Over every move of 0.5 m or more within 4 s in the
+  fifth and sixth tests, the 3 s median of the reading moved the right way 318 times and the
+  wrong way 317.
+- **Metres from it were wrong.** The meter's text came from the tape measurement of
+  18 October (-64 dBm at 1 m) and read "Under 1 m" for the two minutes the user stood 1.8 m
+  from the tool in the sixth test.
+
+**Also tried on 18 November, and dropped** (throwaway scripts):
+
+- Matching the phone's four board levels against the tool's four along the sixth search's
+  walk (the tool's levels from the laptop's log, r1 -74, r2 -65, r3 -62, r4 -69.5): the ten
+  best matches were 1.2 to 2.6 m from the tool, and the middle of the best 15 % was 1.5 m
+  from it, against 1.3 m for the middle of the whole walk.
+- Refitting the four stands of the measuring walk against where Salem stood (each good to
+  about 0.4 m): mean error 1.54 m with the model and the 6 dB loudness cap as they are, 1.6
+  to 1.9 m with the exponent at 3.0, 2.5, 2.0 or 1.5 and the cap at 12 dB or none.
+
+**What the view does now** (not yet walked): the arrow leads to the circle and the headline
+counts to its line; inside it, or with the tool heard loudly, there is no arrow, the small
+arrow over the pin goes and the beam fades, and the words are "Look around here"; the meter
+says "Weak", "Strong: within a few steps" or "Right here". By the looks of the sixth search
+(one per document, the circle at 2 m), the user would have been inside the circle from 52 s,
+9 s after the pin went up, to the touch at 195 s but for two walks out of it (91 to 97 s and
+138 to 148 s), with the tool up to 2.2 m from where they stood.
+
 ## To measure in the room (first test)
 
 1. Record walks with the AR screen open (camera path, each document as it arrives, each fit's

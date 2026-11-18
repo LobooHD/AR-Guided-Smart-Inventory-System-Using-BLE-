@@ -10,7 +10,7 @@ namespace GP.Core.Ar
     /// </summary>
     public static class ToolPin
     {
-        /// <summary>The circle is never drawn smaller than this, metres: nothing here is that exact.</summary>
+        /// <summary>The circle around a spot the phone itself touched, metres: nothing here is more exact than that.</summary>
         public const double SmallestRadiusMetres = 0.5;
         public const double LargestRadiusMetres = 4.0;
 
@@ -69,11 +69,15 @@ namespace GP.Core.Ar
         public static bool Stands(bool isUp, double sigmaAtToolMetres, double awayMetres) =>
             sigmaAtToolMetres <= (isUp ? ArFinderTuning.PinUntilMetres : GoesUpWithin(awayMetres - sigmaAtToolMetres));
 
-        /// <summary>The circle around the pin: the room's line-up and the tool's own place, each as likely to be off as the other says.</summary>
+        /// <summary>
+        /// The circle around a pin the receivers placed: the room's line-up and the tool's own
+        /// place, each as likely to be off as the other says, and never less than the recorded
+        /// searches say a pin is good for.
+        /// </summary>
         public static double Radius(double alignmentSigma, double toolSigma)
         {
             var both = Math.Sqrt(alignmentSigma * alignmentSigma + toolSigma * toolSigma);
-            return Math.Min(LargestRadiusMetres, Math.Max(SmallestRadiusMetres, both));
+            return Math.Min(LargestRadiusMetres, Math.Max(ArFinderTuning.ZoneMetres, both));
         }
     }
 }

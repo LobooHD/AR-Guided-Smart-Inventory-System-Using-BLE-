@@ -51,11 +51,23 @@
         public const double PinUntilMetres = 3.2;
 
         /// <summary>
-        /// Nearer than the first the pin is too rough to lead and the phone's own signal takes
-        /// over, until the phone is further than the second again (metres).
+        /// The circle around a pin the receivers placed is never drawn smaller than this
+        /// (metres): the pin is only that good. Over the three searches recorded in the home
+        /// room that ended with the phone on the tool (17 and 18 November, played on the room map
+        /// as it is drawn now), the pin stood 1.7 m from the tool at the median look and 2.5 m at
+        /// the worst; a circle of 1.5 m held the tool in 40 % of 91 looks, one of 2 m in 85 %
+        /// (56 %, 87 % and all of them, search by search). Neither the line-up's own figure nor
+        /// the receivers' confidence said which look was which. Three searches in one room with
+        /// one phone, and the looks of one search are much alike: UNVERIFIED beyond them.
         /// </summary>
-        public const double CloseMetres = 1.5;
-        public const double CloseUntilMetres = 2.0;
+        public const double ZoneMetres = 2.0;
+
+        /// <summary>
+        /// Inside the pin's circle there is nothing left to point at, and the phone's own signal
+        /// takes over. Once in, the phone has to be this far outside the circle to be out of it
+        /// again (metres), so a hand swaying at the line doesn't flip the view.
+        /// </summary>
+        public const double CircleSlackMetres = 0.5;
 
         /// <summary>"You've reached it" stays this long after the beacon last read "immediate" (seconds).</summary>
         public const double HeldSeconds = 3;

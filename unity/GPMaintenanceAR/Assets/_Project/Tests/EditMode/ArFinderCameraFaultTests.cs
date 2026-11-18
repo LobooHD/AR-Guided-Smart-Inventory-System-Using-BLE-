@@ -64,12 +64,12 @@ namespace GP.Core.Tests
         }
 
         [Test]
-        public void AMapDriftingSlowlyKeepsThePinInsideTwiceItsCircle()
+        public void AMapDriftingSlowlyKeepsTheToolInsideThePinsCircle()
         {
             var d = Start(3, t => new CamFrame { ShiftX = t > 30 ? (t - 30) * 0.05 : 0 });
             d.Run(50);
             Assert.IsTrue(d.Rig.State.HasPin);
-            Assert.LessOrEqual(d.PinError, 2 * d.Rig.State.PinRadiusMetres);
+            Assert.LessOrEqual(d.PinError, d.Rig.State.PinRadiusMetres);
         }
 
         [Test]

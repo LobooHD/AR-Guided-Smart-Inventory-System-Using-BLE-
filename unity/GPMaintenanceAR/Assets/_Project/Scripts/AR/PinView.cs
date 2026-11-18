@@ -6,9 +6,11 @@ namespace GP.AR
     /// <summary>
     /// The pin over the spot where the receivers place the tool: a beam standing on the spot, a
     /// ring on the floor as wide as the pin's own doubt, and a small arrow hovering over it,
-    /// pointing down. The beam is the main cue: it shows the spot rightly whatever the floor's
-    /// height is taken to be, which the ring does not. Drawn by the controller every frame; has no
-    /// Update of its own.
+    /// pointing down. The beam is the main cue from across the room: it shows where the circle
+    /// is whatever the floor's height is taken to be, which the ring does not. Inside a circle
+    /// the receivers placed, the small arrow goes and the beam fades: the middle is no likelier
+    /// to be the tool's spot than the rest of it, and in the room test of 18 November it held
+    /// the user 1.8 m from the tool. Drawn by the controller every frame; has no Update of its own.
     /// </summary>
     public sealed class PinView : MonoBehaviour
     {
@@ -37,7 +39,7 @@ namespace GP.AR
         private MaterialPropertyBlock _block;
         private MeshFilter _ringFilter;
         private float _radius;
-        private bool _dressed, _green;
+        private bool _dressed, _green, _faint;
 
         /// <summary>Where the pin stands on the floor right now, in the AR session's space.</summary>
         public Vector3 Position => transform.position;
@@ -69,6 +71,9 @@ namespace GP.AR
             var ringMesh = ArrowMeshes.Ring(_radius);
             if (_ringFilter.sharedMesh != ringMesh) _ringFilter.sharedMesh = ringMesh;
             beam.localScale = new Vector3(1f, BeamMetres, 1f);
+            // A spot the phone touched is exact, from however near.
+            var faint = state.InCircle && state.Status != ArFinderStatus.Found && state.PinRadiusMetres > ToolPin.SmallestRadiusMetres;
+            if (marker.gameObject.activeSelf == faint) marker.gameObject.SetActive(!faint);
 
             // The small arrow hovers over the spot at about the tool's height, pointing down at it,
             // its face turned to the camera.
@@ -78,7 +83,7 @@ namespace GP.AR
             if (toEye.sqrMagnitude > 0.0001f) marker.rotation = Quaternion.LookRotation(Vector3.down, toEye.normalized);
 
             var green = state.Status == ArFinderStatus.Found;
-            if (green != _green) Paint(green);
+            if (green != _green || faint != _faint) Paint(green, faint);
         }
 
         public void Hide()
@@ -95,16 +100,17 @@ namespace GP.AR
             _ringFilter = ring.GetComponent<MeshFilter>();
             beam.GetComponent<MeshFilter>().sharedMesh = ArrowMeshes.Beam();
             marker.GetComponent<MeshFilter>().sharedMesh = ArrowMeshes.Arrow();
-            Paint(false);
+            Paint(false, false);
         }
 
-        private void Paint(bool green)
+        private void Paint(bool green, bool faint)
         {
             _green = green;
+            _faint = faint;
             var colour = green ? Green : Lime;
             Set(ring, colour, 0.92f);
             // See-through, so it marks the spot without hiding what stands there.
-            Set(beam, colour, 0.5f);
+            Set(beam, colour, faint ? 0.15f : 0.5f);
             Set(marker, colour, 0.92f);
         }
 

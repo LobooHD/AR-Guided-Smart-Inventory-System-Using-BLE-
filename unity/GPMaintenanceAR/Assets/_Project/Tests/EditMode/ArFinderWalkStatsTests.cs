@@ -52,7 +52,7 @@ namespace GP.Core.Tests
         }
 
         [Test]
-        public void StandingNeverPinsAndNoPinIsEverThreeCirclesFromTheTool()
+        public void StandingNeverPinsAndNoPinIsEverFarOutsideItsCircle()
         {
             var all = new List<Result>();
             var configs = new[] { ("noise x1", 1.0, 0.0), ("noise x0.5", 0.5, 0.0), ("noise x2", 2.0, 0.0), ("shadow 6 dB", 1.0, 6.0) };
@@ -63,9 +63,10 @@ namespace GP.Core.Tests
 
             // Standing still must never give a pin.
             Assert.IsFalse(all.Where(x => x.Route == "stand").Any(x => x.HasPinAtEnd), "a pin from standing still");
-            // Nothing the circle calls one standard deviation should be more than three of them off.
-            var bad = all.Where(x => x.WorstRatio > 3).ToList();
-            Assert.AreEqual(0, bad.Count, "runs with a pin more than 3 radii from the truth at some moment: " +
+            // The circle is drawn to hold the tool. At its worst moment, with twice the noise, a
+            // simulated pin was 2.4 circles off; with the noise as measured, 1.3.
+            var bad = all.Where(x => x.WorstRatio > 2.5).ToList();
+            Assert.AreEqual(0, bad.Count, "runs with a pin more than 2.5 radii from the truth at some moment: " +
                 string.Join("; ", bad.Select(x => $"{x.Route}/{x.Config}/{x.Seed} {x.WorstRatio:0.0}")));
         }
 

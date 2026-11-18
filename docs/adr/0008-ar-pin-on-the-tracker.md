@@ -9,6 +9,8 @@ beyond what was decided, it says so. The core logic, the service fields and the 
 yet. The Unity side (`GP.AR`, the camera screen, the one line changed in the Firebase
 layer's `FirestoreMapping`) compiles in Unity 6000.3.0f1 (2026-11-17) and has not been run on a
 phone.
+**Changed by:** [ADR-0009](0009-camera-view-leads-to-a-zone.md) on 18 November 2026: the
+circle is a zone of at least 2 m that most likely holds the tool, and point 3 is dropped.
 **Builds on:** [ADR-0006](0006-fixed-receivers-locate-tools.md). Partly supersedes
 [ADR-0007](0007-room-map-instead-of-ar-arrow.md): the room map stays as it is, and AR comes back
 beside it without the marker and without any step for the worker.

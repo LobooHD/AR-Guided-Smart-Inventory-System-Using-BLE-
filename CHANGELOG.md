@@ -88,6 +88,14 @@ on a tool's page the beacon's signal finishes the last metre.
   A second search on that map the same evening had the pin 1.8 m from the tool throughout,
   with the line-up claiming 0.3 m: the receivers' fix of the tool and the line-up were each
   about a metre off and added up. Not fixed; research note, "Sixth room test".
+  After it Salem chose what the view promises ([ADR 0009](docs/adr/0009-camera-view-leads-to-a-zone.md)):
+  a zone, not a spot. A pin the receivers placed now has a circle of at least 2 m, which held
+  the tool in 85 % of the looks of the three searches that reached it (1.5 m: 40 %); the
+  headline counts the metres to the circle; inside it, or with the tool heard loudly, the
+  arrow goes, the pin's small arrow goes and its beam fades, and the view says "Look around
+  here". The meter says "Weak", "Strong: within a few steps" or "Right here" instead of
+  metres, which read "Under 1 m" from 1.8 m away. Nothing says where the tool "is", only
+  where it most likely is. Not yet walked in a room; research note, "The zone".
 - Locating: the setup page and README name each board's corner (from the door looking in: r1
   front-left, r2 front-right, r3 back-right, r4 back-left) instead of "clockwise from the
   door", which reads either way round and gives a mirrored map when read the wrong way.

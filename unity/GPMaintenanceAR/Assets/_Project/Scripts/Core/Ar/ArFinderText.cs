@@ -19,8 +19,8 @@ namespace GP.Core.Ar
                 case ArFinderStatus.Starting: return "Starting the camera…";
                 case ArFinderStatus.NeedsCamera: return "Camera not allowed";
                 case ArFinderStatus.Unavailable: return "Camera view not available";
-                case ArFinderStatus.Guiding: return Distance(state.DistanceMetres);
-                case ArFinderStatus.Close: return "Close";
+                case ArFinderStatus.Guiding: return ToTheCircle(state);
+                case ArFinderStatus.Close: return "Look around here";
                 case ArFinderStatus.Found: return "You've reached it";
                 case ArFinderStatus.NoPin:
                     switch (state.Issue)
@@ -53,9 +53,9 @@ namespace GP.Core.Ar
                 case ArFinderStatus.Unavailable:
                     return "This phone can't run the camera view. Use the room map instead.";
                 case ArFinderStatus.Guiding:
-                    return "Follow the arrow to the pin. The circle shows how sure the pin is.";
+                    return "Follow the arrow to the circle. The tool is most likely inside it.";
                 case ArFinderStatus.Close:
-                    return "It's close. Follow the signal and hold the phone to the tool.";
+                    return "The tool is most likely within a few steps of you. Hold the phone to it when you find it.";
                 case ArFinderStatus.Found:
                     return "The phone is right at the tool.";
                 case ArFinderStatus.NoPin:
@@ -85,23 +85,37 @@ namespace GP.Core.Ar
             }
         }
 
-        /// <summary>Which side the pin is on when it is outside the camera's view, else null.</summary>
-        public static string SideHint(ArFinderState state, double halfViewDegrees = 25)
+        /// <summary>
+        /// The meter's words. Not metres: in the home room the same reading came from half a
+        /// metre and from two metres in different searches (research note of 17 November, "The
+        /// zone"). Loud is the one level that held, and it only says "within a few steps".
+        /// </summary>
+        public static string Signal(ArFinderState state)
         {
-            if (!state.HasPin || !state.BearingDegrees.HasValue || state.Status == ArFinderStatus.Found) return null;
-            var bearing = state.BearingDegrees.Value;
-            if (double.IsNaN(bearing) || Math.Abs(bearing) <= halfViewDegrees) return null;
-            if (Math.Abs(bearing) > BehindDegrees) return "The pin is behind you";
-            return bearing > 0 ? "The pin is to your right" : "The pin is to your left";
+            if (state.Status == ArFinderStatus.Found) return "Right here";
+            if (!state.Heard) return "Not heard";
+            return state.Loud ? "Strong: within a few steps" : "Weak";
         }
 
-        // To the half metre: the pin itself is only good to a metre or so.
-        private static string Distance(double? metres)
+        /// <summary>Which side the circle is on while the arrow leads to it and it is outside the camera's view, else null.</summary>
+        public static string SideHint(ArFinderState state, double halfViewDegrees = 25)
         {
+            if (!state.HasPin || !state.BearingDegrees.HasValue || state.Status != ArFinderStatus.Guiding) return null;
+            var bearing = state.BearingDegrees.Value;
+            if (double.IsNaN(bearing) || Math.Abs(bearing) <= halfViewDegrees) return null;
+            if (Math.Abs(bearing) > BehindDegrees) return "The circle is behind you";
+            return bearing > 0 ? "The circle is to your right" : "The circle is to your left";
+        }
+
+        // To the circle's line, not its middle: the middle is no likelier than the rest of it.
+        // To the half metre: the pin itself is only good to a metre or two.
+        private static string ToTheCircle(ArFinderState state)
+        {
+            var metres = state.DistanceMetres - state.PinRadiusMetres;
             if (!metres.HasValue || double.IsNaN(metres.Value) || double.IsInfinity(metres.Value)) return "Follow the arrow";
             var rounded = Math.Round(metres.Value * 2, MidpointRounding.AwayFromZero) / 2;
             if (double.IsInfinity(rounded)) return "Follow the arrow";
-            return string.Format(CultureInfo.InvariantCulture, "About {0:0.#} m", Math.Max(0.5, rounded));
+            return string.Format(CultureInfo.InvariantCulture, "About {0:0.#} m to the circle", Math.Max(0.5, rounded));
         }
     }
 }
