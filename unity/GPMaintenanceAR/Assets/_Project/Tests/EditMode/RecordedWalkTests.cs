@@ -99,8 +99,8 @@ namespace GP.Core.Tests
                     nextToTheUser++;
                     Assert.Less(look.Pin.DistanceTo(stretch.Touched.Value), 0.5, $"at {look.At:0.0}");
                 }
-            // The rule this replaced (2.5 m, wherever the user stood) let one up 1.2 m off here.
-            Assert.Greater(nextToTheUser, 0);
+            // The rule this replaced (2.5 m, wherever the user stood) let them up 1.2 and 2.2 m off.
+            Assert.AreEqual(2, nextToTheUser, "one before the map moved and one after");
         }
 
         [Test]
@@ -117,24 +117,11 @@ namespace GP.Core.Tests
         }
 
         [Test]
-        public void APinLetUpFromAcrossTheRoomStillShowsTheWay()
-        {
-            // After the map moved the user stood 2.5 m from the tool when the pin came back.
-            var stretch = Play(SecondSearch)[1];
-            var first = stretch.Looks.First(l => l.WentUp);
-            var tool = stretch.Touched.Value;
-            Assert.Greater(first.Camera.DistanceTo(tool), ArFinderTuning.CloseUntilMetres);
-            var toPin = Math.Atan2(first.Pin.X - first.Camera.X, first.Pin.Z - first.Camera.Z);
-            var toTool = Math.Atan2(tool.X - first.Camera.X, tool.Z - first.Camera.Z);
-            var off = Math.Abs(Math.IEEERemainder(toPin - toTool, 2 * Math.PI)) * 180 / Math.PI;
-            Assert.Less(off, 30);
-        }
-
-        [Test]
         public void WithoutATouchThePinGoesUpNearWhereItEnds()
         {
             // Nobody touched the tool in the first search, so the pin is held against where it
-            // stood at the end. Under the rule this replaced it went up 2.5 m from there.
+            // stood at the end, which is not where the tool was: this only says the pin doesn't
+            // go up and then walk off. Under the rule this replaced it went up 2.5 m from there.
             var stretch = Play(FirstSearch).Single();
             var end = stretch.Looks[stretch.Looks.Count - 1].Pin;
             Assert.Less(stretch.Looks.First(l => l.WentUp).Pin.DistanceTo(end), 1.2);

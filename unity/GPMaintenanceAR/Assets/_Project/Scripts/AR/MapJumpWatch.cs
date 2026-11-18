@@ -78,10 +78,15 @@ namespace GP.AR
 
         public void Clear()
         {
+            // Destroying its object is how an anchor is given back: ARAnchor removes itself from
+            // ARCore when it is disabled.
             foreach (var mark in _marks)
                 if (mark.Anchor != null) Object.Destroy(mark.Anchor.gameObject);
             _marks.Clear();
             _refusals = 0;
+            // An answer still awaited belongs to the search that ended; it may never come (the
+            // AR session was switched off), and the next search must not wait for it.
+            _dropping = false;
             _search++;
         }
 
@@ -100,9 +105,15 @@ namespace GP.AR
                 var answer = await anchors.TryAddAnchorAsync(new Pose(eye, Quaternion.identity));
                 if (answer.status.IsSuccess()) anchor = answer.value;
             }
+            catch (System.Exception e)
+            {
+                // A fault inside AR Foundation counts as a refusal: without this it would be
+                // thrown again every frame, and three in a row end in "gave up" like any other.
+                Debug.LogException(e);
+            }
             finally
             {
-                _dropping = false;
+                if (search == _search) _dropping = false;
             }
             if (search != _search)
             {

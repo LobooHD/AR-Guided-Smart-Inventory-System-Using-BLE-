@@ -27,17 +27,19 @@
         /// <summary>
         /// Next to the tool a pin goes up once the line-up is likely within this at the tool
         /// (metres). Set from the two searches recorded in the home room on 17 November
-        /// (Tests/EditMode/Walks): pins let up at 2.5 stood 1.1 to 2.1 m from the tool with the
-        /// user a step or two from it; at 0.8 they go up 25 to 30 s into the walk and within
-        /// 0.8 m. See the research note of 17 November, "Second room test".
+        /// (Tests/EditMode/Walks): pins let up at 2.5 went up 8 to 12 s into the walk, 1.2 m from
+        /// the tool with the user a step from it in the second search and 2.5 m from where the
+        /// pin ended in the first. At 0.8 they go up 25 to 32 s in, 0.1 and 0.3 m from the tool
+        /// in the second search and 1.0 m from where the pin ended in the first. See the research
+        /// note of 17 November, "Second room test".
         /// </summary>
         public const double PinNearMetres = 0.8;
 
         /// <summary>
-        /// From further away the pin may be off by this share of the way to it: across a room a
-        /// pin two metres off still shows which way to walk. UNVERIFIED: a guess (half is about
-        /// 27 degrees off the true way), with one case behind it: in the second recorded search a
-        /// pin let up from 4.2 m stood 2.2 m off, and 0.5 m off three seconds later.
+        /// From further away the pin may be off by this share of the way to the tool: across a
+        /// room a pin two metres off still shows which way to walk. UNVERIFIED: a guess (half is
+        /// about 27 degrees off the true way). The home room is too small for it to come into
+        /// play in either recorded search.
         /// </summary>
         public const double PinShareOfTheWay = 0.5;
 

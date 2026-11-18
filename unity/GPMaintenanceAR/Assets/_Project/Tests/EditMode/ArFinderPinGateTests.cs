@@ -6,27 +6,57 @@ namespace GP.Core.Tests
     /// <summary>How good the line-up has to be for a pin depends on how near the user stands.</summary>
     public class ArFinderPinGateTests
     {
+        /// <summary>
+        /// A short walk that ends a step from the tool with a line-up likely about a metre off
+        /// there: too rough for a pin next to the user, good enough from across the room. Picked
+        /// by that number, not by a seed that happens to give it.
+        /// </summary>
+        private static ArFinderRig AfterAShortWalk(out FloorPoint here, out FloorPoint acrossTheRoom)
+        {
+            for (ulong seed = 1; seed <= 12; seed++)
+            {
+                var sim = new WalkSimulation(seed).LShapedWalk();
+                var rig = new ArFinderRig();
+                rig.PlaceTool(ArFinderRig.ToolSpot.X, ArFinderRig.ToolSpot.Z);
+                rig.Walk(sim, 40);
+                if (rig.State.HasPin || rig.State.Progress <= 0.3) continue;
+                // The bar is 0.3 + 0.7 x (PinNearMetres / likely error at the tool) while there is no pin.
+                var likelyError = 0.7 * ArFinderTuning.PinNearMetres / (rig.State.Progress - 0.3);
+                if (likelyError < 0.9 || likelyError > 1.3) continue;
+                here = sim.Truth.ToSession(sim.PositionAt(40));
+                acrossTheRoom = sim.Truth.ToSession(new FloorPoint(0.8, 0.8));
+                // No document comes after this, so the line-up stays as it is wherever the user walks.
+                rig.Frame(here.X, here.Z);
+                return rig;
+            }
+            throw new AssertionException("No simulated walk ends with a line-up of about a metre.");
+        }
+
         [Test]
         public void APinTooRoughFromNearbyGoesUpFromAcrossTheRoomAndThenStays()
         {
-            // A short walk that ends a step from the tool: lined up, but not well enough for there.
-            var sim = new WalkSimulation(3).LShapedWalk();
-            var rig = new ArFinderRig();
-            rig.PlaceTool(ArFinderRig.ToolSpot.X, ArFinderRig.ToolSpot.Z);
-            rig.Walk(sim, 40);
-            Assert.IsFalse(rig.State.HasPin);
+            var rig = AfterAShortWalk(out var here, out var acrossTheRoom);
             Assert.AreEqual(ArFinderStatus.LiningUp, rig.State.Status);
-            Assert.Greater(rig.State.Progress, 0.3, "there is a line-up; it is only too rough");
 
-            // No new document, so the line-up stays as it is while the user walks away.
-            var here = sim.Truth.ToSession(sim.PositionAt(40));
-            var far = sim.Truth.ToSession(new FloorPoint(0.8, 0.8));
-            rig.Frame(here.X, here.Z);
-            rig.WalkTo(far.X, far.Z);
+            rig.WalkTo(acrossTheRoom.X, acrossTheRoom.Z);
             Assert.IsTrue(rig.State.HasPin, "from across the room a rough pin shows the way");
 
             rig.WalkTo(here.X, here.Z);
             Assert.IsTrue(rig.State.HasPin, "a pin that is up stays up on the way to it");
+        }
+
+        [Test]
+        public void TheBarDoesNotRunBackWhenTheUserWalksTowardsTheTool()
+        {
+            var rig = AfterAShortWalk(out var here, out _);
+            var bar = rig.State.Progress;
+
+            // A step away and back: the line-up is the same, so the bar is.
+            rig.WalkTo(here.X + 1.0, here.Z);
+            Assert.IsFalse(rig.State.HasPin);
+            Assert.AreEqual(bar, rig.State.Progress, 1e-9);
+            rig.WalkTo(here.X, here.Z);
+            Assert.AreEqual(bar, rig.State.Progress, 1e-9);
         }
     }
 }

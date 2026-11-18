@@ -144,7 +144,7 @@ phone: not yet run on a phone or in a room.
 | Shown | When |
 |---|---|
 | Lining up the room | The camera runs; the walk so far doesn't give the room's turn yet |
-| A pin and "About N m" | The line-up is likely within 0.8 m at the tool, or, from further away, within half the distance to where the pin would stand (2.5 m at most). A pin that is up stays up until the line-up is worse than 3.2 m |
+| A pin and "About N m" | The line-up is likely within 0.8 m at the tool, or, from further away, within half the way to where the pin would stand (2.5 m at most; the way is counted short by that likely error). A pin that is up stays up until the line-up is worse than 3.2 m |
 | Close | Within 1.5 m of the pin (until 2 m away again), or the tool's beacon read `CLOSE` in the last 2 s: the signal leads from here |
 | You've reached it | The phone is held against the tool's beacon (`IMMEDIATE`), camera or no camera; it stays for 3 s after the reading drops, so the button doesn't flicker |
 | The pin where the phone touched the tool | The reading has been `IMMEDIATE` for a second: the camera's spot then (the last one it saw, if the tool covers the lens) is the pin, with the smallest circle. It is let go when the receivers place the tool in another room or 3 m from where they did at the touch |

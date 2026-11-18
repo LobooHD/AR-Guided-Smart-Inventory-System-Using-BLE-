@@ -299,14 +299,18 @@ What it says:
   tracking: 1.17 m from the tool here with the user 1.3 m from it, and in the first search
   2.5 m from where it later stood. With under 0.8 m claimed the pin was 0.10 to 1.04 m off
   (13 of 19 documents within 0.75 m); with 0.8 to 1.3 m claimed, 0.17 to 1.46 m. So the rule
-  is now:
-  up once the claimed error is within `PinNearMetres` (0.8) next to the user, and within
-  `PinShareOfTheWay` (half) of the distance to where the pin would stand from further off, at
-  most 2.5 m. Played back, the pin then goes up 24.7 s after tracking and 0.28 m from the
-  touched spot (first stretch), 12.0 s after the map moved and under 30 degrees off the true
-  way from 2.5 m (second stretch), and in the first search 29.9 s after tracking, 1.03 m from
-  where it ended instead of 2.50 m. A pin that is up still stays up, so the pin of the second
-  stretch was 0.69 to 0.96 m off while the user walked up to it.
+  is now: up once the claimed error is within `PinNearMetres` (0.8) next to the user, and
+  within `PinShareOfTheWay` (half) of the way to the tool from further off, at most 2.5 m. The
+  way is the distance to where the pin would be drawn, counted short by the claimed error: at
+  219.5 s the pin would have been drawn 4.2 m from the camera with the tool 2.5 m away, and a
+  pin thrown far by a wrong turn must not loosen its own rule (found in the code review of
+  18 November). Played back, the pin then goes up 24.7 s after tracking and 0.28 m from the
+  touched spot (first stretch), 32.1 s after the map moved and 0.10 m from it (second
+  stretch), and in the first search 29.9 s after tracking, 1.03 m from where it ended instead
+  of 2.50 m. The looser limit from across the room came into play in neither search; the room
+  is too small for it. A pin that is up still stays up. The bar shown while lining up is
+  measured against the 0.8 m wherever the user stands, so it does not run back as they walk
+  towards the tool.
 - **The room's turn is not known as well as it claims while the walk stays in one place.** The
   walked spots spread about a metre around their middle in this search (`Spread` 0.8 to 1.1 m).
   The turn went from 52 to -65 degrees between two documents at 179.1 s, claiming 30 degrees

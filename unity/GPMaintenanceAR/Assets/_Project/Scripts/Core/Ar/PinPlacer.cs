@@ -11,7 +11,6 @@ namespace GP.Core.Ar
     internal sealed class PinPlacer
     {
         private bool _up;
-        private double _goesUpWithin = ArFinderTuning.PinNearMetres;
         private FloorPoint? _reached;
         private ToolPosition _toolWhenReached;
 
@@ -65,13 +64,15 @@ namespace GP.Core.Ar
 
         /// <summary>
         /// 0 to 1, for the bar shown while lining up: a third for the track arriving and the first
-        /// few spots, the rest for the walk getting long enough that the pin's circle is worth showing.
+        /// few spots, the rest for the walk getting long enough that the pin's circle is worth
+        /// showing. Measured against what a pin next to the user needs, wherever they stand: a
+        /// bar that ran back as they walked towards the tool would say the walk was undoing itself.
         /// </summary>
         public double LineUpProgress(AlignmentEstimate estimate, int fits)
         {
             if (estimate == null) return 0.3 * Math.Min(1.0, fits / 8.0);
             if (double.IsInfinity(SigmaAtTool)) return 1.0;
-            return 0.3 + 0.7 * Math.Min(1.0, _goesUpWithin / Math.Max(_goesUpWithin, SigmaAtTool));
+            return 0.3 + 0.7 * Math.Min(1.0, ArFinderTuning.PinNearMetres / Math.Max(ArFinderTuning.PinNearMetres, SigmaAtTool));
         }
 
         /// <summary>
@@ -100,9 +101,7 @@ namespace GP.Core.Ar
             var spot = new FloorPoint(tool.X, tool.Z);
             SigmaAtTool = estimate.SigmaAt(spot);
             var pin = estimate.Alignment.ToSession(spot);
-            var away = camera.HasValue ? camera.Value.DistanceTo(pin) : double.NaN;
-            _goesUpWithin = ToolPin.GoesUpWithin(away);
-            _up = ToolPin.Stands(_up, SigmaAtTool, away);
+            _up = ToolPin.Stands(_up, SigmaAtTool, camera.HasValue ? camera.Value.DistanceTo(pin) : double.NaN);
             if (!_up) return;
             HasPin = true;
             Pin = pin;

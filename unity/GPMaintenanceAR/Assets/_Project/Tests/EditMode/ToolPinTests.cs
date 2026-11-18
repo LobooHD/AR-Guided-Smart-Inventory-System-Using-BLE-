@@ -70,7 +70,10 @@ namespace GP.Core.Tests
             Assert.AreEqual(ArFinderTuning.PinNearMetres, ToolPin.GoesUpWithin(double.NaN));
 
             Assert.IsFalse(ToolPin.Stands(false, 1.2, 1.0));
-            Assert.IsTrue(ToolPin.Stands(false, 1.2, 3.0));
+            Assert.IsTrue(ToolPin.Stands(false, 1.2, 4.0));
+            // Three metres away but likely 1.4 m off: the tool may be a step and a half from the user.
+            Assert.IsFalse(ToolPin.Stands(false, 1.4, 3.0));
+            Assert.IsTrue(ToolPin.Stands(false, 1.4, 4.2 + 1e-9));
             Assert.IsTrue(ToolPin.Stands(false, ArFinderTuning.PinNearMetres, 0), "exactly good enough is good enough");
             Assert.IsFalse(ToolPin.Stands(false, double.PositiveInfinity, 40));
         }

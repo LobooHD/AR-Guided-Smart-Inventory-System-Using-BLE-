@@ -61,8 +61,12 @@ on a tool's page the beacon's signal finishes the last metre.
   showed the pin going up too early: it stood 1.1 to 1.5 m from the tool with the user next to
   it. A pin now goes up only once the line-up is likely within 0.8 m at the tool when the user
   stands near where it would be, and within half the way to it from further off (2.5 m at
-  most); one that is up stays up as before. Both recorded searches are played back in the core
-  tests (`RecordedWalkTests`, recordings in `Tests/EditMode/Walks/`).
+  most, the way counted short by that likely error); one that is up stays up as before. Played
+  back, the pins of both recorded searches then go up 25 to 32 s into the walk instead of 8 to
+  12 s, 0.1 and 0.3 m from the tool in the second (`RecordedWalkTests`, recordings in
+  `Tests/EditMode/Walks/`). A fault while a map mark is asked for now counts as a refusal
+  instead of being thrown again every frame, and a mark still awaited when a search ends no
+  longer holds up the marks of the next.
 - Locating: a phone's document also says when it was written on a clock that never steps
   (`sentSteady`, `run`), how far back a fit looks (`windowMs`) and what each fit was made from
   (`b`: every board's signal and its age); a room's plan carries the boards' heights (`y`) and
