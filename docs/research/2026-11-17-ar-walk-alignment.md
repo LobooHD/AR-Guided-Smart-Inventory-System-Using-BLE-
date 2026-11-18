@@ -343,7 +343,7 @@ throwaway scripts on 2026-11-18; the laptop's figures are that session's report.
 | The receivers' fix of the tool | x 2.05 to 2.77, z 1.91 to 3.08 in the recording; never nearer the r1/r2 wall than z 1.68 in the laptop's log of the whole 19 minutes the phone was heard |
 | The receivers' fits of the phone | 230, mean (2.47, 3.24), z 1.71 to 4.79: mid-room throughout |
 | Each board's level for the phone (with `hearsLowDb`) | medians r1 -68, r2 -68, r3 -62.5, r4 -73.5 dB: the far board r3 is the loudest |
-| The camera's map | moved (the marks) six times and jumped 1.0 to 1.6 m five times, eleven forgets between 1014 and 1081 s; the app's log has two "low memory" lines |
+| The camera's map | moved (the marks) five times and jumped 1.0 to 1.6 m five times, ten forgets between 1014 and 1081 s; the app's log has two "low memory" lines |
 | The pin | up 14 to 17 s after each of the three longer stretches began ("shown Close") |
 
 **The receivers' fits of the phone barely follow the phone, in all three recordings.** Each fit
@@ -386,7 +386,7 @@ What follows from it:
 - **The phone's own reading of the tool** falls from -51 to -55 dBm (medians) within a metre to
   -60 to -66 at 1.5 to 2.5 m in the second test's two stretches; a path-loss fit along the
   camera's path was 0.5 to 2.3 m off the touched spot. Not enough to place the tool.
-- **The camera's map was unsteady** in this search, eleven forgets in 67 s. **UNVERIFIED** why
+- **The camera's map was unsteady** in this search, ten forgets in 67 s. **UNVERIFIED** why
   (the phone was low on memory; the marks' 0.3 m and 5 degrees may also be too tight).
 
 ## To measure in the room (first test)
