@@ -435,8 +435,14 @@ recording's fits, which already carry `hearsLowDb`.
   first one. Carried across the jump by the pose and the facing either side of it, it comes to
   about (3.4, 0.1); the mirrored line-up draws the tool at (2.8, 0.5), 0.7 m away, and the
   phone's own readings along the walk fit best at x 2.5 to 5.1, z 0 to 0.8. Rough, all three.
-- **What follows.** The map is to be flipped on the laptop (x becomes 3.89 - x for the four
-  boards; asked of the laptop's session 2026-11-18, **UNVERIFIED** here that it is live). Every
+- **Checked a second way, 2026-11-18 16:16 to 16:19.** Salem held the tool up to each board in
+  turn and named the corners; the laptop's log named the board that heard it loudest (by 8 to
+  16 dB). Facing the far wall (wooden, with a door): right board r4, left board r3. The other
+  end: r2 by the door with glass, r1 by the PC. The old map had r3 on the right of the far
+  wall.
+- **What follows.** The map was flipped on the laptop at 16:15:47 on 2026-11-18 (x became
+  3.89 - x: r1 (3.59, 0), r2 (0.55, 0), r3 (0, 5.93), r4 (3.89, 6.01); the laptop session's
+  report, with a backup of the old file; not read from here). Every
   room x in this note and in the notes of 28 October is in the mirrored map. The two recordings
   kept as tests (`Tests/EditMode/Walks/`) are too: what they show about the pin's rule holds,
   what they seemed to show about accuracy does not. No search has run on a right map yet.
