@@ -57,6 +57,12 @@ and from there the user looks, with the phone's own signal saying only what it c
 4. Nothing says where the tool "is": the words say "most likely".
 5. Holding the phone to the tool still ends the search, and the touched spot is still an exact
    pin with a half-metre circle.
+6. A place the receivers are unsure of still gets its pin and circle. (Added the same evening:
+   as first built the view refused a pin under a confidence of 0.3, the room map's line for
+   "roughly". In the second walk the confidence stayed at 0.15 to 0.25, the place was 0.7 to
+   0.9 m from the tool, and Salem had no circle and no arrow for a minute. The confidence
+   had already been found not to say which places are off; the circle is what says how far
+   to trust the pin.)
 
 ## Consequences
 

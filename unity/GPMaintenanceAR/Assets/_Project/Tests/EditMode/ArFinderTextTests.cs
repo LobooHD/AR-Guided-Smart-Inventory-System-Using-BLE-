@@ -13,7 +13,7 @@ namespace GP.Core.Tests
 
         private static readonly ArFinderIssue[] NoPinIssues =
         {
-            ArFinderIssue.ToolNotPlaced, ArFinderIssue.ToolStale, ArFinderIssue.ToolVague, ArFinderIssue.ToolInOtherRoom, ArFinderIssue.CannotRead,
+            ArFinderIssue.ToolNotPlaced, ArFinderIssue.ToolStale, ArFinderIssue.ToolInOtherRoom, ArFinderIssue.CannotRead,
         };
 
         [Test]

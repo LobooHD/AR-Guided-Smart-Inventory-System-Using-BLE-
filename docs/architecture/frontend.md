@@ -152,7 +152,7 @@ phone: not yet run on a phone or in a room.
 | The pin where the phone touched the tool | The reading has been `IMMEDIATE` for a second: the camera's spot then (the last one it saw, if the tool covers the lens) is the pin, with the smallest circle. It is let go when the receivers place the tool in another room or 3 m from where they did at the touch |
 | "The circle is to your left / right / behind you" | While the arrow leads, the pin is outside the camera's view (more than 25° to a side; behind past 135°) |
 | Lining up, and why not yet | The walk is too short still; the receivers haven't sent this phone's track for 10 s; the camera can't tell where it is (lost for 0.4 s or more, or never found its place in 5 s) |
-| No pin, and why | The receivers' place for the tool can't carry one: not placed, stale, vague, in another room, or unreadable |
+| No pin, and why | The receivers' place for the tool can't carry one: not placed, stale, in another room, or unreadable. A low confidence is not a reason (ADR 0009, point 6): the circle already says how far to trust the pin |
 | Camera not allowed, not available | A sentence and the way back to the room map. The beacon's signal, and "You've reached it", still work |
 
 Every threshold above is in `ArFinderTuning` (`GP.Core.Ar`), all of them first guesses to be

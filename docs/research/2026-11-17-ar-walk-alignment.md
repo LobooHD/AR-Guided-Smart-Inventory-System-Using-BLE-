@@ -649,6 +649,69 @@ one; nearer the tool, with the small circle, it was very accurate.
   0.95 m off; at 2.0 at 12 s, 3.7 m off, so 1.2 keeps a margin. The table in "The zone" above
   was made with 0.8. **UNVERIFIED** beyond these recordings.
 
+## Eighth room test, 2026-11-18 (home room): no pin at all, because the receivers were unsure
+
+19:43 to 19:45, APK from `a63557c`. Recording `walk-20261118-194356.csv`, kept as
+`Tests/EditMode/Walks/home-room-2026-11-18-1943.csv`. App log clean.
+
+**What Salem saw:** no circle and no arrow until he held the phone to the tool; the view said
+the receivers couldn't say where, and the meter said "Weak" at the start and grew as he walked.
+
+**What the recording says:**
+
+- One camera map, tracking from 24.7 s. The view showed "no pin, tool vague" from then until
+  the touch at 83.4 s: 59 s with nothing to follow.
+- The receivers' confidence for the tool was 0.15 to 0.25 in all five documents (four boards
+  each). `ToolPin.Check` refused a pin under 0.3, the map's line for "roughly". Over the
+  searches the tool's median confidence has sunk: 0.75, 0.80, 0.50, 0.33, 0.46, 0.40, and now
+  0.23. The laptop's log has three boards reading within 2 dB of each other (about -61 to
+  -63 dBm) since the tool's board pattern changed at about 18:34, which no single spot explains.
+- The place itself was no worse than before: (0.92 to 1.12, 2.57 to 2.76) against a touched
+  spot at (1.74, 2.40) in the room's frame, 0.7 to 0.9 m.
+- Replayed without the refusal, the pin goes up at 35.6 s, 11 s into the walk and 1.44 m from
+  the tool, and is 0.66 to 1.14 m from it in every later look: inside the 2 m circle throughout.
+- The phone's own reading of the tool before the touch, by distance from the touched spot:
+  median -54 dBm under 0.6 m (54 % of 123 readings at -54 or louder), -54 at 0.6 to 1.2 m
+  (53 % of 104), -56 at 1.2 to 2 m (42 % of 181), -65 at 2 to 3 m (16 % of 89). So "Weak" at
+  the start was the phone 2 to 3 m from the tool, as the rule intends; it is not a reading of
+  the receivers.
+
+**What changed:** a low confidence no longer refuses a pin in the camera view (ADR 0009,
+point 6). The confidence never said which places were off (above, "The zone"), and the circle
+is already the width the searches say a pin is good for. `ArFinderIssue.ToolVague` and its
+words are gone; the room map still says "Somewhere in the room" under 0.3.
+
+**The receiver side, reviewed the same evening** (two review agents on the code at `a63557c`,
+and the laptop's own log; nothing changed on the boards or the laptop, which runs `85d7678`,
+the same service logic):
+
+- **Delay.** A board sends the median of one second of readings (`receivers/esp32/src/main.cpp`);
+  the service takes the median of the last 4 s of those and fits once a second (`track.ts`),
+  so the readings behind a written place are about 3 s old. The dot then moves a tenth of the
+  way to each new fit per second unless the fit is a metre or more away twice running, so a
+  shift under a metre takes 10 to 20 s to show. The first document came 1 to 1.4 s after the
+  boards first heard the phone in three searches (laptop's log): there is no warm-up.
+- **The 1 to 2 m is not the delay.** The service reviewer ran the real `locate()` on simulated
+  readings with a perfect model and 6 dB of per-board shadowing: median error 1.2 m, 85 %
+  inside 2.0 m, the same as the room (assumed model; scripts not kept in the repository).
+  Published figures for signal strength with three to six anchors in rooms of about 30 m²
+  are 1.3 to 1.7 m (https://arxiv.org/pdf/2005.01877v2.pdf) and 1.5 m, about 1 m when the
+  three advertising channels are combined (https://mdpi.com/1424-8220/24/2/376). **UNVERIFIED**
+  here: the papers were read by the reviewer, not checked line by line.
+- **The confidence can't tell a good place from a bad one**, in that simulation either
+  (correlation -0.1 to 0.1): with the loudness fitted too, four boards leave one spare
+  reading, and one board's bias (a body, a door) goes into the place unseen.
+- **A three-board place reads surer than a four-board one** (`locate.ts`, `NothingSpare`
+  0.65 times coverage 0.75: about 0.49 against today's 0.14 to 0.24 with four). Not changed;
+  the camera view no longer leans on the figure.
+- **Dropouts.** r1 (18:28) and r4 (18:55) each went silent for about a minute. In the
+  firmware a board that loses Wi-Fi drops its readings, tries a manual rejoin only after 30 s
+  and restarts after 120 s (`service_link.cpp`, `main.cpp`). **UNVERIFIED** that this is what
+  happened; a board's serial log would say.
+- **Offered, not done:** setting the tool's beacon to one advertising set per channel
+  (`docs/setup/ble-beacons.md`, "Optional"), which the service already counts separately; a
+  shorter Wi-Fi rejoin on the boards; the report's POST off the main loop.
+
 ## To measure in the room (first test)
 
 1. Record walks with the AR screen open (camera path, each document as it arrives, each fit's

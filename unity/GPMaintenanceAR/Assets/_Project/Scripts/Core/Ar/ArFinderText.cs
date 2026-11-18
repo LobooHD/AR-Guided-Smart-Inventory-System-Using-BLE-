@@ -26,7 +26,6 @@ namespace GP.Core.Ar
                     switch (state.Issue)
                     {
                         case ArFinderIssue.ToolInOtherRoom: return "In another room";
-                        case ArFinderIssue.ToolVague: return "Somewhere in this room";
                         case ArFinderIssue.ToolStale: return "Last place is old";
                         case ArFinderIssue.CannotRead: return "Location unavailable";
                         default: return "Not placed by the receivers";
@@ -66,7 +65,6 @@ namespace GP.Core.Ar
                             return string.IsNullOrEmpty(state.RoomName)
                                 ? "The receivers place that tool in another room. Go there first."
                                 : $"The receivers place that tool in {state.RoomName}. Go there first.";
-                        case ArFinderIssue.ToolVague: return "The receivers can't say where yet. Follow the signal as you walk.";
                         case ArFinderIssue.ToolStale: return "The receivers haven't heard this tool for a while. Follow the signal as you walk.";
                         case ArFinderIssue.CannotRead: return "Couldn't load where the receivers place this tool. Check the phone's connection.";
                         default: return "The receivers haven't heard this tool's beacon. Follow the signal as you walk.";

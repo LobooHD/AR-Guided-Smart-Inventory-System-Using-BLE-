@@ -120,6 +120,9 @@ namespace GP.Core.Tests
         /// <summary>The first search with the zone: the pin went up with the user already inside its circle, about 1 m from the tool.</summary>
         private const string FirstSearchWithTheZone = "home-room-2026-11-18-1822.csv";
 
+        /// <summary>The receivers' confidence under 0.3 throughout, and their place for the tool 0.7 to 0.9 m off: no pin was shown.</summary>
+        private const string SearchTheReceiversWereUnsureIn = "home-room-2026-11-18-1943.csv";
+
         private static readonly string[] RecordedOnTheMirroredMap = { FirstSearch, SecondSearch, MeasuringWalk };
 
         [Test]

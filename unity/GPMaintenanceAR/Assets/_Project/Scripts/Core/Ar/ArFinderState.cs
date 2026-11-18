@@ -57,7 +57,6 @@
         Walk,
         ToolNotPlaced,
         ToolStale,
-        ToolVague,
         ToolInOtherRoom,
 
         /// <summary>The positions couldn't be read at all.</summary>

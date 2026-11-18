@@ -23,12 +23,21 @@ namespace GP.Core.Tests
         }
 
         [Test]
+        public void APlaceTheReceiversAreUnsureOfStillCarriesAPin()
+        {
+            // The search of 18 November 19:43: 0.15 to 0.25 throughout, the place 0.7 to 0.9 m from the tool.
+            Assert.AreEqual(ArFinderIssue.None, ToolPin.Check(At("workshop", 0.15f), At("workshop"), Now));
+            Assert.AreEqual(ArFinderIssue.None, ToolPin.Check(At("workshop", 0f), null, Now));
+            // And its circle is the zone's, no smaller for being unsure.
+            Assert.GreaterOrEqual(ToolPin.Radius(0.5, ToolPin.ToolSigma(0.15)), ArFinderTuning.ZoneMetres);
+        }
+
+        [Test]
         public void EachReasonForNoPinIsTold()
         {
             Assert.AreEqual(ArFinderIssue.ToolNotPlaced, ToolPin.Check(null, At("workshop"), Now));
             Assert.AreEqual(ArFinderIssue.ToolStale, ToolPin.Check(At("workshop", ageSeconds: 600), At("workshop"), Now));
             Assert.AreEqual(ArFinderIssue.ToolInOtherRoom, ToolPin.Check(At("store"), At("workshop"), Now));
-            Assert.AreEqual(ArFinderIssue.ToolVague, ToolPin.Check(At("workshop", RoomPositionText.RoughlyFrom - 0.05f), At("workshop"), Now));
             // An old place in another room is first of all old.
             Assert.AreEqual(ArFinderIssue.ToolStale, ToolPin.Check(At("store", ageSeconds: 600), At("workshop"), Now));
         }
@@ -38,7 +47,6 @@ namespace GP.Core.Tests
         {
             var now = Now;
             ToolPosition Placed(string room, float conf, double age) => new ToolPosition("b", room, 1, 1, conf, 4, now.AddSeconds(-age));
-            Assert.AreEqual(ArFinderIssue.None, ToolPin.Check(Placed("w", RoomPositionText.RoughlyFrom, 1), Placed("w", 0.6f, 1), now), "exactly the rough threshold is rough enough");
             Assert.AreEqual(ArFinderIssue.None, ToolPin.Check(Placed("w", 0.8f, RoomPositionText.StaleAfter.TotalSeconds), null, now), "exactly the stale age is not yet stale");
             Assert.AreEqual(ArFinderIssue.ToolStale, ToolPin.Check(Placed("w", 0.8f, RoomPositionText.StaleAfter.TotalSeconds + 1), null, now));
             Assert.AreEqual(ArFinderIssue.ToolNotPlaced, ToolPin.Check(null, null, now));

@@ -51,5 +51,21 @@ namespace GP.Core.Tests
             Assert.Greater(off.Count, 5);
             Assert.Less(off.Max(), 1.3);
         }
+
+        [Test]
+        public void TheSearchTheReceiversWereUnsureInHasTheToolInsideTheCircleFromTheStart()
+        {
+            // In the room this search showed no pin and no arrow until the phone touched the tool:
+            // the receivers' confidence stayed at 0.15 to 0.25 and the view refused a pin under
+            // 0.3. The place itself was 0.7 to 0.9 m from the tool. Played without that refusal
+            // (this replay never had it), the pin is up 11 s into the walk.
+            var stretch = Play(SearchTheReceiversWereUnsureIn).Single();
+            var first = stretch.Looks.First(l => l.WentUp);
+            Assert.Less(first.At - stretch.From, 12);
+            var off = stretch.PinnedBeforeTheTouch.Select(l => l.Pin.DistanceTo(stretch.Touched.Value)).ToList();
+            Assert.Greater(off.Count, 15);
+            Assert.Less(off.Max(), 1.5);
+            Assert.Less(off.Skip(off.Count / 2).Max(), 1.1);
+        }
     }
 }

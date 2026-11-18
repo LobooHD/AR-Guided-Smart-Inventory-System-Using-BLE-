@@ -104,6 +104,10 @@ on a tool's page the beacon's signal finishes the last metre.
   likely within 1.2 m at the tool (was 0.8, set when the pin was a spot), which replayed
   brings three of six recorded stretches' pins up after 13 to 16 s instead of 23 to 30 s.
   Research note, "Seventh room test".
+  A second walk had no circle and no arrow until the phone touched the tool: the receivers'
+  confidence stayed at 0.15 to 0.25 and the view refused a pin under 0.3, with the place
+  itself 0.7 to 0.9 m from the tool. A low confidence no longer refuses a pin in the camera
+  view; the circle is what says how far to trust it. Research note, "Eighth room test".
 - Locating: the setup page and README name each board's corner (from the door looking in: r1
   front-left, r2 front-right, r3 back-right, r4 back-left) instead of "clockwise from the
   door", which reads either way round and gives a mirrored map when read the wrong way.

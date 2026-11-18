@@ -14,15 +14,14 @@ namespace GP.Core.Ar
         public const double SmallestRadiusMetres = 0.5;
         public const double LargestRadiusMetres = 4.0;
 
-        /// <summary>A tool that carries a pin keeps it down to this much under the line for "roughly".</summary>
-        public const float VagueSlack = 0.05f;
-
         /// <summary>
-        /// Why this position can't carry a pin, or None when it can. <paramref name="carriesPin"/>:
-        /// it could at the last look, so a confidence that hovers around the line doesn't make
-        /// the pin come and go with every document.
+        /// Why this position can't carry a pin, or None when it can. A low confidence is not a
+        /// reason (ADR 0009): the circle is already as wide as the recorded searches say a pin is
+        /// good for, and in them the confidence did not say which places were off. In the search
+        /// of 18 November 19:43 it stayed at 0.15 to 0.25, under the map's line for "roughly",
+        /// with the place 0.7 to 0.9 m from the tool; that search got no pin and no arrow at all.
         /// </summary>
-        public static ArFinderIssue Check(ToolPosition tool, ToolPosition phone, DateTime nowUtc, bool carriesPin = false)
+        public static ArFinderIssue Check(ToolPosition tool, ToolPosition phone, DateTime nowUtc)
         {
             if (tool == null) return ArFinderIssue.ToolNotPlaced;
             if (RoomPositionText.IsStale(tool, nowUtc)) return ArFinderIssue.ToolStale;
@@ -30,7 +29,6 @@ namespace GP.Core.Ar
             if (phone != null && !RoomPositionText.IsStale(phone, nowUtc)
                 && !string.IsNullOrEmpty(phone.RoomId) && !string.IsNullOrEmpty(tool.RoomId) && phone.RoomId != tool.RoomId)
                 return ArFinderIssue.ToolInOtherRoom;
-            if (tool.Confidence < RoomPositionText.RoughlyFrom - (carriesPin ? VagueSlack : 0f)) return ArFinderIssue.ToolVague;
             return ArFinderIssue.None;
         }
 

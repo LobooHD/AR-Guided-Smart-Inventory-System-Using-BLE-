@@ -32,7 +32,7 @@ namespace GP.Core.Ar
         private readonly PinReach _reach = new PinReach();
 
         private string _toolBeaconId;
-        private bool _phoneCanBroadcast, _toolCarriesPin;
+        private bool _phoneCanBroadcast;
         private ArCamera _camera;
         private double _lastTrackAt, _beganAt, _cameraSince, _poseKeptAt;
         private double _refreshedAt = double.NegativeInfinity;
@@ -70,7 +70,6 @@ namespace GP.Core.Ar
         {
             _feed.Stop();
             _toolBeaconId = null;
-            _toolCarriesPin = false;
             _lastTrackAt = double.NegativeInfinity;
             _path.Reset();
             _signal.Reset();
@@ -196,8 +195,7 @@ namespace GP.Core.Ar
             var estimate = _aligner.Current;
             // Until the tool's place has been asked for and answered, nothing is said about it.
             var toolIssue = _feed.CannotRead ? ArFinderIssue.CannotRead
-                : _feed.ToolAnswered ? ToolPin.Check(_feed.Tool, _feed.Phone, _utcNow(), _toolCarriesPin) : ArFinderIssue.None;
-            _toolCarriesPin = _feed.ToolAnswered && toolIssue == ArFinderIssue.None;
+                : _feed.ToolAnswered ? ToolPin.Check(_feed.Tool, _feed.Phone, _utcNow()) : ArFinderIssue.None;
             _pin.Place(estimate, toolIssue == ArFinderIssue.None ? _feed.Tool : null, _path.HasPose ? _path.Pose : (FloorPoint?)null);
 
             if (!_path.Tracking)

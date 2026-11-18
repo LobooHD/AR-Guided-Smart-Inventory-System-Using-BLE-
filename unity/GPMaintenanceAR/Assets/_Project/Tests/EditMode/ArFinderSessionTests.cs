@@ -131,9 +131,11 @@ namespace GP.Core.Tests
             Assert.AreEqual("Store room", rig.State.RoomName);
             Assert.IsFalse(rig.State.HasPin);
 
+            // Unsure is not unplaced: the pin stands, with its circle (ADR 0009).
             rig.PlaceTool(ArFinderRig.ToolSpot.X, ArFinderRig.ToolSpot.Z, confidence: 0.1f);
             rig.Frame(here.X, here.Z);
-            Assert.AreEqual(ArFinderIssue.ToolVague, rig.State.Issue);
+            Assert.IsTrue(rig.State.HasPin);
+            Assert.GreaterOrEqual(rig.State.PinRadiusMetres, ArFinderTuning.ZoneMetres);
 
             rig.PlaceTool(ArFinderRig.ToolSpot.X, ArFinderRig.ToolSpot.Z, ageSeconds: 600);
             rig.Frame(here.X, here.Z);
@@ -163,19 +165,19 @@ namespace GP.Core.Tests
         }
 
         [Test]
-        public void AToolHoveringAroundVagueKeepsItsPin()
+        public void AToolTheReceiversGrowUnsureOfKeepsItsPinWhereItWas()
         {
             var rig = ArFinderRig.WithAPin(out var sim);
             var here = sim.Truth.ToSession(sim.PositionAt(30));
-            var shown = string.Empty;
-            foreach (var confidence in new[] { 0.31f, 0.29f, 0.31f, 0.27f, 0.2f, 0.29f, 0.31f })
+            var pin = rig.State.Pin;
+            // As in the search of 18 November 19:43, where the confidence sank and stayed under 0.3.
+            foreach (var confidence in new[] { 0.31f, 0.25f, 0.15f, 0.2f, 0.31f })
             {
                 rig.PlaceTool(ArFinderRig.ToolSpot.X, ArFinderRig.ToolSpot.Z, confidence);
                 rig.Frame(here.X, here.Z);
-                shown += rig.State.HasPin ? "P" : "-";
+                Assert.IsTrue(rig.State.HasPin, $"at {confidence}");
+                Assert.Less(rig.State.Pin.DistanceTo(pin), 0.01, $"at {confidence}");
             }
-            // Down only when it is clearly vague, and up again only when it is clearly not.
-            Assert.AreEqual("PPPP--P", shown);
         }
 
         [Test]
