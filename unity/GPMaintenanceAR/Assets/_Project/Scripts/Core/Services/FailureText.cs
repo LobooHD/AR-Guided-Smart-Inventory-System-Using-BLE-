@@ -9,11 +9,11 @@ namespace GP.Core.Services
     /// </summary>
     public static class FailureText
     {
-        public const string NoConnection = "No connection. Move to better signal and try again.";
-        public const string NotAllowed = "Your account can't do this right now. Sign out and back in, or ask your admin.";
-        public const string Conflict = "Someone else changed this tool at the same moment. Check it and try again.";
-        public const string Gone = "This tool no longer exists.";
-        public const string ActionFailed = "That didn't go through. Try again.";
+        public const string NoConnection = "No internet right now. Check the phone's Wi-Fi or mobile data, then try again.";
+        public const string NotAllowed = "Your account can't do this right now. Sign out and in again, or ask your admin.";
+        public const string Conflict = "Someone else just changed this tool. Take another look, then try again.";
+        public const string Gone = "This tool has been removed.";
+        public const string ActionFailed = "That didn't work. Check your internet and try again.";
 
         /// <summary>
         /// For a button that changes something (issue, return, save note). The repositories and

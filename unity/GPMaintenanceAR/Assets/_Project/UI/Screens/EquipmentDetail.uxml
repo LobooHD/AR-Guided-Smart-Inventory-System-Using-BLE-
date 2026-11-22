@@ -1,39 +1,51 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
     <ui:Style src="../Theme/Theme.uss" />
     <ui:VisualElement name="equipment-detail" class="gp-screen">
-        <ui:Button name="back" text="Back" class="gp-button" style="align-self: flex-start;" />
+        <ui:Button name="back" text="Back" class="gp-button" style="align-self: flex-start; margin-top: 0;" />
         <ui:ScrollView class="gp-grow" touch-scroll-type="Clamped">
             <ui:Label name="name" class="gp-title" />
-            <ui:VisualElement class="gp-card">
-                <ui:VisualElement class="gp-row">
-                    <ui:Label text="Status" class="gp-label gp-grow" />
+            <ui:VisualElement name="summary" class="gp-card gp-hidden">
+                <ui:VisualElement class="gp-badge-row">
                     <ui:Label name="status" class="gp-badge" />
-                </ui:VisualElement>
-                <ui:VisualElement class="gp-row">
-                    <ui:Label text="Condition" class="gp-label gp-grow" />
                     <ui:Label name="condition" class="gp-badge" />
                 </ui:VisualElement>
-                <ui:Label name="holder" class="gp-label--muted" />
-                <ui:Label name="last-user" class="gp-label--muted" />
-                <ui:Label name="location" class="gp-label--muted" />
-                <ui:Label name="serial" class="gp-label--muted" />
+                <ui:Label name="holder" class="gp-label gp-hidden" />
+                <ui:Label name="location" class="gp-label--muted gp-hidden" />
+                <ui:Label name="last-user" class="gp-label--muted gp-hidden" />
+                <ui:Label name="serial" class="gp-label--muted gp-hidden" />
             </ui:VisualElement>
-            <ui:VisualElement class="gp-card">
-                <ui:Label text="Maintenance notes" class="gp-label" style="-unity-font-style: bold; margin-bottom: 12px;" />
+            <ui:VisualElement name="notes-card" class="gp-card gp-hidden">
+                <ui:Label text="Notes" class="gp-section-title" />
                 <ui:VisualElement name="notes" />
                 <ui:Label name="no-notes" text="No notes yet." class="gp-label--muted gp-hidden" />
             </ui:VisualElement>
             <ui:VisualElement name="note-editor" class="gp-card gp-hidden">
-                <ui:Label text="Add a maintenance note" class="gp-label" style="-unity-font-style: bold;" />
-                <ui:Label text="Tick to report damage (the tool moves to Maintenance). Untick on a damaged tool to mark it repaired. Leave it as it is for a general note." class="gp-label--muted" />
-                <ui:Toggle name="note-damaged" label="Tool is damaged" class="gp-toggle" />
-                <ui:TextField name="note-message" multiline="true" max-length="500" class="gp-input" />
+                <ui:Label text="Add a note" class="gp-section-title" />
+                <ui:TextField name="note-message" multiline="true" max-length="500" placeholder-text="What did you see or fix?" class="gp-input gp-input--multiline" />
+                <ui:Label text="How is the tool now?" class="gp-label" />
+                <ui:VisualElement class="gp-chips" style="margin-top: 12px;">
+                    <ui:Button name="note-working" text="Working" class="gp-chip" />
+                    <ui:Button name="note-damaged" text="Damaged" class="gp-chip" />
+                </ui:VisualElement>
+                <ui:Label text="Damaged tools can't be borrowed until they're marked working again." class="gp-label--muted" />
+                <ui:Label name="note-message-line" class="gp-notice gp-hidden" />
                 <ui:Button name="note-save" text="Save note" class="gp-button" />
+                <!-- Changing a tool's condition changes who can borrow it, so it is asked once more. -->
+                <ui:VisualElement name="note-confirm" class="gp-hidden">
+                    <ui:Label name="note-confirm-text" class="gp-label" style="margin-top: 12px;" />
+                    <ui:Button name="note-confirm-yes" class="gp-button gp-button--danger" />
+                    <ui:Button name="note-confirm-no" text="Cancel" class="gp-button" />
+                </ui:VisualElement>
             </ui:VisualElement>
-            <ui:Label name="error" class="gp-label--error gp-hidden" />
         </ui:ScrollView>
-        <ui:Button name="issue" text="Issue to me" class="gp-button gp-button--primary gp-hidden" />
-        <ui:Button name="return" text="Return tool" class="gp-button gp-hidden" />
-        <ui:Button name="track" text="Find" class="gp-button" />
+        <!-- Below the scrolling part, right above the buttons: what happened is said where the
+             thumb already is, never off screen. -->
+        <ui:Label name="reason" class="gp-label--muted gp-hidden" style="margin-top: 12px;" />
+        <ui:Label name="error" class="gp-notice gp-hidden" />
+        <ui:Button name="issue" text="Borrow this tool" class="gp-button gp-button--primary gp-hidden" />
+        <ui:Button name="return" text="Return this tool" class="gp-button gp-button--primary gp-hidden" />
+        <ui:Button name="track" text="Find this tool" class="gp-button gp-hidden" />
+        <ui:Button name="retry" text="Try again" class="gp-button gp-button--primary gp-hidden" />
+        <ui:Button name="see-all" text="See all tools" class="gp-button gp-hidden" />
     </ui:VisualElement>
 </ui:UXML>

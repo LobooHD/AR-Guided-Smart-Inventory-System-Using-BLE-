@@ -1,9 +1,8 @@
-// Settings: the signed-in account, how this browser keeps the session, which database the
-// dashboard talks to, and signing out. These are the settings the dashboard already had (they used
-// to live on the login form and the top bar); nothing here is a placeholder.
+// Settings: the signed-in account, how this browser keeps the person signed in, and signing out.
 import { avatar, chip, facts, pageHeader, roleBadge } from "../app/ui";
 import { keepsSignedIn } from "../auth/firebase-session";
 import { el } from "../lib/dom";
+import { NO_NAME } from "../lib/format";
 import { icon } from "../lib/icons";
 import type { UserProfile } from "../lib/types";
 
@@ -13,53 +12,51 @@ export interface SettingsPage {
   destroy(): void;
 }
 
-export function createSettingsPage(ctx: { me: UserProfile; database: string; signOut(): void }): SettingsPage {
+export function createSettingsPage(ctx: {
+  me: UserProfile;
+  /** Signs out, asking first if something typed would be lost. Resolves false when the person stayed. */
+  signOut(): Promise<boolean>;
+}): SettingsPage {
   const signOutLabel = el("span", {}, "Sign out");
-  const signOut = el("button", { type: "button", class: "danger" }, icon("logout", "icon icon-sm"), signOutLabel);
-  signOut.addEventListener("click", () => {
+  const signOut = el("button", { type: "button" }, icon("logout", "icon icon-sm"), signOutLabel);
+  signOut.addEventListener("click", async () => {
     signOut.disabled = true;
-    signOutLabel.textContent = "Signing out...";
-    ctx.signOut();
+    signOutLabel.textContent = "Signing out";
+    if (await ctx.signOut()) return;
+    signOut.disabled = false;
+    signOutLabel.textContent = "Sign out";
   });
   const kept = keepsSignedIn();
+  const name = ctx.me.displayName === NO_NAME ? el("p", { class: "user-name muted" }, NO_NAME) : el("p", { class: "user-name", dir: "auto" }, ctx.me.displayName);
 
   const element = el(
     "div",
     { class: "page-settings" },
-    pageHeader("Settings", "Your account and this browser"),
+    pageHeader("Settings"),
     el(
       "div",
       { class: "settings-grid" },
       el(
         "section",
         { class: "panel", "aria-labelledby": "account-title" },
-        el("h2", { id: "account-title" }, "Account"),
-        el(
-          "div",
-          { class: "user-head" },
-          avatar(ctx.me.displayName, ctx.me.role),
-          el("div", { class: "user-who" }, el("p", { class: "user-name", dir: "auto" }, ctx.me.displayName), el("p", { class: "user-meta" }, chip(ctx.me.employeeId || "No ID", "User ID"), roleBadge(ctx.me.role))),
-        ),
-        facts(["Email", ctx.me.email || "Not set"], ["User ID", ctx.me.employeeId || "Not set"]),
-        el("p", { class: "muted small" }, "Names, roles and phone numbers are managed by an admin. Ask one to change yours."),
+        el("h2", { id: "account-title" }, "Your account"),
+        el("div", { class: "user-head" }, avatar(ctx.me.displayName, ctx.me.role), el("div", { class: "user-who" }, name, el("p", { class: "user-meta" }, roleBadge(ctx.me.role), ctx.me.employeeId ? chip(ctx.me.employeeId, "Badge number") : null))),
+        facts(["Email", ctx.me.email || "Not set"], ["Badge number", ctx.me.employeeId || "Not set"]),
+        el("p", { class: "muted" }, ctx.me.role === "admin" ? "You can change phone numbers on the People page." : "To change your name, role or phone number, ask an admin."),
       ),
       el(
         "section",
         { class: "panel", "aria-labelledby": "session-title" },
-        el("h2", { id: "session-title" }, "Sign-in on this browser"),
-        facts(
-          ["Stay signed in", kept ? "Yes, until you sign out" : "No"],
-          ["Automatic sign-out", kept ? "Off" : "After 30 minutes without activity, or when the browser closes"],
+        el("h2", { id: "session-title" }, "Signing in"),
+        el(
+          "p",
+          {},
+          kept
+            ? "This computer keeps you signed in until you sign out."
+            : "You'll be signed out when you close the browser, or after 30 minutes without using this page.",
         ),
-        el("p", { class: "muted small" }, "To change this, sign out and tick (or untick) “Keep me signed in on this computer” when you sign in again. Leave it off on shared computers."),
+        el("p", { class: "muted" }, "To change this, sign out and sign in again."),
         el("div", { class: "actions" }, signOut),
-      ),
-      el(
-        "section",
-        { class: "panel", "aria-labelledby": "data-title" },
-        el("h2", { id: "data-title" }, "Data"),
-        facts(["Database", ctx.database], ["Updates", "Live: changes from the phone app and other dashboards appear without refreshing"]),
-        el("p", { class: "muted small" }, "The phone app and this dashboard share one Firestore database, so borrowing, returns and notes stay in step."),
       ),
     ),
   );

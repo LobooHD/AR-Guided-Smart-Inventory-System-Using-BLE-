@@ -120,7 +120,7 @@ namespace GP.Firebase
         {
             var text = ConditionNote.NormalizeMessage(message);
             if (!EquipmentPolicy.CanWriteConditionNote(author))
-                throw new InvalidOperationException("Only technicians can write condition notes.");
+                throw new InvalidOperationException("Only technicians can add notes.");
 
             var itemRef = EquipmentCollection.Document(equipmentId);
             var noteRef = itemRef.Collection(FirestorePaths.ConditionNotes).Document();
@@ -134,10 +134,10 @@ namespace GP.Firebase
             return Guard(() => _db.RunTransactionAsync(async transaction =>
             {
                 var snapshot = await transaction.GetSnapshotAsync(itemRef);
-                if (!snapshot.Exists) throw new InvalidOperationException("This tool no longer exists.");
+                if (!snapshot.Exists) throw new InvalidOperationException("This tool has been removed.");
                 var me = await SignerAsync(transaction, userRef);
                 if (!EquipmentPolicy.CanWriteConditionNote(me))
-                    throw new InvalidOperationException("Only technicians can write condition notes.");
+                    throw new InvalidOperationException("Only technicians can add notes.");
                 var current = FirestoreMapping.ToEquipment(snapshot);
 
                 transaction.Set(noteRef, new Dictionary<string, object>
@@ -168,13 +168,13 @@ namespace GP.Firebase
             return Guard(() => _db.RunTransactionAsync(async transaction =>
             {
                 var snapshot = await transaction.GetSnapshotAsync(itemRef);
-                if (!snapshot.Exists) throw new InvalidOperationException("This tool no longer exists.");
+                if (!snapshot.Exists) throw new InvalidOperationException("This tool has been removed.");
                 var me = await SignerAsync(transaction, userRef);
 
                 // Checked inside the transaction so two people tapping "Issue" at once
                 // cannot both win. The rules check again on the server.
                 var current = FirestoreMapping.ToEquipment(snapshot);
-                if (!isAllowed(current, me)) throw new InvalidOperationException("This tool just changed. Check it below and try again.");
+                if (!isAllowed(current, me)) throw new InvalidOperationException("Someone else just changed this tool. Take another look, then try again.");
 
                 LogAndUpdate(transaction, itemRef, logRef, me, action, current.LocationId, changes(current, me));
             }));

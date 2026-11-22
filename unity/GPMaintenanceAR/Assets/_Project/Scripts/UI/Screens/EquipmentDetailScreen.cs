@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using GP.Core.Domain;
@@ -10,22 +11,35 @@ using UnityEngine.UIElements;
 namespace GP.UI.Screens
 {
     /// <summary>
-    /// One tool's page. Opened from the lists, or by holding the phone against the tool's beacon.
-    /// Shows status, condition, holder, last user and the latest two technician notes.
-    /// Technicians also get the note editor. The page follows changes made elsewhere (another phone,
-    /// the dashboard) while it is open, so its buttons always match the tool as it is now.
+    /// One tool's page. Opened from the lists, or by holding the phone against the tool's tag.
+    /// Shows where the tool is, who has it and the latest two technician notes, and one main button:
+    /// borrow it or return it. When there is no such button the page says why. Technicians also get
+    /// the note editor. The page follows changes made elsewhere (another phone, the dashboard) while
+    /// it is open, so its buttons always match the tool as it is now. Whatever goes wrong is said
+    /// right above the buttons, with a way on: try again, or back to the list.
+    /// This class loads, follows and acts; <see cref="EquipmentDetailView"/> draws.
     /// </summary>
     public sealed class EquipmentDetailScreen : ScreenController
     {
+        private const string OpenFailed = "Check the phone's internet, then try again.";
+        private const string RefreshFailed = "We couldn't update this page. Check the phone's internet.";
+        // How long "Opening…" may stand before the page admits it is slow.
+        private const long SlowAfterMs = 8000;
+
         private readonly ScreenServices _services;
+        private EquipmentDetailView _view;
         private Equipment _item;
+        private object _argument;
 
         // Bumped every time the page opens or closes. A load that finishes after the person moved on
         // (to another tool, or away) belongs to an older number and is dropped, so it can't
         // overwrite the page with the wrong tool.
         private int _loadToken;
 
-        // The page an issue, return or note save is running for (its load token), or -1. One action
+        // True from opening a tool until its first answer, good or bad.
+        private bool _opening;
+
+        // The page a borrow, return or note save is running for (its load token), or -1. One action
         // at a time per page; the Back button stays usable meanwhile.
         private int _actionToken = -1;
 
@@ -35,82 +49,79 @@ namespace GP.UI.Screens
 
         private IDisposable _watch;
 
-        private Label _name, _status, _condition, _holder, _lastUser, _location, _serial, _noNotes, _error;
-        private VisualElement _notes, _noteEditor;
-        private Button _issue, _return, _track, _saveNote;
-        private Toggle _noteDamaged;
-        private TextField _noteMessage;
-
         public EquipmentDetailScreen(ScreenServices services) => _services = services;
 
         protected override void Bind()
         {
-            _name = Q<Label>("name");
-            _status = Q<Label>("status");
-            _condition = Q<Label>("condition");
-            _holder = Q<Label>("holder");
-            _lastUser = Q<Label>("last-user");
-            _location = Q<Label>("location");
-            _serial = Q<Label>("serial");
-            _notes = Q<VisualElement>("notes");
-            _noNotes = Q<Label>("no-notes");
-            _noteEditor = Q<VisualElement>("note-editor");
-            _noteDamaged = Q<Toggle>("note-damaged");
-            _noteMessage = Q<TextField>("note-message");
-            _error = Q<Label>("error");
-            _issue = Q<Button>("issue");
-            _return = Q<Button>("return");
-            _track = Q<Button>("track");
-            _saveNote = Q<Button>("note-save");
-
-            Q<Button>("back").clicked += () =>
+            _view = new EquipmentDetailView(Root, SaveNote);
+            _view.Back.clicked += () =>
             {
                 if (!Router.Back()) Router.Navigate(ScreenId.EquipmentList, clearHistory: true);
             };
-            _issue.clicked += () => RunAction(() => _services.Equipment.IssueAsync(_item.Id, _services.CurrentUser));
-            _return.clicked += () => RunAction(() => _services.Equipment.ReturnAsync(_item.Id, _services.CurrentUser));
-            _saveNote.clicked += SaveNote;
-            _track.clicked += () =>
+            _view.Issue.clicked += () => RunAction(() => _services.Equipment.IssueAsync(_item.Id, _services.CurrentUser),
+                _view.Issue, "Borrowing…", "You have this tool now. Come back to this page to return it.", _view.ShowNotice);
+            _view.Return.clicked += () => RunAction(() => _services.Equipment.ReturnAsync(_item.Id, _services.CurrentUser),
+                _view.Return, "Returning…", "Returned. Thank you.", _view.ShowNotice);
+            _view.Track.clicked += () =>
             {
                 if (EquipmentPolicy.CanTrack(_item)) Router.Navigate(ScreenId.Tracking, _item.Id);
             };
+            _view.Retry.clicked += () => OnShow(_argument);
+            _view.SeeAll.clicked += () => Router.Navigate(ScreenId.EquipmentList, clearHistory: true);
         }
 
         public override async void OnShow(object argument)
         {
             var token = ++_loadToken;
+            _argument = argument;
+            _opening = false;
             StopWatching();
             _item = null;
-            ShowError(null);
-            ShowEmpty();
-            SetActionsEnabled(true);
+            _view.ShowNotice(null);
+            _view.Editor.ShowMessage(null, false);
+            _view.ShowEmpty();
+            _view.SetActionsEnabled(true);
 
             if (argument is UnknownBeacon)
             {
-                ShowError("This beacon isn't linked to any tool yet. Ask your admin to register it.");
+                _view.ShowDeadEnd("Tool not found", "This tag isn't set up for a tool yet. Ask your admin to add it.", canRetry: false);
                 return;
             }
             if (argument is BeaconLookupFailed failed)
             {
-                ShowError(failed.Message);
+                _view.ShowDeadEnd("We couldn't open this tool", failed.Message, canRetry: false);
                 return;
             }
             if (!(argument is string equipmentId))
             {
-                ShowError("No tool selected.");
+                _view.ShowDeadEnd("Tool not found", "We couldn't open that tool. Pick it from the list again.", canRetry: false);
                 return;
             }
 
-            if (_noteFor != equipmentId) _noteMessage.value = string.Empty;
+            if (_noteFor != equipmentId) _view.Editor.ClearText();
             _noteFor = equipmentId;
 
-            _name.text = "Loading...";
-            await LoadSafely(equipmentId, token, "Couldn't load this tool. Check your connection.");
+            _view.ShowEmpty("Opening…");
+            _opening = true;
+            // With no connection and nothing saved on the phone the answer never comes, and
+            // "Opening…" alone would stand there for good.
+            Root.schedule.Execute(() =>
+            {
+                if (token == _loadToken && _opening) _view.ShowNotice("This is taking a while. Check the phone's internet.", false);
+            }).ExecuteLater(SlowAfterMs);
+
+            await LoadSafely(equipmentId, token);
             if (token != _loadToken) return;
+            _opening = false;
 
             // From here on the page follows the tool. The first answer is the list as it is now, which
-            // usually matches what was just loaded and redraws nothing.
-            _watch = _services.Equipment.WatchAll(items => OnInventoryChanged(items, equipmentId, token), _ => { });
+            // usually matches what was just loaded and redraws nothing. A page that failed to open
+            // opens by itself as soon as the list arrives.
+            _watch = _services.Equipment.WatchAll(items => OnInventoryChanged(items, equipmentId, token), e =>
+            {
+                if (token == _loadToken && _item != null)
+                    _view.ShowNotice(FailureText.ForLoad(e, "This page has stopped updating. Go back and open the tool again."));
+            });
         }
 
         public override void OnHide()
@@ -125,8 +136,8 @@ namespace GP.UI.Screens
             _watch = null;
         }
 
-        // Someone else issued, returned, repaired, renamed or removed the tool while the page was open.
-        private void OnInventoryChanged(System.Collections.Generic.IReadOnlyList<Equipment> items, string equipmentId, int token)
+        // Someone else borrowed, returned, repaired, renamed or removed the tool while the page was open.
+        private void OnInventoryChanged(IReadOnlyList<Equipment> items, string equipmentId, int token)
         {
             // An action running here reloads by itself when it finishes.
             if (token != _loadToken || _actionToken == token) return;
@@ -135,29 +146,17 @@ namespace GP.UI.Screens
             {
                 if (_item == null) return;
                 _item = null;
-                ShowEmpty();
-                ShowError("This tool was removed from the inventory.");
+                ShowRemoved();
                 return;
             }
             if (fresh.HasSameContent(_item)) return;
-            _ = LoadSafely(equipmentId, token, "Couldn't refresh this tool. Check your connection.");
+            _ = LoadSafely(equipmentId, token);
         }
 
-        // Nothing from the previous tool stays on screen while the next one loads.
-        private void ShowEmpty()
-        {
-            foreach (var label in new[] { _name, _holder, _lastUser, _location, _serial }) label.text = string.Empty;
-            Badges.Clear(_status);
-            Badges.Clear(_condition);
-            _notes.Clear();
-            SetVisible(_noNotes, false);
-            SetVisible(_track, false);
-            SetVisible(_issue, false);
-            SetVisible(_return, false);
-            SetVisible(_noteEditor, false);
-        }
+        private void ShowRemoved() =>
+            _view.ShowDeadEnd("Tool removed", "This tool isn't on the list any more.", canRetry: false);
 
-        private async Task LoadSafely(string equipmentId, int token, string failureMessage)
+        private async Task LoadSafely(string equipmentId, int token)
         {
             try
             {
@@ -165,7 +164,10 @@ namespace GP.UI.Screens
             }
             catch (Exception e)
             {
-                if (token == _loadToken) ShowError(FailureText.ForLoad(e, failureMessage));
+                if (token != _loadToken) return;
+                // Nothing on screen yet: the whole page failed. Otherwise the tool stays up, a little old.
+                if (_item == null) _view.ShowDeadEnd("We couldn't open this tool", FailureText.ForLoad(e, OpenFailed), canRetry: true);
+                else _view.ShowNotice(FailureText.ForLoad(e, RefreshFailed));
             }
         }
 
@@ -177,95 +179,61 @@ namespace GP.UI.Screens
             _item = item;
             if (item == null)
             {
-                ShowEmpty();
-                ShowError("This tool was removed from the inventory.");
+                ShowRemoved();
                 return;
             }
 
-            var user = _services.CurrentUser;
-            _name.text = item.Name;
-            Badges.SetStatus(_status, item);
-            Badges.SetCondition(_condition, item.Condition);
-            _holder.text = item.IsIssued ? $"With: {(string.IsNullOrEmpty(item.HolderName) ? "someone" : item.HolderName)}" : "In storage";
-            _lastUser.text = $"Last user: {(string.IsNullOrEmpty(item.LastUserName) ? "nobody yet" : item.LastUserName)}";
-            _serial.text = $"ID: {item.Id} · Serial: {item.SerialNumber}";
-
-            // Guidance leads to the storage spot, which is the wrong place while someone has the tool.
-            SetVisible(_track, EquipmentPolicy.CanTrack(item));
-            SetVisible(_issue, EquipmentPolicy.CanIssue(item, user));
-            SetVisible(_return, EquipmentPolicy.CanReturn(item, user));
-            SetVisible(_noteEditor, EquipmentPolicy.CanWriteConditionNote(user));
-            // A redraw for someone else's change keeps a "damaged" box the technician just ticked.
+            // A page that loads after "This is taking a while" or a failed try has nothing left to say.
+            _view.ShowNotice(null);
+            _view.ShowTool(item, _services.CurrentUser);
+            // A redraw for someone else's change keeps the "Damaged" the technician just picked.
             if (previous == null || previous.Id != item.Id || previous.Condition != item.Condition)
-                _noteDamaged.value = item.Condition == EquipmentCondition.Damaged;
+                _view.Editor.SetCurrent(item.Condition);
 
             // The tool itself is on screen now; a missing place or notes only cost their own line.
             try
             {
                 var location = await _services.Equipment.GetLocationAsync(item.LocationId);
                 if (token != _loadToken) return;
-                _location.text = location == null ? "Storage spot not set yet." : $"Kept at: {location.Name} ({location.Zone})";
+                _view.ShowLocation(location == null ? "No storage place set yet" : $"Kept at {ToolText.Place(location)}");
             }
             catch (Exception)
             {
                 if (token != _loadToken) return;
-                _location.text = "Couldn't load the storage spot.";
+                _view.ShowLocation("We couldn't show where it's kept.");
             }
 
             try
             {
-                await LoadNotes(item.Id, token);
+                var notes = await _services.Equipment.GetLatestNotesAsync(item.Id, EquipmentPolicy.NotesShownOnEquipmentPage);
+                if (token == _loadToken) _view.ShowNotes(notes);
             }
             catch (Exception e)
             {
-                if (token == _loadToken) ShowError(FailureText.ForLoad(e, "Couldn't load the notes. Check your connection."));
+                if (token == _loadToken) _view.ShowNotice(FailureText.ForLoad(e, "We couldn't load the notes. Check the phone's internet."));
             }
         }
 
-        private async Task LoadNotes(string equipmentId, int token)
-        {
-            var notes = await _services.Equipment.GetLatestNotesAsync(equipmentId, EquipmentPolicy.NotesShownOnEquipmentPage);
-            if (token != _loadToken) return;
-            _notes.Clear();
-            foreach (var note in notes)
-            {
-                var when = note.CreatedAt?.ToLocalTime().ToString("dd MMM, HH:mm") ?? "just now";
-                var author = string.IsNullOrEmpty(note.AuthorName) ? "Technician" : note.AuthorName;
-                var line = new Label($"{when} · {author}: {note.Message}");
-                line.AddToClassList("gp-label--muted");
-                line.style.whiteSpace = WhiteSpace.Normal;
-                _notes.Add(line);
-            }
-            SetVisible(_noNotes, notes.Count == 0);
-        }
-
-        private void SaveNote()
-        {
-            var message = _noteMessage.value?.Trim() ?? string.Empty;
-            if (message.Length == 0)
-            {
-                ShowError("Write a short note first.");
-                return;
-            }
-
-            var condition = _noteDamaged.value ? EquipmentCondition.Damaged : EquipmentCondition.Good;
+        private void SaveNote(EquipmentCondition condition, string message) =>
             RunAction(async () =>
             {
                 await _services.Equipment.AddConditionNoteAsync(_item.Id, _services.CurrentUser, condition, message);
-                _noteMessage.value = string.Empty;
-            });
-        }
+                _view.Editor.ClearText();
+            }, _view.Editor.SaveButton, "Saving…", "Note saved.", _view.Editor.ShowMessage);
 
-        private async void RunAction(Func<Task> action)
+        // <paramref name="say"/> shows the outcome next to the button that was pressed.
+        private async void RunAction(Func<Task> action, Button button, string busyText, string doneText, Action<string, bool> say)
         {
             if (_item == null || _actionToken == _loadToken) return;
             var equipmentId = _item.Id;
             var token = _loadToken;
             _actionToken = token;
-            ShowError(null);
-            // Only the action buttons: the whole page used to be disabled, Back included, so an action
-            // stuck on a bad connection left the person with no way off the page.
-            SetActionsEnabled(false);
+            _view.ShowNotice(null);
+            _view.Editor.ShowMessage(null, false);
+            _view.SetActionsEnabled(false);
+            // A greyed button alone looks broken on a slow connection; the word says it is working.
+            var idleText = button.text;
+            button.text = busyText;
 
             string failure = null;
             try
@@ -280,28 +248,17 @@ namespace GP.UI.Screens
             finally
             {
                 if (_actionToken == token) _actionToken = -1;
-                if (token == _loadToken) SetActionsEnabled(true);
+                button.text = idleText;
+                if (token == _loadToken) _view.SetActionsEnabled(true);
             }
 
             if (token != _loadToken) return;
             // Reload either way: after success to show the new state, after a failure because the tool
-            // most likely changed under us (someone else issued it first).
-            await LoadSafely(equipmentId, token, "Couldn't refresh this tool. Check your connection.");
-            if (failure != null && token == _loadToken) ShowError(failure);
-        }
-
-        private void SetActionsEnabled(bool enabled)
-        {
-            _issue.SetEnabled(enabled);
-            _return.SetEnabled(enabled);
-            _track.SetEnabled(enabled);
-            _noteEditor.SetEnabled(enabled);
-        }
-
-        private void ShowError(string message)
-        {
-            _error.text = message ?? string.Empty;
-            SetVisible(_error, !string.IsNullOrEmpty(message));
+            // most likely changed under us (someone else borrowed it first).
+            await LoadSafely(equipmentId, token);
+            if (token != _loadToken) return;
+            // Said after the reload, so the redraw can't wipe it: what went wrong, or that it worked.
+            say(failure ?? doneText, failure != null);
         }
     }
 }

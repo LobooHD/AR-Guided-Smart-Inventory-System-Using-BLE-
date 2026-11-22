@@ -1,3 +1,4 @@
+using System;
 using GP.Core.Domain;
 using GP.Core.Services;
 
@@ -44,6 +45,19 @@ namespace GP.UI
 
         /// <summary>Set after sign-in, cleared on sign-out.</summary>
         public UserProfile CurrentUser { get; set; }
+
+        /// <summary>
+        /// Asks the person again for Bluetooth and location, starts listening if they say yes, and
+        /// answers with what they said. Set by the app, which owns the scanner; null where nothing
+        /// can ask (so the button that uses it stays hidden).
+        /// </summary>
+        public Action<Action<bool>> AskForBeacons { get; set; }
+
+        /// <summary>
+        /// Opens this app's page in the phone's Settings, the only way back once Android has
+        /// stopped showing its permission question. Set by the app; may be null.
+        /// </summary>
+        public Action OpenAppSettings { get; set; }
     }
 
     /// <summary>Navigation argument for the camera view: the tool to find.</summary>
@@ -94,5 +108,16 @@ namespace GP.UI
         public static readonly SignedOutNotice Instance = new SignedOutNotice();
 
         private SignedOutNotice() { }
+    }
+
+    /// <summary>
+    /// Navigation argument for the login screen when the app opened and couldn't check the saved
+    /// sign-in (no connection, most often), so the person isn't asked to sign in again without a word.
+    /// </summary>
+    public sealed class ResumeFailedNotice
+    {
+        public static readonly ResumeFailedNotice Instance = new ResumeFailedNotice();
+
+        private ResumeFailedNotice() { }
     }
 }

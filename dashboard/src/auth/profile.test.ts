@@ -25,7 +25,7 @@ describe("checkProfile", () => {
   });
 
   it("copes with a missing name", () => {
-    expect(checkProfile("u", doc({ displayName: "  " }))).toMatchObject({ ok: true, profile: { displayName: "(no name)" } });
+    expect(checkProfile("u", doc({ displayName: "  " }))).toMatchObject({ ok: true, profile: { displayName: "Name not set" } });
   });
 
   it("keeps the stored name exactly, spaces included, because the rules compare it on every note and log", () => {

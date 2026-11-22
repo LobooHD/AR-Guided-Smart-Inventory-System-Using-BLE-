@@ -16,6 +16,6 @@ describe("checkNoteMessage", () => {
 
   it("allows exactly 500 characters and refuses 501, like the rules", () => {
     expect(checkNoteMessage("x".repeat(500))).toHaveLength(500);
-    expect(() => checkNoteMessage("x".repeat(501))).toThrow("under 500 characters");
+    expect(() => checkNoteMessage("x".repeat(501))).toThrow("up to 500 characters");
   });
 });

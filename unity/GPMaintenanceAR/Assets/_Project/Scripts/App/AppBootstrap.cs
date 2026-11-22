@@ -30,11 +30,19 @@ namespace GP.App
         private int _phoneMinor;
         private bool _askedForBeacons;
         private bool _recheckingSession;
+        // True once the backend exists. It can only be made once per run, so from then on a failed
+        // start can't be tried again from inside the app.
+        private bool _backendCreated;
 
-        private async void Start()
+        private void Start()
         {
             new GameObject(nameof(MainThreadDispatcher)).AddComponent<MainThreadDispatcher>();
+            Boot();
+        }
 
+        // Its own method so "Try again" on the can't-start screen can run it once more.
+        private async void Boot()
+        {
             ScreenRouter router;
             ScreenServices services;
             try
@@ -42,9 +50,11 @@ namespace GP.App
                 var (auth, equipment, positions) = await BackendFactory.CreateAsync();
                 if (auth == null)
                 {
-                    ShowFatal("GP couldn't start. Please reinstall or contact your admin.");
+                    // No backend can mean no connection, or Google Play services missing or out of date.
+                    ShowFatal("Make sure the phone is online and Google Play services is up to date, then tap Try again. If it still won't start, ask your admin.", canRetry: true);
                     return;
                 }
+                _backendCreated = true;
 
                 _beacons = HardwareFactory.CreateBeaconScanner();
                 var nearby = new NearbyBeacons();
@@ -52,7 +62,11 @@ namespace GP.App
                 _phoneMinor = new PhoneBeaconNumber().Minor;
                 var phoneBeaconId = BeaconId.ForPhone(_phoneMinor);
                 services = new ScreenServices(session, equipment, positions, _beacons, nearby, phoneBeaconId,
-                    CameraView(positions, nearby, phoneBeaconId));
+                    CameraView(positions, nearby, phoneBeaconId))
+                {
+                    AskForBeacons = AskForBeacons,
+                    OpenAppSettings = AndroidApp.OpenSettings,
+                };
                 _services = services;
                 router = BuildRouter(services);
                 router.Navigated += OnNavigated;
@@ -62,9 +76,12 @@ namespace GP.App
             }
             catch (Exception e)
             {
-                // An exception in async void Start would otherwise leave a blank screen.
+                // An exception in an async void method would otherwise leave a blank screen.
                 Debug.LogException(e);
-                ShowFatal("GP couldn't start. Please restart the app or contact your admin.");
+                // Trying again is only safe while the backend itself failed. Past that point a second
+                // run would set the backend up twice, which fails every time.
+                if (!_backendCreated) ShowFatal("Check the phone's internet, then tap Try again. If it still won't start, ask your admin.", canRetry: true);
+                else ShowFatal("Close the app and open it again. If it still won't start, ask your admin.", canRetry: false);
                 return;
             }
 
@@ -74,19 +91,18 @@ namespace GP.App
             }
             catch (Exception e)
             {
-                // A stored session that can't be checked is no reason to stay stuck: show the login screen.
+                // A stored session that can't be checked is no reason to stay stuck: show the login
+                // screen, and say why the person is being asked to sign in again.
                 Debug.LogException(e);
                 services.CurrentUser = null;
+                router.Navigate(ScreenId.Login, ResumeFailedNotice.Instance, clearHistory: true);
+                return;
             }
             router.Navigate(services.CurrentUser != null ? ScreenId.Home : ScreenId.Login, clearHistory: true);
         }
 
-        private void ShowFatal(string message)
-        {
-            var label = new Label(message);
-            label.AddToClassList("gp-label--error");
-            document.rootVisualElement.Add(label);
-        }
+        private void ShowFatal(string message, bool canRetry) =>
+            StartupFailure.Show(document.rootVisualElement, message, canRetry ? Boot : (Action)null);
 
         // The camera view needs its objects in the scene and its layout. A scene built before the
         // view was added has neither, and the app then runs on the room map alone.
@@ -122,7 +138,8 @@ namespace GP.App
 
         // Beacons are listened for while someone is signed in. Home is where every signed-in
         // session starts, so that is where we ask for Bluetooth (once per run, so a "no" is not
-        // asked again every time Home opens). The login screen stops it.
+        // asked again every time Home opens; after a "no" the screens offer a button that asks
+        // again). The login screen stops it.
         private void OnNavigated(ScreenId screen)
         {
             if (screen == ScreenId.Login)
@@ -140,9 +157,16 @@ namespace GP.App
             }
             if (_askedForBeacons) return;
             _askedForBeacons = true;
+            AskForBeacons(null);
+        }
+
+        // Also behind the "Allow Bluetooth" button on Home and Find (ScreenServices.AskForBeacons).
+        private void AskForBeacons(Action<bool> onDone)
+        {
             _beacons.RequestPermissions(granted =>
             {
                 if (granted && _services.CurrentUser != null) StartBeacons();
+                onDone?.Invoke(granted);
             });
         }
 

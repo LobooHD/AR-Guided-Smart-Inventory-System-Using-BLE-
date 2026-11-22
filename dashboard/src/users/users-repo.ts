@@ -2,7 +2,7 @@ import { collection, doc, onSnapshot, query, runTransaction, where, type Firesto
 import { UserFacingError } from "../lib/errors";
 import { COLLECTIONS } from "../lib/schema";
 import type { Unsubscribe, UserProfile } from "../lib/types";
-import { normalizePhone, sortUsers, toUserRow, visibleRoles, type UserRow } from "./user-mapper";
+import { PHONE_PROBLEM, normalizePhone, sortUsers, toUserRow, visibleRoles, type UserRow } from "./user-mapper";
 
 export interface UsersRepo {
   /**
@@ -25,14 +25,14 @@ export function createUsersRepo(db: Firestore): UsersRepo {
 
     async setPhone(uid, phone) {
       const value = normalizePhone(phone);
-      if (value === null) throw new UserFacingError("That doesn't look like a phone number. Use digits, spaces, dashes and an optional + at the start.");
+      if (value === null) throw new UserFacingError(PHONE_PROBLEM);
       const ref = doc(db, COLLECTIONS.users, uid);
       // A transaction, not updateDoc: while the database can't be reached an updateDoc never settles
-      // (the form said "Saving..." the whole time and the edit landed whenever the connection came
+      // (the form said "Saving" the whole time and the edit landed whenever the connection came
       // back), and a deleted account came back as "This tool no longer exists".
       await runTransaction(db, async (tx) => {
         const snap = await tx.get(ref);
-        if (!snap.exists()) throw new UserFacingError("This account no longer exists.");
+        if (!snap.exists()) throw new UserFacingError("This person's account was removed, so the number wasn't saved.");
         tx.update(ref, { phone: value });
       });
     },

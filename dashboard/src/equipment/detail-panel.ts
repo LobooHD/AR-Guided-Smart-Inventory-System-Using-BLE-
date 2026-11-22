@@ -1,71 +1,76 @@
-// Side panel for one tool: what it is, who has it and for how long, its condition and beacon, the
-// maintenance notes, the history, and the actions this person may take. It updates in place when
-// the tool changes, so an open form, a typed note or a message is not wiped every time any tool in
-// the list changes. Notes and history are live.
+// The panel for one tool: what it is, who has it and for how long, what this person can do with
+// it, then its notes and history. On a narrow screen it covers the page like a sheet, with a way
+// back at the top. It updates in place when the tool changes, so an open form, a typed note or a
+// message is not wiped every time any tool in the list changes.
 import type { LiveData } from "../app/live-data";
-import { chip, facts, iconTile } from "../app/ui";
-import { liveTimer } from "../lib/clock";
+import { iconTile } from "../app/ui";
 import { el } from "../lib/dom";
-import { friendlyError, friendlyLoadError } from "../lib/errors";
+import { friendlyError } from "../lib/errors";
 import { icon } from "../lib/icons";
-import { actionLabel, conditionLabel, formatWhen } from "../lib/format";
-import { PAGE_SIZES } from "../lib/schema";
-import type { ConditionNote, Equipment, TrackingLog, Unsubscribe } from "../lib/types";
+import type { Equipment } from "../lib/types";
 import { createActionForm, type ActionForm } from "./action-form";
-import { allBadges } from "./equipment-badges";
+import { createDetailRecords } from "./detail-records";
+import { borrowingContent, toolFacts } from "./detail-summary";
+import { detailBadges } from "./equipment-badges";
 import { availableActions, isStillAvailable, type ActionId } from "./equipment-policy";
 import type { EquipmentRepo } from "./equipment-repo";
-import { isInUse } from "./equipment-status";
-import { NOTE_KIND_LABELS, classifyNotes, type NoteKind } from "./maintenance";
 
 export interface DetailPanel {
   element: HTMLElement;
   /** The selected tool, or null for none. `missing` means a tool was selected but no longer exists. */
   show(item: Equipment | null, missing?: boolean): void;
-  /** Redraws the parts that come from other live data (session start, names, places). */
+  /** Redraws the parts that come from other live data (when it was borrowed, names, places). */
   refresh(): void;
   focusTitle(): void;
   destroy(): void;
 }
 
+// Every message names the tool: a save can finish after the person has opened another one.
 const DONE: Record<ActionId, (item: Equipment) => string> = {
-  forceReturn: (item) => `${item.name} is back in storage.`,
-  markDamaged: () => "Damage reported. The tool is in Maintenance and can't be borrowed until it's marked repaired.",
-  markGood: () => "Marked repaired. The tool is out of Maintenance; the damage report stays in the history.",
-  addNote: () => "Note saved. The tool's condition didn't change.",
+  forceReturn: (item) => `Done. ${item.name} is back in storage.`,
+  markDamaged: (item) => `Done. ${item.name} is marked as needing repair. Nobody can borrow it until it's repaired.`,
+  markGood: (item) => `Done. ${item.name} is working again and can be borrowed.`,
+  addNote: (item) => `Your note on ${item.name} was saved.`,
 };
 
-const KIND_CLASS: Record<NoteKind, string> = { note: "tone-gray", damage: "tone-red", repair: "tone-green" };
-
-const entry = (...children: (Node | string | null)[]) => el("li", {}, ...children);
+/** How long a "Done" line stays before it clears itself. */
+const DONE_SHOWN_MS = 8000;
 
 export function createDetailPanel(ctx: { live: LiveData; repo: EquipmentRepo; onClose(): void }): DetailPanel {
   const me = ctx.live.me;
   const element = el("section", { class: "panel detail", "aria-label": "Tool details" });
   const title = el("h2", { tabindex: "-1", dir: "auto" });
-  const idChip = el("span");
-  const close = el("button", { type: "button", class: "icon-button", "aria-label": "Close tool details", title: "Close" }, icon("close"));
+  const back = el("button", { type: "button", class: "detail-back" }, icon("arrowLeft", "icon icon-sm"), "Back to list");
+  const close = el("button", { type: "button", class: "icon-button detail-close", "aria-label": "Close", title: "Close" }, icon("close"));
   const badges = el("div", { class: "badges" });
   const borrowing = el("div", { class: "borrowing" });
   const details = el("div");
-  const actions = el("div", { class: "actions" });
+  const actions = el("div", { class: "actions", role: "group", "aria-labelledby": "actions-title" });
   const formHost = el("div");
   const status = el("p", { class: "notice", role: "status" });
   const error = el("p", { class: "error", role: "alert" });
-  const notes = el("ul", { class: "timeline" });
-  const notesFoot = el("p", { class: "muted small" });
-  const history = el("ul", { class: "entries" });
-  const historyNote = el("p", { class: "muted small" });
+  const records = createDetailRecords(ctx);
+  back.addEventListener("click", () => ctx.onClose());
   close.addEventListener("click", () => ctx.onClose());
 
   let item: Equipment | null = null;
-  let stopLive: Unsubscribe | null = null;
   let openForm: { id: ActionId; form: ActionForm } | null = null;
   let busy = false;
-  let lastNotes: { list: ConditionNote[]; complete: boolean } | null = null;
+  let statusTimer: number | undefined;
 
+  // Escape closes the panel, unless a form is open (then it cancels the form) or a save is running.
+  element.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || event.defaultPrevented || openForm || busy) return;
+    ctx.onClose();
+  });
+
+  function say(text: string, forMs = DONE_SHOWN_MS): void {
+    window.clearTimeout(statusTimer);
+    status.textContent = text;
+    if (text !== "") statusTimer = window.setTimeout(() => (status.textContent = ""), forMs);
+  }
   const clearMessages = () => {
-    status.textContent = "";
+    say("");
     error.textContent = "";
   };
 
@@ -75,8 +80,7 @@ export function createDetailPanel(ctx: { live: LiveData; repo: EquipmentRepo; on
 
   function renderActions(): void {
     if (!item) return;
-    const current = item;
-    const specs = availableActions(current, me);
+    const specs = availableActions(item, me);
     const signature = `${specs.map((s) => s.id).join(",")}|${busy}|${openForm?.id ?? ""}`;
     if (signature === shownActions) return;
     shownActions = signature;
@@ -90,7 +94,7 @@ export function createDetailPanel(ctx: { live: LiveData; repo: EquipmentRepo; on
         return button;
       }),
     );
-    if (specs.length === 0) actions.replaceChildren(el("p", { class: "muted small" }, "Only technicians and admins can write maintenance notes or change a tool's condition."));
+    if (specs.length === 0) actions.replaceChildren(el("p", { class: "muted" }, "You can look at this tool. To report damage or add a note, ask a technician or an admin."));
     if (focused) actions.querySelector<HTMLButtonElement>(`[data-action="${focused}"]`)?.focus();
   }
 
@@ -102,16 +106,31 @@ export function createDetailPanel(ctx: { live: LiveData; repo: EquipmentRepo; on
     if (returnFocus && id) actions.querySelector<HTMLButtonElement>(`[data-action="${id}"]`)?.focus();
   }
 
-  function openAction(id: ActionId): void {
+  function openAction(id: ActionId, startText = ""): void {
     if (!item || busy) return;
     const spec = availableActions(item, me).find((a) => a.id === id);
     if (!spec) return;
-    clearMessages();
-    const form = createActionForm(spec, item, { submit: (note) => void run(id, note), cancel: () => closeForm(true) });
+    const form = createActionForm(spec, item, { submit: (note) => void run(id, note), cancel: () => closeForm(true) }, startText);
     openForm = { id, form };
     formHost.replaceChildren(form.element);
     renderActions();
     form.focus();
+  }
+
+  /**
+   * Someone else changed the tool while a form was open, so its action is gone. A note already
+   * typed is never thrown away: it moves into the plain note form, which is always possible.
+   */
+  function reconcileForm(): void {
+    if (!item || !openForm || busy || isStillAvailable(openForm.id, item, me)) return;
+    const typed = openForm.form.text();
+    if (typed.trim() !== "" && isStillAvailable("addNote", item, me)) {
+      openAction("addNote", typed);
+      if (error.textContent === "") say("This tool just changed. Your note is still here, and you can save it as a note.", 20_000);
+    } else {
+      closeForm(false);
+      say("This tool just changed, so that isn't possible any more.");
+    }
   }
 
   function perform(id: ActionId, target: Equipment, note: string): Promise<void> {
@@ -139,219 +158,87 @@ export function createDetailPanel(ctx: { live: LiveData; repo: EquipmentRepo; on
       if (item?.id === target.id) {
         const focusWasInForm = openForm?.form.element.contains(document.activeElement) ?? false;
         closeForm(false);
-        status.textContent = DONE[id](target);
         // The focused button just disappeared with the form; give keyboard users a place to continue from.
         if (focusWasInForm) title.focus();
       }
+      say(DONE[id](target));
     } catch (e) {
-      if (item?.id === target.id) {
-        error.textContent = friendlyError(e);
-        openForm?.form.setBusy(false);
-      }
+      // If another tool is open by now, say which one this was about.
+      error.textContent = item?.id === target.id ? friendlyError(e) : `Your change to ${target.name} wasn't saved. ${friendlyError(e)}`;
+      if (item?.id === target.id) openForm?.form.setBusy(false);
     } finally {
       busy = false;
       renderActions();
+      reconcileForm();
     }
-  }
-
-  const placeName = (id: string) => {
-    const place = ctx.live.locations()?.get(id);
-    return place ? [place.name, place.zone].filter(Boolean).join(" · ") : id || "Not set";
-  };
-
-  /** The person's badge number next to their name, when we can see their profile. */
-  const who = (uid: string, name: string) => {
-    const profile = uid ? ctx.live.userByUid(uid) : undefined;
-    return profile?.employeeId ? `${name} (${profile.employeeId})` : name;
-  };
-
-  function renderBorrowing(current: Equipment): void {
-    if (!isInUse(current)) {
-      borrowing.replaceChildren(
-        el("p", { class: "borrowing-title" }, icon("shelf", "icon icon-sm"), "In storage"),
-        el("p", { class: "muted" }, placeName(current.locationId)),
-        el("p", { class: "muted small" }, current.lastUserName ? `Last used by ${current.lastUserName}` : "Nobody has borrowed it yet"),
-      );
-      return;
-    }
-    const start = ctx.live.sessionStart(current);
-    const timer =
-      start.state === "done" && start.value
-        ? el("p", { class: "borrowing-timer" }, liveTimer(start.value, "timer timer-lg"), el("span", { class: "muted small" }, `since ${formatWhen(start.value)}`))
-        : el(
-            "p",
-            { class: "muted small" },
-            start.state === "loading" ? "Finding when the session started..." : start.state === "error" ? `Couldn't load the session start. ${friendlyLoadError(start.error)}` : "The session's start isn't in the recent history, so no timer.",
-          );
-    borrowing.replaceChildren(
-      el("p", { class: "borrowing-title" }, icon("user", "icon icon-sm"), `Borrowed by ${who(current.holderUid ?? "", current.holderName ?? "Unknown person")}`),
-      timer,
-    );
   }
 
   function renderItem(current: Equipment): void {
     title.textContent = current.name;
-    idChip.replaceChildren(chip(current.id, "Equipment ID"));
-    badges.replaceChildren(...allBadges(current));
-    renderBorrowing(current);
-    details.replaceChildren(
-      facts(
-        ["Type", current.category || "Not set"],
-        ["Serial number", current.serialNumber || "Not set"],
-        ["Storage place", placeName(current.locationId)],
-        ["Condition", conditionLabel(current.condition)],
-        ["Assigned to", current.holderName ?? "Nobody (in storage)"],
-        ["Beacon ID", current.beaconId ? el("code", { class: "mono" }, current.beaconId) : "No beacon linked yet"],
-        ["Last beacon detection", "Not recorded. The phone app reads beacons on the spot and doesn't store sightings."],
-        ["Signal strength", "Not recorded (see the phone app's Tracking screen)"],
-        ["Last change", formatWhen(current.updatedAt)],
-      ),
-    );
+    badges.replaceChildren(...detailBadges(current));
+    borrowing.replaceChildren(...borrowingContent(ctx.live, current));
+    details.replaceChildren(toolFacts(ctx.live, current));
     renderActions();
   }
 
-  function renderNotes(list: ConditionNote[], complete: boolean): void {
-    lastNotes = { list, complete };
-    const kinds = classifyNotes(list, complete);
-    notes.replaceChildren(
-      ...(list.length === 0
-        ? [entry(el("span", { class: "muted" }, "No maintenance notes yet."))]
-        : // The repo reads one note more than it shows, only so the last one shown can be classified.
-          list.slice(0, PAGE_SIZES.notes).map((n, i) => {
-            const kind = kinds[i] ?? "note";
-            return el(
-              "li",
-              { class: `timeline-item kind-${kind}` },
-              el(
-                "div",
-                { class: "timeline-head" },
-                el("span", { class: `badge ${KIND_CLASS[kind]}` }, NOTE_KIND_LABELS[kind]),
-                el("span", { class: "muted small" }, formatWhen(n.createdAt)),
-              ),
-              el("p", { class: "message", dir: "auto" }, n.message),
-              el("p", { class: "muted small" }, `${who(n.authorUid, n.authorName)} · condition after: ${conditionLabel(n.condition)}`),
-            );
-          })),
-    );
-    notesFoot.textContent = complete
-      ? "Notes are a permanent record: they can't be edited or deleted. Add a new note to correct one."
-      : `Showing the latest ${PAGE_SIZES.notes} notes. Notes can't be edited or deleted.`;
-  }
-
-  function renderHistory(logs: TrackingLog[]): void {
-    history.replaceChildren(
-      ...(logs.length === 0
-        ? [entry(el("span", { class: "muted" }, "No history yet."))]
-        : logs.map((l) => entry(el("span", { class: "muted small" }, formatWhen(l.at)), " ", `${actionLabel(l.action)} by ${who(l.userUid, l.userName)}`))),
-    );
-    historyNote.textContent = logs.length >= PAGE_SIZES.history ? `Showing the latest ${PAGE_SIZES.history} changes.` : "";
-  }
-
-  // A failed listener never restarts by itself, so a failed list offers "Try again", which starts
-  // both lists for this tool again (the old panel showed the error until the page was reloaded).
-  function failed(what: string, e: unknown): HTMLElement {
-    const retry = el("button", { type: "button", class: "link-button" }, "Try again");
-    retry.addEventListener("click", () => {
-      if (!item) return;
-      stopLive?.();
-      notes.replaceChildren(entry(el("span", { class: "muted" }, "Loading...")));
-      history.replaceChildren(entry(el("span", { class: "muted" }, "Loading...")));
-      stopLive = subscribe(item.id);
-    });
-    return entry(el("span", { class: "error" }, `Couldn't load ${what}. ${friendlyLoadError(e)} `), retry);
-  }
-
-  function subscribe(id: string): Unsubscribe {
-    const stopNotes = ctx.repo.watchNotes(id, PAGE_SIZES.notes, renderNotes, (e) => {
-      lastNotes = null;
-      notes.replaceChildren(failed("notes", e));
-      notesFoot.textContent = "";
-    });
-    const stopHistory = ctx.repo.watchHistory(id, PAGE_SIZES.history, renderHistory, (e) => {
-      history.replaceChildren(failed("history", e));
-      historyNote.textContent = "";
-    });
-    return () => {
-      stopNotes();
-      stopHistory();
-    };
-  }
-
-  function showMessage(text: string): void {
-    stopLive?.();
-    stopLive = null;
+  function showMessage(text: string, withBack: boolean): void {
+    records.stop();
     item = null;
     openForm = null;
-    lastNotes = null;
     formHost.replaceChildren();
+    const goBack = el("button", { type: "button" }, "Back to the list");
+    goBack.addEventListener("click", () => ctx.onClose());
     element.classList.add("is-empty");
-    element.replaceChildren(el("div", { class: "empty-state" }, el("span", { class: "empty-icon" }, icon("tool")), el("p", { class: "muted" }, text)));
+    element.replaceChildren(el("div", { class: "empty-state" }, el("span", { class: "empty-icon" }, icon("tool")), el("p", { class: "muted" }, text), withBack ? el("div", { class: "actions" }, goBack) : null));
   }
 
   return {
     element,
     show(next, missing = false) {
       if (!next) {
-        showMessage(missing ? "This tool was removed from the inventory." : "Pick a tool to see its details, maintenance notes and history.");
+        if (missing) showMessage("This tool was removed.", true);
+        else showMessage("Choose a tool to see its details.", false);
         return;
       }
       if (next.id !== item?.id) {
-        stopLive?.();
         openForm = null;
-        lastNotes = null;
         formHost.replaceChildren();
-        clearMessages();
-        const loading = () => entry(el("span", { class: "muted" }, "Loading..."));
-        notes.replaceChildren(loading());
-        notesFoot.textContent = "";
-        history.replaceChildren(loading());
-        historyNote.textContent = "";
+        shownActions = "";
+        // A save still running belongs to the tool before; its result will say so by name.
+        if (!busy) clearMessages();
         element.classList.remove("is-empty");
         element.replaceChildren(
-          el(
-            "div",
-            { class: "detail-header" },
-            iconTile("tool", "icon-tile-lg"),
-            el("div", { class: "detail-title" }, title, idChip),
-            close,
-          ),
-          badges,
+          back,
+          el("div", { class: "detail-header" }, iconTile("tool", "icon-tile-lg"), el("div", { class: "detail-title" }, title, badges), close),
           borrowing,
           details,
-          el("h3", {}, "Maintenance"),
+          el("h3", { id: "actions-title" }, "What do you want to do?"),
           actions,
           formHost,
           status,
           error,
-          notes,
-          notesFoot,
-          el("h3", {}, "History"),
-          history,
-          historyNote,
+          ...records.elements,
         );
         // A new tool slides in; updates to the same tool don't.
         element.classList.remove("enter");
         void element.offsetWidth;
         element.classList.add("enter");
-        stopLive = subscribe(next.id);
+        element.scrollTop = 0;
+        records.follow(next.id);
       }
       item = next;
       renderItem(next);
-      // Someone else changed the tool while a form was open (our own change arrives while busy).
-      if (openForm && !busy && !isStillAvailable(openForm.id, next, me)) {
-        closeForm(false);
-        status.textContent = "This tool just changed, so that action isn't possible any more.";
-      }
+      reconcileForm();
     },
     refresh() {
       if (!item) return;
-      renderBorrowing(item);
-      if (lastNotes) renderNotes(lastNotes.list, lastNotes.complete);
+      borrowing.replaceChildren(...borrowingContent(ctx.live, item));
+      records.refresh();
     },
     focusTitle: () => title.focus(),
     destroy() {
-      stopLive?.();
-      stopLive = null;
+      window.clearTimeout(statusTimer);
+      records.stop();
       element.replaceChildren();
     },
   };

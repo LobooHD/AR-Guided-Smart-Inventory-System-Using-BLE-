@@ -2,20 +2,19 @@
     <ui:Style src="../Theme/Theme.uss" />
     <ui:Template name="TabBar" src="TabBar.uxml" />
     <ui:VisualElement name="equipment-list" class="gp-screen">
-        <ui:Label text="Equipment" class="gp-title" />
-        <ui:TextField name="search" label="Search" max-length="60" class="gp-input" />
-        <!-- Five tabs in one row. Not inside a ScrollView: on a touch screen a scroller takes any
-             tap that moves a little as the start of a drag, so taps on the tabs got lost. -->
+        <ui:Label text="Tools" class="gp-title" />
+        <ui:TextField name="search" placeholder-text="Search by name" max-length="60" class="gp-input" />
+        <!-- Four groups in one row. Not inside a ScrollView: on a touch screen a scroller takes any
+             tap that moves a little as the start of a drag, so taps on the groups got lost. -->
         <ui:VisualElement class="gp-chips">
             <ui:Button name="filter-all" text="All" class="gp-chip gp-chip--selected" />
-            <ui:Button name="filter-active" text="Active" class="gp-chip" />
-            <ui:Button name="filter-idle" text="Idle" class="gp-chip" />
-            <ui:Button name="filter-maintenance" text="Maintenance" class="gp-chip" />
-            <ui:Button name="filter-offline" text="Offline" class="gp-chip" />
+            <ui:Button name="filter-active" text="In use" class="gp-chip" />
+            <ui:Button name="filter-idle" text="Available" class="gp-chip" />
+            <ui:Button name="filter-maintenance" text="Damaged" class="gp-chip" />
         </ui:VisualElement>
-        <ui:Label name="tab-help" class="gp-label--muted" style="margin-bottom: 16px;" />
-        <ui:Label name="empty" text="No equipment matches." class="gp-label--muted gp-hidden" />
-        <ui:ListView name="list" fixed-item-height="136" selection-type="None" class="gp-list" />
+        <ui:Label name="empty" text="Loading tools…" class="gp-label--muted gp-hidden" style="margin-top: 12px;" />
+        <ui:Button name="empty-action" text="Show all tools" class="gp-button gp-hidden" />
+        <ui:ListView name="list" fixed-item-height="148" selection-type="None" class="gp-list" />
         <ui:Instance template="TabBar" />
     </ui:VisualElement>
 </ui:UXML>

@@ -1,4 +1,5 @@
 // users/{uid} documents to cards, the board's columns, and phone numbers. Pure, so it is unit tested.
+import { NO_NAME } from "../lib/format";
 import { ROLES, isOneOf } from "../lib/schema";
 import type { Role } from "../lib/types";
 
@@ -7,7 +8,7 @@ export interface UserRow {
   displayName: string;
   email: string;
   employeeId: string;
-  /** null when the stored role isn't one we know (shown as "Unknown"). */
+  /** null when the stored role isn't one we know (shown as "Role not set"). */
   role: Role | null;
   active: boolean;
   /** The registered phone number, or "" when none is on file. */
@@ -19,7 +20,7 @@ const str = (value: unknown): string => (typeof value === "string" ? value : "")
 export function toUserRow(uid: string, d: Record<string, unknown>): UserRow {
   return {
     uid,
-    displayName: str(d.displayName).trim() || "(no name)",
+    displayName: str(d.displayName).trim() || NO_NAME,
     email: str(d.email),
     employeeId: str(d.employeeId),
     role: isOneOf(ROLES, d.role) ? d.role : null,
@@ -37,9 +38,9 @@ export const sortUsers = (rows: readonly UserRow[]): UserRow[] =>
 
 export type ColumnId = "employee" | "technician" | "admin";
 
-/** The board's columns, always in this order: Users (employees) → Technicians → Admins. */
+/** The board's columns, always in this order: Workers (employees) → Technicians → Admins. */
 export const COLUMNS: readonly { id: ColumnId; title: string }[] = [
-  { id: "employee", title: "Users" },
+  { id: "employee", title: "Workers" },
   { id: "technician", title: "Technicians" },
   { id: "admin", title: "Admins" },
 ];
@@ -64,6 +65,9 @@ export function groupByColumn(rows: readonly UserRow[], viewer: Role): { id: Col
 // ---------- phone numbers ----------
 
 export const PHONE_MAX = 32;
+export const PHONE_EXAMPLE = "+966 50 123 4567";
+/** The one wording for a number that can't be saved, used by the form and by the repo's own check. */
+export const PHONE_PROBLEM = `Check the number. Use digits only, like ${PHONE_EXAMPLE}.`;
 
 /**
  * Tidies a typed phone number: digits, spaces, dashes, dots, brackets and one leading "+".
@@ -96,9 +100,9 @@ export function telHref(phone: string): string | null {
   return `tel:${dial}`;
 }
 
-/** Up to two initials for the avatar. */
+/** Up to two initials for the avatar, or "" when the name has nothing to take them from. */
 export function initials(name: string): string {
   const parts = name.replace(/[()]/g, "").trim().split(/\s+/).filter(Boolean);
   const letters = parts.length > 1 ? [parts[0], parts[parts.length - 1]] : parts;
-  return letters.map((p) => [...(p ?? "")][0] ?? "").join("").toUpperCase() || "?";
+  return letters.map((p) => [...(p ?? "")][0] ?? "").join("").toUpperCase();
 }

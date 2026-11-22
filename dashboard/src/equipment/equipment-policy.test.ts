@@ -1,7 +1,7 @@
 // Mirrors the rules tests in firebase/tests: the dashboard must offer exactly what the server allows.
 import { describe, expect, it } from "vitest";
 import { person, tool } from "../test/fixtures";
-import { availableActions, isStillAvailable } from "./equipment-policy";
+import { availableActions, isStillAvailable, noteProblem } from "./equipment-policy";
 
 const ids = (...args: Parameters<typeof availableActions>) => availableActions(...args).map((a) => a.id);
 const admin = person({ role: "admin" });
@@ -35,6 +35,36 @@ describe("availableActions", () => {
     expect(takeBack?.notePrompt).toBeNull();
     expect(takeBack?.confirmQuestion(issued)).toContain("Employee One");
     expect(markDamaged?.notePrompt).not.toBeNull();
+  });
+
+  it("keeps the red styling for taking a tool back only, so one action stands out as the careful one", () => {
+    expect(availableActions(issued, admin).filter((a) => a.danger).map((a) => a.id)).toEqual(["forceReturn"]);
+  });
+
+  it("asks a short question over the note box and says underneath what saving will do", () => {
+    for (const action of [...availableActions(issued, admin), ...availableActions(tool({ condition: "damaged" }), tech)]) {
+      if (action.notePrompt === null) continue;
+      expect(action.notePrompt.length).toBeLessThan(30);
+      expect(action.noteHelp).not.toBe("");
+    }
+  });
+
+  it("doesn't call a holder without a name 'Someone' mid-sentence", () => {
+    const [takeBack] = availableActions(tool({ status: "issued", holderUid: "u", holderName: "Someone" }), admin);
+    expect(takeBack?.confirmQuestion(tool({ name: "Drill", holderName: "Someone" }))).toContain("Take Drill back from someone?");
+  });
+});
+
+describe("noteProblem", () => {
+  it("asks for a note when there is none, or only spaces", () => {
+    expect(noteProblem("")).toBe("Write a short note first.");
+    expect(noteProblem(" \n\t ")).toBe("Write a short note first.");
+  });
+
+  it("allows exactly 500 characters and says how many too many a longer one is", () => {
+    expect(noteProblem("x".repeat(500))).toBeNull();
+    expect(noteProblem(`  ${"x".repeat(500)}  `)).toBeNull();
+    expect(noteProblem("x".repeat(512))).toBe("Notes can be up to 500 characters. Yours is 12 over.");
   });
 });
 

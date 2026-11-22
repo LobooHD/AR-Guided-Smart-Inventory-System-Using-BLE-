@@ -21,7 +21,20 @@ namespace GP.Core.Domain
             StatusTab.All, StatusTab.Active, StatusTab.Idle, StatusTab.Maintenance, StatusTab.Offline,
         };
 
-        public static string Label(StatusTab tab) => tab.ToString();
+        /// <summary>
+        /// The tab's name on the phone, in the same words as the status badges, so a worker learns
+        /// one set: "In use", "Available", "Damaged".
+        /// </summary>
+        public static string Label(StatusTab tab)
+        {
+            switch (tab)
+            {
+                case StatusTab.Active: return "In use";
+                case StatusTab.Idle: return "Available";
+                case StatusTab.Maintenance: return "Damaged";
+                default: return tab.ToString();
+            }
+        }
 
         public static bool IsInUse(Equipment item) => item.Status == EquipmentStatus.Issued;
         public static bool IsDamaged(Equipment item) => item.Condition == EquipmentCondition.Damaged;
@@ -49,7 +62,7 @@ namespace GP.Core.Domain
             return items?.Count(i => InTab(i, tab)) ?? 0;
         }
 
-        /// <summary>"Active 2", or "Offline –" when the count isn't available.</summary>
+        /// <summary>"In use 2", or "Offline –" when the count isn't available.</summary>
         public static string LabelWithCount(IEnumerable<Equipment> items, StatusTab tab)
         {
             var count = Count(items, tab);

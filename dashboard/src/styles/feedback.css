@@ -1,0 +1,43 @@
+/* What the dashboard says back: loading, a message box, "are you sure?" and the corner note. Tokens come from theme.css. */
+
+/* ---------- loading ---------- */
+
+.loading-state { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 40px var(--space-md); text-align: center; }
+.loading-row { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.spinner { width: 20px; height: 20px; flex: none; border-radius: 999px; border: 2px solid var(--border-strong); border-top-color: var(--accent); animation: spin 700ms linear infinite; }
+button .spinner { border-color: color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; }
+@keyframes spin { to { transform: rotate(360deg); } }
+/* A second line that only shows up when loading drags on, so a spinner is never the last word. */
+.slow-hint { visibility: hidden; opacity: 0; max-height: 0; overflow: hidden; animation: slow-hint 300ms ease 10s forwards; }
+@keyframes slow-hint { to { visibility: visible; opacity: 1; max-height: 14rem; } }
+
+/* A message box inside a form: why you were signed out, and the like. Words first, colour second. */
+.callout { padding: 12px 14px; border-radius: var(--radius-sm); background: var(--card); border: 1px solid var(--border-strong); border-left: 4px solid var(--blue); }
+.callout.problem { border-left-color: var(--red); }
+
+/* ---------- "are you sure?" and the corner note ---------- */
+
+.confirm-dialog {
+  width: min(440px, calc(100% - 32px)); padding: var(--space-lg); color: var(--text);
+  background: var(--panel); border: 1px solid var(--border-strong); border-radius: var(--radius-lg);
+  box-shadow: 0 24px 64px rgb(0 0 0 / 0.6);
+}
+.confirm-dialog[open] { animation: pop-in var(--dur) var(--ease-out); }
+.confirm-dialog::backdrop { background: rgb(0 0 0 / 0.65); }
+.confirm-dialog h2 { font-size: 1.25rem; }
+.confirm-dialog .actions { margin-top: var(--space-lg); justify-content: flex-end; }
+@keyframes pop-in { from { opacity: 0; transform: scale(0.96); } }
+
+.toast {
+  position: fixed; z-index: 60; right: var(--space-md); bottom: calc(var(--space-md) + env(safe-area-inset-bottom)); max-width: min(380px, calc(100% - 32px));
+  padding: 14px 16px; border-radius: var(--radius); background: var(--raised); border: 1px solid var(--field-border);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.5); animation: rise-in var(--dur) var(--ease-out);
+}
+@keyframes rise-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes fade-in { from { opacity: 0; } }
+
+/* Reduced motion: keep fades that help, drop movement. */
+@media (prefers-reduced-motion: reduce) {
+  .confirm-dialog[open], .toast { animation: fade-in 150ms ease; }
+  .spinner { animation-duration: 1.6s; }
+}

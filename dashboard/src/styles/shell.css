@@ -1,0 +1,132 @@
+/*
+ * The frame around every page: the navigation, the top bar, the banners and the page header, plus
+ * the screens outside the dashboard (sign-in, starting up, problems). Tokens come from theme.css.
+ */
+
+/* ---------- brand ---------- */
+
+/* The Shelfinder mark: a lime plus. --mark sets its size, the bars follow. */
+.brand-mark { --mark: 26px; width: var(--mark); height: var(--mark); position: relative; flex: none; display: block; }
+.brand-mark::before, .brand-mark::after { content: ""; position: absolute; background: var(--accent); border-radius: calc(var(--mark) * 0.15); }
+.brand-mark::before { left: 34.5%; top: 0; width: 31%; height: 100%; }
+.brand-mark::after { top: 34.5%; left: 0; width: 100%; height: 31%; }
+
+/* ---------- shell and navigation ---------- */
+
+.shell { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: var(--space-lg); padding: var(--space-md); min-height: 100vh; }
+
+.sidebar {
+  position: sticky; top: var(--space-md); height: calc(100vh - 2 * var(--space-md));
+  display: flex; flex-direction: column; gap: var(--space-md);
+  padding: var(--space-md) 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-xl);
+}
+.brand { display: flex; align-items: center; gap: 12px; min-height: var(--touch-min); padding: 0 12px; border-radius: 12px; text-decoration: none; }
+.brand-name { font-weight: 600; font-size: 1.125rem; letter-spacing: -0.01em; }
+
+.nav { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+.nav-last { margin-top: auto; }
+.nav-item {
+  display: flex; align-items: center; gap: 12px; min-height: var(--touch-min); padding: 0 14px; border-radius: 14px;
+  color: var(--text-2); text-decoration: none; font-weight: 500;
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+/* The open page: white with dark text, and bold, so it isn't told apart by colour alone. */
+.nav-item[aria-current="page"] { background: #ffffff; color: #0b0b0c; font-weight: 600; }
+@media (hover: hover) and (pointer: fine) {
+  .nav-item:not([aria-current="page"]):hover { background: var(--card); color: var(--text); }
+}
+
+.workspace { min-width: 0; display: flex; flex-direction: column; gap: var(--space-md); max-width: 1400px; }
+
+/* ---------- top bar ---------- */
+
+.topbar { display: flex; align-items: center; gap: var(--space-md); }
+
+.search { position: relative; flex: 1 1 260px; max-width: 520px; display: flex; align-items: center; }
+.search input { padding-left: 44px; background: var(--surface); }
+/* Room for the Clear button only once there is something to clear. */
+.search input:not(:placeholder-shown) { padding-right: 84px; }
+.search .search-icon { position: absolute; left: 14px; color: var(--text-2); pointer-events: none; }
+.search-clear { position: absolute; right: 0; min-height: var(--touch-min); padding: 0 12px; border: 0; background: transparent; color: var(--text-2); }
+.search.compact { flex: 0 1 300px; }
+.search.compact input { padding-right: 14px; }
+
+.account { display: flex; align-items: center; gap: 12px; margin-left: auto; }
+.account-text { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; max-width: 220px; }
+.account-name { font-weight: 600; }
+.sign-out { white-space: nowrap; flex: none; }
+.account-role { font-size: var(--font-sm); color: var(--text-2); }
+
+/* ---------- page frame ---------- */
+
+.page-host { min-width: 0; }
+.page { display: flex; flex-direction: column; gap: var(--space-md); }
+.page-enter { animation: page-in var(--dur) var(--ease-out); }
+@keyframes page-in { from { opacity: 0; transform: translateY(6px); } }
+
+.page-header { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-sm) var(--space-md); flex-wrap: wrap; padding: var(--space-sm) 0; }
+.page-header .muted { margin-top: 6px; }
+
+.banner {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0;
+  padding: 10px var(--space-md); border-radius: var(--radius); background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--amber) 45%, transparent);
+}
+.banner .icon { color: var(--amber); }
+.banner span { flex: 1 1 220px; }
+
+/* ---------- outside the dashboard: sign-in, starting up, problems ---------- */
+
+/* Never edge to edge: a 16px gutter on the narrowest phone. */
+.login, .narrow { width: min(440px, calc(100% - 32px)); margin: 8vh auto var(--space-lg); padding: 28px; }
+.narrow { width: min(520px, calc(100% - 32px)); }
+.narrow .brand-mark, .login .brand-mark, .splash .brand-mark { --mark: 40px; }
+.login { display: flex; flex-direction: column; gap: var(--space-md); }
+.login h1 { font-size: 1.625rem; }
+.login button[type="submit"] { width: 100%; margin-top: var(--space-xs); }
+.login-help { font-size: var(--font-sm); text-align: center; }
+
+.splash { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: var(--space-lg); text-align: center; }
+.splash .slow-hint { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+
+/* ---------- medium screens: the navigation narrows to icons over their names ---------- */
+
+@media (max-width: 1099px) {
+  .shell { grid-template-columns: 92px minmax(0, 1fr); gap: var(--space-md); }
+  .sidebar { padding: 12px 8px; align-items: stretch; }
+  .brand { justify-content: center; padding: 0; }
+  .brand-name { display: none; }
+  .nav-item { flex-direction: column; justify-content: center; gap: 4px; min-height: 64px; padding: 6px 2px; font-size: var(--font-sm); text-align: center; }
+}
+
+/* ---------- phones: the navigation becomes a bar along the bottom ---------- */
+
+@media (max-width: 719px) {
+  /* Room under the page for the bar, and for the home indicator on phones that have one. */
+  .shell { grid-template-columns: minmax(0, 1fr); padding: var(--space-md) var(--space-md) calc(104px + env(safe-area-inset-bottom)); }
+  .sidebar {
+    position: fixed; z-index: 30; top: auto; bottom: calc(8px + env(safe-area-inset-bottom)); left: 8px; right: 8px; height: auto;
+    padding: 6px; border-radius: var(--radius-lg); box-shadow: 0 8px 28px rgb(0 0 0 / 0.55);
+  }
+  .brand { display: none; }
+  .nav { flex-direction: row; gap: 2px; }
+  .nav li { flex: 1 1 0; min-width: 0; }
+  .nav-last { margin-top: 0; }
+  .nav-item { min-height: 60px; }
+  .account-text, .account .avatar { display: none; }
+  .account { margin-left: 0; }
+  .sign-out { padding: 0 14px; }
+  .topbar { gap: var(--space-sm); }
+  h1 { font-size: 1.5rem; }
+  .panel, .card { padding: var(--space-md); }
+  .toast { bottom: calc(96px + env(safe-area-inset-bottom)); left: var(--space-md); }
+}
+
+/* The narrowest phones: five names still have to fit side by side. */
+@media (max-width: 359px) {
+  .nav-item { font-size: 0.8125rem; letter-spacing: -0.01em; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-enter { animation: fade-in 150ms ease; }
+}

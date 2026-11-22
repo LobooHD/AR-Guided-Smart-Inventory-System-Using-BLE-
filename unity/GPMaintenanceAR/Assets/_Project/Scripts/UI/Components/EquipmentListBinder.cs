@@ -9,8 +9,8 @@ namespace GP.UI.Components
     /// <summary>
     /// Fills a ListView with equipment rows. Shared by the Equipment tab and the Tracking picker,
     /// so both lists look and behave the same. ListView recycles rows, so a long list stays fast.
-    /// The Tracking picker passes <paramref name="customStatus"/> to show each tool's live beacon
-    /// signal on the right instead of its borrowing status.
+    /// The Find list passes <paramref name="customStatus"/> to show how near each tool is right now
+    /// on the right, instead of its borrowing status.
     /// </summary>
     public sealed class EquipmentListBinder
     {
@@ -72,14 +72,16 @@ namespace GP.UI.Components
             _list.RefreshItems();
         }
 
-        /// <summary>Redraws the visible rows (for live beacon readings) without changing the list.</summary>
+        /// <summary>Redraws the visible rows (how near each tool is changes all the time) without changing the list.</summary>
         public void Refresh() => _list.RefreshItems();
 
         private void BindRow(VisualElement row, Equipment item)
         {
             row.Q<Label>("name").text = item.Name;
-            var where = item.IsIssued && !string.IsNullOrEmpty(item.HolderName) ? $"with {item.HolderName}" : item.Category;
-            row.Q<Label>("detail").text = string.IsNullOrEmpty(where) ? item.Id : $"{item.Id} · {where}";
+            var detail = row.Q<Label>("detail");
+            detail.text = ToolText.RowDetail(item);
+            // An empty second line would still take its height and push the name off centre.
+            detail.style.display = string.IsNullOrEmpty(detail.text) ? DisplayStyle.None : DisplayStyle.Flex;
 
             // The dot always shows where the tool is, by the same rules as the status tabs.
             var dot = row.Q<VisualElement>("dot");
@@ -102,10 +104,7 @@ namespace GP.UI.Components
             }
 
             Badges.SetPrimary(status, item);
-            // A second line only when a borrowed tool is also damaged; otherwise the first says it all.
-            var damagedWhileOut = item.IsIssued && EquipmentTabs.IsDamaged(item);
-            if (damagedWhileOut) Badges.SetCondition(condition, item.Condition);
-            else Badges.Clear(condition);
+            Badges.SetDamagedWhileOut(condition, item);
         }
     }
 }

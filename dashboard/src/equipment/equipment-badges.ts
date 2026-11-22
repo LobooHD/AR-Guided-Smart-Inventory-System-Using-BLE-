@@ -1,54 +1,49 @@
 // The status badges for a tool, built from the same rules as the tabs (equipment-status.ts), and
-// the session-timer and damage-report snippets every page shows the same way.
-import type { Lookup } from "../app/live-data";
+// the borrowing-timer and damage-report snippets every page shows the same way.
+import type { Lookup } from "../app/live-lookups";
 import { badge } from "../app/ui";
 import { liveTimer } from "../lib/clock";
 import { el } from "../lib/dom";
-import { friendlyLoadError } from "../lib/errors";
-import { formatWhen } from "../lib/format";
+import { inSentence, whenInSentence } from "../lib/format";
 import type { ConditionNote, Equipment } from "../lib/types";
-import { isAvailable, isDamaged, isInUse } from "./equipment-status";
+import { isAvailable, isDamaged, isInUse, tabLabel } from "./equipment-status";
 
-/** The one badge that best says where the tool is: in use, available, or damaged on the shelf. */
+/** The one badge that best says how the tool is: in use, available, or needing repair on the shelf. */
 export function primaryBadge(item: Equipment): HTMLSpanElement {
-  if (isInUse(item)) return badge("In use", "amber");
-  if (isAvailable(item)) return badge("Available", "green");
-  return badge("Damaged", "red", "alert");
+  if (isInUse(item)) return badge(tabLabel("active"), "amber");
+  if (isAvailable(item)) return badge(tabLabel("idle"), "green");
+  return badge(tabLabel("maintenance"), "red", "alert");
 }
 
-/** Every state separately, for the detail panel: usage, condition, availability and beacon. */
-export function allBadges(item: Equipment): HTMLSpanElement[] {
+/** Two badges for the detail panel: where the tool is, and what shape it is in. */
+export function detailBadges(item: Equipment): HTMLSpanElement[] {
   return [
-    isInUse(item) ? badge("In use", "amber") : badge("In storage", "gray"),
-    isDamaged(item) ? badge("Damaged", "red", "alert") : badge("Working", "green", "check"),
-    isAvailable(item) ? badge("Can be borrowed", "green") : badge("Can't be borrowed now", "gray"),
-    item.beaconId ? badge("Beacon status unknown", "gray", "beacon") : badge("No beacon", "gray", "beacon"),
+    isInUse(item) ? badge(tabLabel("active"), "amber") : badge("In storage", "gray"),
+    isDamaged(item) ? badge(tabLabel("maintenance"), "red", "alert") : badge("Working", "green", "check"),
   ];
 }
 
-/** How long a borrowed tool has been out: the live timer, or why there isn't one. */
+/** How long a borrowed tool has been out: the live timer, or in words that there isn't one. */
 export function sessionTimer(start: Lookup<Date | null>, quiet = false): HTMLElement {
   if (start.state === "done" && start.value) return liveTimer(start.value, "timer", { quiet });
-  if (start.state === "loading") return el("span", { class: "muted small" }, "…");
-  if (start.state === "error") return el("span", { class: "muted small", title: friendlyLoadError(start.error) }, "couldn't load start");
-  return el("span", { class: "muted small" }, "start not recorded");
+  if (start.state === "loading") return el("span", { class: "muted", "aria-hidden": "true" }, "…");
+  return el("span", { class: "muted" }, "Start time not known");
 }
 
-/** "since 16 Oct, 17:30" next to a timer, or nothing when the start isn't known. */
-export function sessionSince(start: Lookup<Date | null>): HTMLElement | null {
-  return start.state === "done" && start.value ? el("span", { class: "muted small" }, `since ${formatWhen(start.value)}`) : null;
-}
-
-/** Who reported a damaged tool and when, or why that isn't shown. */
-export function damageReportText(report: Lookup<ConditionNote | null>, withMessage: boolean): string {
+/**
+ * A damaged tool's report in one line: what is wrong ("message"), or who said so and when ("who").
+ * When the report can't be shown, the line says so instead of staying empty.
+ */
+export function damageReportText(report: Lookup<ConditionNote | null>, part: "message" | "who"): string {
   switch (report.state) {
     case "loading":
-      return "Loading the damage report...";
+      return "Loading the damage report";
     case "error":
-      return `Couldn't load the damage report. ${friendlyLoadError(report.error)}`;
+      return "We couldn't load the damage report.";
     case "done":
-      return report.value
-        ? `${report.value.authorName} · ${formatWhen(report.value.createdAt)}${withMessage ? ` · ${report.value.message}` : ""}`
-        : "Marked damaged; the report isn't in the recent notes.";
+      if (!report.value) return "Open the tool to see what was reported.";
+      return part === "message" && report.value.message.trim() !== ""
+        ? report.value.message
+        : `Reported by ${inSentence(report.value.authorName)}, ${whenInSentence(report.value.createdAt)}`;
   }
 }

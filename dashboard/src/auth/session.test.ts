@@ -120,14 +120,14 @@ describe("watchSession", () => {
 
   it("never signs out as 'not set up' when the database can't be reached at start", async () => {
     // Reproduced in the browser: with Firestore unreachable, the profile listener answers from the
-    // (empty) cache with "no such document", and an admin was signed out with "This account isn't
-    // set up in Shelfinder yet". Only the server may say a profile doesn't exist.
+    // (empty) cache with "no such document", and an admin was signed out with "We can't find your
+    // Shelfinder account". Only the server may say a profile doesn't exist.
     const fb = fakeFirebase();
     fb.signIn("u1");
     fb.sub(0).onData(undefined, true);
     await flush();
     expect(fb.signOuts()).toBe(0);
-    expect(fb.last()).toEqual({ kind: "profileError", message: "Can't reach the server. Check your connection and try again." });
+    expect(fb.last()).toEqual({ kind: "profileError", message: "Can't connect right now. Check your internet, then try again." });
     // The same listener carries on: once the server answers, the dashboard opens by itself.
     fb.sub(0).onData(profile(), false);
     expect(fb.last()).toMatchObject({ kind: "signedIn", profile: { uid: "u1" } });
