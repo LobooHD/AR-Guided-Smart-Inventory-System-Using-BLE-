@@ -99,6 +99,10 @@ jobs:
   secret-scan:
     name: Secret scan
     runs-on: ubuntu-latest
+    # On a pull request gitleaks lists the PR's commits, which needs this on top of contents.
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@v5
         with:
