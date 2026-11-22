@@ -324,6 +324,9 @@ on a tool's page the beacon's signal finishes the last metre.
     text reads the right way round, and Arabic-Indic digits work in phone numbers.
 
 ### Security
+- Dashboard: build tools updated within their current major versions (`npm audit fix`) to clear
+  two high-severity advisories in Vite and re2js that were failing the dependency audit in CI.
+- CI: `gradlew` is now executable, so the Android plugin job can run.
 - Database (needs `firebase deploy --only firestore`): changing a tool's beacon or retiring the
   tool must release the old `beacons/{id}` link in the same write; new tools start with no
   history (`lastLogId: ""`); emails can't contain tabs or line breaks.
