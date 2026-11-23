@@ -238,10 +238,24 @@
     color: var(--gp-color-text);
     font-size: var(--gp-font-md);
 }
-.gp-toggle > .unity-toggle__input { flex-grow: 0; margin: 0 var(--gp-space-md) 0 0; }
+/* Unity gives the input a flex-basis of 0 and lets it grow. With grow off it collapsed to nothing
+   and the tick box was never drawn, so it gets its own size here. */
+.gp-toggle > .unity-toggle__input {
+    flex-grow: 0;
+    flex-shrink: 0;
+    flex-basis: auto;
+    width: 56px;
+    min-width: 56px;
+    height: 56px;
+    overflow: visible;
+    margin: 0 var(--gp-space-md) 0 0;
+}
 .gp-toggle .unity-toggle__checkmark {
     width: 56px;
     height: 56px;
+    min-width: 56px;
+    min-height: 56px;
+    flex-shrink: 0;
     border-width: 3px;
     border-color: var(--gp-color-outline);
     background-color: var(--gp-color-surface);
