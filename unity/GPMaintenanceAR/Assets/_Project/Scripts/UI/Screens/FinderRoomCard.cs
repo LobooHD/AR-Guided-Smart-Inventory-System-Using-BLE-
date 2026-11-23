@@ -174,9 +174,11 @@ namespace GP.UI.Screens
             // will be: a phone that can't broadcast (Android 11 and older, or no advertiser) gets one
             // plain sentence instead of a dot that never comes.
             var cannotBroadcast = _services.PhoneBeaconId != null && _you == null && _services.Beacons.IsSupported && !_services.Beacons.CanAdvertise;
-            SetVisible(_youLine, (_you != null && _services.PhoneBeaconId != null) || cannotBroadcast);
-            if (_you != null) _youLine.text = RoomPositionText.YouAre(_you, _position, now);
-            else if (cannotBroadcast) _youLine.text = "This phone can't be shown on the map. You can still see where the tool is.";
+            var youText = _you != null && _services.PhoneBeaconId != null
+                ? RoomPositionText.YouAre(_you, _position, now)
+                : cannotBroadcast ? "This phone can't be shown on the map. You can still see where the tool is." : null;
+            _youLine.text = youText ?? string.Empty;
+            SetVisible(_youLine, !string.IsNullOrEmpty(youText));
         }
 
         private static void SetVisible(VisualElement element, bool visible) => element.EnableInClassList("gp-hidden", !visible);

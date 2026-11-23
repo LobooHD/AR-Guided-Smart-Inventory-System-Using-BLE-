@@ -86,12 +86,15 @@ namespace GP.Core.Navigation
         /// <summary>
         /// Where the person is, next to the tool: "You're about 3 m from it", "You're right by it",
         /// or why there is no line between the two dots yet. Phones are placed like tools (ADR 0007).
+        /// Null when there is nothing worth saying, and the caller then shows no line.
         /// </summary>
         public static string YouAre(ToolPosition you, ToolPosition tool, DateTime nowUtc)
         {
             if (you == null) return "We can't see where you are yet. Keep the app open.";
             if (IsStale(you, nowUtc)) return $"We last saw you {Ago(you.At, nowUtc)}.";
-            if (you.Confidence < RoughlyFrom) return "We can't tell where you are in the room yet.";
+            // No sentence for a rough fix: the map still draws the dot as an estimate, and saying
+            // "we can't tell where you are" next to it read as a contradiction.
+            if (you.Confidence < RoughlyFrom) return null;
             if (tool == null || IsStale(tool, nowUtc)) return "You're on the map. We can't see the tool right now.";
             // Placed, only not to a spot: the camera view still draws its circle, so "can't see the tool" would be untrue.
             if (tool.Confidence < RoughlyFrom) return "You're on the map. We can't tell where in the room the tool is yet.";

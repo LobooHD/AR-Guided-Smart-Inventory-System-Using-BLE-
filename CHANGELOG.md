@@ -240,6 +240,8 @@ on a tool's page the beacon's signal finishes the last metre.
   `tags/{chipId}`, the `nfcTagId` field and the dashboard's chip line.
 
 ### Fixed
+- App, Find: a phone placed only roughly no longer gets the line "We can't tell where you are in
+  the room yet" while its dot is on the map. The dot stays as the estimate and the line is hidden.
 - Locating: a Firestore write that hung on a dropped connection let every following second's
   write queue up behind it and land late or out of order, and a write that failed was not
   tried again for up to a minute for a tool that then stood still. One write goes out at a time,

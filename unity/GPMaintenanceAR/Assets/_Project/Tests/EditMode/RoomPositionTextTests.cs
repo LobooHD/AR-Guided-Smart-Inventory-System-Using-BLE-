@@ -141,7 +141,8 @@ namespace GP.Core.Tests
             var tool = At(1.5f, 1.4f, 0.9f, Now);
             StringAssert.StartsWith("We can't see where you are yet", RoomPositionText.YouAre(null, tool, Now));
             StringAssert.StartsWith("We last saw you 5 minutes ago", RoomPositionText.YouAre(new ToolPosition("b", "workshop", 1f, 1f, 0.9f, 4, Now.AddMinutes(-5)), tool, Now));
-            StringAssert.StartsWith("We can't tell where you are in the room", RoomPositionText.YouAre(new ToolPosition("b", "workshop", 1f, 1f, 0.1f, 4, Now), tool, Now));
+            // A rough fix gets no sentence; the dot on the map is the estimate.
+            Assert.IsNull(RoomPositionText.YouAre(new ToolPosition("b", "workshop", 1f, 1f, 0.1f, 4, Now), tool, Now));
             StringAssert.StartsWith("You're on the map. We can't see the tool", RoomPositionText.YouAre(new ToolPosition("b", "workshop", 1f, 1f, 0.9f, 4, Now), null, Now));
             StringAssert.StartsWith("You're on the map. We can't tell where in the room the tool is", RoomPositionText.YouAre(new ToolPosition("b", "workshop", 1f, 1f, 0.9f, 4, Now), new ToolPosition("t", "workshop", 2f, 2f, 0.2f, 4, Now), Now));
             StringAssert.StartsWith("You're in a different room", RoomPositionText.YouAre(new ToolPosition("b", "yard", 1f, 1f, 0.9f, 4, Now), tool, Now));
