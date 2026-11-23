@@ -122,12 +122,12 @@ namespace GP.Core.Tests
         [Test]
         public void TheMeterSpeaksInLevelsAndNeverInMetres()
         {
-            Assert.AreEqual("Not heard", ArFinderText.Signal(new ArFinderState(ArFinderStatus.Guiding, ArFinderIssue.None, hasPin: true)));
-            Assert.AreEqual("Weak", ArFinderText.Signal(new ArFinderState(ArFinderStatus.Guiding, ArFinderIssue.None, hasPin: true, heard: true)));
-            Assert.AreEqual("Strong: within a few steps", ArFinderText.Signal(new ArFinderState(ArFinderStatus.Close, ArFinderIssue.None, hasPin: true, heard: true, loud: true)));
+            Assert.AreEqual("Not nearby", ArFinderText.Signal(new ArFinderState(ArFinderStatus.Guiding, ArFinderIssue.None, hasPin: true)));
+            Assert.AreEqual("Not close yet", ArFinderText.Signal(new ArFinderState(ArFinderStatus.Guiding, ArFinderIssue.None, hasPin: true, heard: true)));
+            Assert.AreEqual("Within a few steps", ArFinderText.Signal(new ArFinderState(ArFinderStatus.Close, ArFinderIssue.None, hasPin: true, heard: true, loud: true)));
             Assert.AreEqual("Right here", ArFinderText.Signal(new ArFinderState(ArFinderStatus.Found, ArFinderIssue.None, heard: true, loud: true)));
             // A beacon that fell silent a moment ago is not heard, whatever it last said.
-            Assert.AreEqual("Not heard", ArFinderText.Signal(new ArFinderState(ArFinderStatus.Close, ArFinderIssue.None, hasPin: true, loud: true)));
+            Assert.AreEqual("Not nearby", ArFinderText.Signal(new ArFinderState(ArFinderStatus.Close, ArFinderIssue.None, hasPin: true, loud: true)));
         }
     }
 }

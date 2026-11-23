@@ -1,15 +1,16 @@
 // Decides from a users/{uid} document whether this person may use the dashboard. Pure, so every
 // case is unit tested. The rules make the same decision on the server; this only picks the words.
+import { NO_NAME } from "../lib/format";
 import { DASHBOARD_ROLES, ROLES, isOneOf } from "../lib/schema";
 import type { UserProfile } from "../lib/types";
 
 export type ProfileCheck = { ok: true; profile: UserProfile } | { ok: false; reason: string };
 
 export const ACCESS_MESSAGES = {
-  noProfile: "This account isn't set up in Shelfinder yet. Ask an admin to add you.",
-  disabled: "This account is turned off. Ask an admin to turn it back on.",
-  wrongRole: "This account can't use the dashboard. Employees use the Shelfinder phone app.",
-  idle: "You were signed out after 30 minutes without activity.",
+  noProfile: "We can't find your Shelfinder account. Ask an admin to set it up for you.",
+  disabled: "Your account is switched off. Ask an admin to switch it back on.",
+  wrongRole: "This page is for admins and technicians. Workers use the Shelfinder app on their phone.",
+  idle: "You were signed out because the page was left alone for 30 minutes. Sign in to carry on.",
 } as const;
 
 const str = (value: unknown): string => (typeof value === "string" ? value : "");
@@ -25,7 +26,7 @@ export function checkProfile(uid: string, data: Record<string, unknown> | undefi
       uid,
       // Kept exactly as stored (not trimmed): notes and logs sign with it, and firestore.rules
       // compare it with the stored name character for character.
-      displayName: str(data.displayName).trim() === "" ? "(no name)" : str(data.displayName),
+      displayName: str(data.displayName).trim() === "" ? NO_NAME : str(data.displayName),
       email: str(data.email),
       employeeId: str(data.employeeId),
       role: data.role,

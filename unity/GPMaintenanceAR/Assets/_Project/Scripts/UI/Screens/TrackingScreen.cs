@@ -12,53 +12,41 @@ namespace GP.UI.Screens
 {
     /// <summary>
     /// Finding a tool, in two steps.
-    /// 1. Picker: search the trackable tools; each row shows its beacon's live signal, if heard.
-    /// 2. Finder: one tool's details, where the room's receivers place it (a live map of the room
-    ///    with the tool's dot and, when the receivers place the phone too, the person's, ADR 0006
-    ///    and 0007), and its beacon's real signal as the phone hears it (proximity, estimated
-    ///    distance, dBm) for the last metre. From here "Find with camera" opens the camera view
-    ///    (ADR 0008) on the same tool.
-    /// Nothing is made up: with no reading, the screen says the beacon isn't heard; with no fix
-    /// from the receivers, it says so.
+    /// 1. Picker: search the tools that can be found; each row shows how near the tool is right now.
+    /// 2. Finder: one tool, where the room's receivers place it (a live map of the room with the
+    ///    tool's dot and, when the receivers place the phone too, the person's, ADR 0006 and 0007),
+    ///    and how close the phone itself is to the tool's tag (a word, a rough distance and a bar)
+    ///    for the last metre. From here "Find with camera" opens the camera view (ADR 0008) on the
+    ///    same tool.
+    /// Nothing is made up: with no reading, the screen says the tool isn't nearby; with no fix
+    /// from the receivers, it says so. The words on screen never mention beacons, receivers or
+    /// signal strength; those are in <see cref="TrackingText"/> and GP.Core's RoomPositionText.
     /// </summary>
     public sealed class TrackingScreen : ScreenController
     {
         private readonly ScreenServices _services;
         private readonly VisualTreeAsset _rowLayout;
-        private VisualElement _picker, _finder;
-        private VisualElement _pickerScan, _finderScan, _signalFill;
-        private Label _pickerScanText, _finderScanText, _finderName, _finderId, _finderStatus, _finderCondition,
-            _finderLocation, _finderGuidance, _finderMessage, _signalProximity, _signalDistance, _signalRssi, _pickerMessage;
-        private TextField _pickerSearch;
+        private VisualElement _pickerPane, _finder;
+        private VisualElement _finderScan, _signalCard, _signalFill;
+        private Label _finderScanText, _finderName, _finderStatus, _finderCondition,
+            _finderLocation, _finderGuidance, _signalProximity, _signalDistance, _signalHint;
         private Button _findWithCamera;
-        private IReadOnlyList<Equipment> _trackable = Array.Empty<Equipment>();
+        private BluetoothAccessButton _finderAllow;
         private bool _rowsDirty;
         private bool _couldScan;
+
+        // The first step: the list of tools to pick from.
+        private TrackingPicker _picker;
 
         // The tool the finder shows.
         private Equipment _selected;
         private StorageLocation _selectedLocation;
         private int _finderToken;
-        private EquipmentListBinder _binder;
-        private IDisposable _watch;
 
-        // The finder's room card: the receivers' position for the selected tool's beacon, live.
-        private VisualElement _roomCard;
-        private Label _roomWhere, _roomDetail, _roomYou;
-        private RoomPlanView _roomPlan;
-        private IDisposable _positionWatch, _roomsWatch, _youWatch;
-        // Where the receivers place this phone (it broadcasts as a beacon of its own).
-        private ToolPosition _you;
-        private string _positionBeaconId;
-        private ToolPosition _position;
-        private Exception _positionError;
-        // Nothing is shown until the first answer, so opening a tool doesn't flash "not placed yet".
-        private bool _positionLoaded;
-        // When the answers started coming from the phone's cache. Firestore gives the cached copy
-        // first even online, so the card only says "offline" once that has lasted a few seconds.
-        private DateTime? _cachedSince;
-        private static readonly TimeSpan OfflineAfter = TimeSpan.FromSeconds(3);
-        private IReadOnlyDictionary<string, RoomPlan> _rooms;
+        // The finder's "Where it is" card: where the receivers place the selected tool, live.
+        private FinderRoomCard _roomCard;
+
+        private const string Removed = "That tool isn't on the list any more.";
 
         public TrackingScreen(ScreenServices services, VisualTreeAsset rowLayout)
         {
@@ -68,34 +56,24 @@ namespace GP.UI.Screens
 
         protected override void Bind()
         {
-            _picker = Q<VisualElement>("picker");
-            _pickerMessage = Q<Label>("picker-message");
+            _pickerPane = Q<VisualElement>("picker");
+            _picker = new TrackingPicker(Root, _services, _rowLayout, item => OpenFinder(item.Id, item.Name), OnInventory, () => ShowPicker());
+            _finderAllow = new BluetoothAccessButton(Q<Button>("finder-allow-bluetooth"), _services);
             _finder = Q<VisualElement>("finder");
-            _pickerScan = Q<VisualElement>("picker-scan");
-            _pickerScanText = Q<Label>("picker-scan-text");
-            _pickerSearch = Q<TextField>("picker-search");
             _finderScan = Q<VisualElement>("finder-scan");
             _finderScanText = Q<Label>("finder-scan-text");
             _finderName = Q<Label>("finder-name");
-            _finderId = Q<Label>("finder-id");
             _finderStatus = Q<Label>("finder-status");
             _finderCondition = Q<Label>("finder-condition");
             _finderLocation = Q<Label>("finder-location");
             _finderGuidance = Q<Label>("finder-guidance");
-            _finderMessage = Q<Label>("finder-message");
+            _signalCard = Q<VisualElement>("finder-signal");
             _signalProximity = Q<Label>("signal-proximity");
             _signalDistance = Q<Label>("signal-distance");
-            _signalRssi = Q<Label>("signal-rssi");
+            _signalHint = Q<Label>("signal-hint");
             _signalFill = Q<VisualElement>("signal-fill");
-            _roomCard = Q<VisualElement>("finder-room");
-            _roomWhere = Q<Label>("room-where");
-            _roomDetail = Q<Label>("room-detail");
-            _roomYou = Q<Label>("room-you");
-            _roomPlan = new RoomPlanView();
-            Q<VisualElement>("room-plan-slot").Add(_roomPlan);
+            _roomCard = new FinderRoomCard(Root, _services, ShowRoomPosition);
 
-            _binder = new EquipmentListBinder(Q<ListView>("picker-list"), _rowLayout, item => OpenFinder(item.Id), PickerSignal);
-            _pickerSearch.RegisterValueChangedCallback(_ => ShowTrackable());
             _findWithCamera = Q<Button>("find-with-camera");
             _findWithCamera.clicked += OpenCameraView;
             Q<Button>("stop-finder").clicked += () =>
@@ -103,22 +81,22 @@ namespace GP.UI.Screens
                 _selected = null;
                 ShowPicker();
             };
-            // Beacon readings arrive several times a second; redraw the picker rows at most twice a second.
+            // Readings arrive several times a second; redraw the picker rows at most twice a second.
             // The scan line is checked every time too: Bluetooth and Location can be switched off and on
             // from the quick settings with no reading to say so.
             Root.schedule.Execute(() =>
             {
                 if (Router.Current != ScreenId.Tracking) return;
                 var canScan = ScanState.CanScan(_services.Beacons);
-                if (!_picker.ClassListContains("gp-hidden"))
+                if (!_pickerPane.ClassListContains("gp-hidden"))
                 {
-                    if (_rowsDirty || canScan != _couldScan) _binder.Refresh();
-                    ShowScanState(_pickerScan, _pickerScanText);
+                    if (_rowsDirty || canScan != _couldScan) _picker.RefreshRows();
+                    _picker.ShowScanState();
                 }
                 else if (!_finder.ClassListContains("gp-hidden"))
                 {
                     if (canScan != _couldScan) UpdateFinderSignal();
-                    // "20 s ago" keeps counting, and a position turns stale with no new write to say so.
+                    // "20 seconds ago" keeps counting, and a position turns stale with no new write to say so.
                     ShowRoomPosition();
                 }
                 _rowsDirty = false;
@@ -141,7 +119,7 @@ namespace GP.UI.Screens
         }
 
         // The phone's Back button steps back inside the screen first: the finder to the picker, the
-        // same as Stop tracking. Only the picker leaves the screen.
+        // same as "Pick another tool". Only the picker leaves the screen.
         public override bool OnBack()
         {
             if (!_finder.ClassListContains("gp-hidden"))
@@ -155,99 +133,57 @@ namespace GP.UI.Screens
 
         public override void OnHide()
         {
-            _watch?.Dispose();
-            _watch = null;
-            StopPositionWatch();
-            _roomsWatch?.Dispose();
-            _roomsWatch = null;
-            _youWatch?.Dispose();
-            _youWatch = null;
-            _you = null;
-            _rooms = null;
+            _picker.Stop();
+            _roomCard.StopAll();
             _finderToken++;
         }
 
         private void ShowPicker(string message = null)
         {
             _finderToken++;
-            if (_selected == null) StopPositionWatch();
-            SetVisible(_picker, true);
+            if (_selected == null) _roomCard.StopTool();
+            SetVisible(_pickerPane, true);
             SetVisible(_finder, false);
-            ShowPickerMessage(message);
-            ShowScanState(_pickerScan, _pickerScanText);
-            _watch ??= _services.Equipment.WatchAll(
-                items =>
-                {
-                    _trackable = items.Where(EquipmentPolicy.CanTrack).OrderBy(i => i.Name).ToList();
-                    ShowTrackable();
-                    // Keep the finder's tool up to date (returned, damaged, renamed...).
-                    if (_selected != null)
-                    {
-                        var fresh = items.FirstOrDefault(i => i.Id == _selected.Id);
-                        var inFinder = !_finder.ClassListContains("gp-hidden");
-                        if (fresh == null)
-                        {
-                            // Removed while the finder showed it: its old details would describe a
-                            // tool that is no longer in the inventory.
-                            _selected = null;
-                            if (inFinder) ShowPicker("That tool was removed from the inventory.");
-                            return;
-                        }
-                        _selected = fresh;
-                        if (inFinder) ShowFinderDetails();
-                    }
-                },
-                e => ShowPickerMessage(FailureText.ForLoad(e, "Couldn't load equipment. Check your connection.")));
+            _picker.Open(message);
         }
 
-        private void ShowTrackable()
+        // Keeps the finder's tool up to date (returned, damaged, renamed...).
+        private void OnInventory(IReadOnlyList<Equipment> items)
         {
-            var term = _pickerSearch.value ?? string.Empty;
-            var shown = _trackable.Where(e => EquipmentSearch.Matches(e, term)).ToList();
-            _binder.Show(shown);
-            if (_trackable.Count == 0) ShowPickerMessage("No tools can be tracked yet. Tools need a beacon or a storage spot.");
-            else if (shown.Count == 0) ShowPickerMessage("No tools match.");
-            else if (_pickerMessage.text == "No tools match." || _pickerMessage.text.StartsWith("No tools can be tracked", StringComparison.Ordinal)) ShowPickerMessage(null);
-        }
-
-        // The picker's right-hand column: the tool's beacon as heard right now.
-        private void PickerSignal(Label label, Equipment item)
-        {
-            if (string.IsNullOrEmpty(item.BeaconId)) Badges.SetText(label, "No beacon", Badges.Tone.Muted);
-            else if (!ScanState.CanScan(_services.Beacons)) Badges.SetText(label, "Beacon", Badges.Tone.Muted);
-            else
+            if (_selected == null) return;
+            var fresh = items.FirstOrDefault(i => i.Id == _selected.Id);
+            var inFinder = !_finder.ClassListContains("gp-hidden");
+            if (fresh == null)
             {
-                var reading = _services.Nearby.ReadingOf(item.BeaconId);
-                if (!reading.HasValue) Badges.SetText(label, "Not heard", Badges.Tone.Muted);
-                else Badges.SetText(label, BeaconText.Short(reading.Value),
-                    reading.Value.Proximity == BeaconProximity.Far ? Badges.Tone.Warning : Badges.Tone.Good);
+                // Removed while the finder showed it: its old details would describe a tool that
+                // is no longer on the list.
+                _selected = null;
+                if (inFinder) ShowPicker(Removed);
+                return;
             }
-        }
-
-        private void ShowScanState(VisualElement row, Label text)
-        {
-            var heard = _services.Nearby.Nearest(int.MaxValue).Count(r => _trackable.Any(t => t.BeaconId == r.BeaconId));
-            ScanState.Show(row, text, _services.Beacons, heard);
+            _selected = fresh;
+            if (inFinder) ShowFinderDetails();
         }
 
         // ---------- the finder ----------
 
-        private async void OpenFinder(string equipmentId)
+        private async void OpenFinder(string equipmentId, string name = null)
         {
             var token = ++_finderToken;
-            ShowFinderMessage(null);
+            // Said straight away: on a slow connection the tap would otherwise seem ignored.
+            _picker.ShowMessage(name == null ? "Opening…" : $"Opening {name}…");
             try
             {
                 var item = await _services.Equipment.GetAsync(equipmentId);
                 if (token != _finderToken) return;
                 if (item == null)
                 {
-                    ShowPicker("That tool was removed from the inventory.");
+                    ShowPicker(Removed);
                     return;
                 }
                 if (!EquipmentPolicy.CanTrack(item))
                 {
-                    ShowPicker($"{item.Name} has no beacon and no storage spot yet. Ask your admin to add one.");
+                    ShowPicker($"{item.Name} can't be found yet. Ask your admin to set it up.");
                     return;
                 }
                 var location = EquipmentPolicy.CanGuideWithArrows(item) ? await _services.Equipment.GetLocationAsync(item.LocationId) : null;
@@ -258,13 +194,13 @@ namespace GP.UI.Screens
             }
             catch (Exception)
             {
-                if (token == _finderToken) ShowPicker("Couldn't load that tool. Check your connection.");
+                if (token == _finderToken) ShowPicker("We couldn't open that tool. Check the phone's internet, then pick it again.");
             }
         }
 
         private void ShowFinder()
         {
-            SetVisible(_picker, false);
+            SetVisible(_pickerPane, false);
             SetVisible(_finder, true);
             ShowFinderDetails();
         }
@@ -274,212 +210,63 @@ namespace GP.UI.Screens
             var item = _selected;
             if (item == null) return;
             _finderName.text = item.Name;
-            _finderId.text = string.IsNullOrEmpty(item.SerialNumber) ? item.Id : $"{item.Id} · Serial {item.SerialNumber}";
-            Badges.SetStatus(_finderStatus, item);
-            Badges.SetCondition(_finderCondition, item.Condition);
+            Badges.SetPrimary(_finderStatus, item);
+            Badges.SetDamagedWhileOut(_finderCondition, item);
             _finderLocation.text = item.IsIssued
-                ? $"With {item.HolderName ?? "someone"}"
-                : _selectedLocation != null ? $"Stored at {_selectedLocation.Name} · {_selectedLocation.Zone}" : "No storage spot set";
-            _finderGuidance.text = FinderGuidanceText(item);
+                ? $"With {(string.IsNullOrEmpty(item.HolderName) ? "someone" : item.HolderName)}"
+                : _selectedLocation != null ? $"Kept at {ToolText.Place(_selectedLocation)}" : "No storage place set yet";
+            _finderGuidance.text = TrackingText.Guidance(item, _roomCard.HasRooms);
             UpdateFinderSignal();
-            WatchPosition(item.BeaconId);
-        }
-
-        // How to get to the tool from here, in the order the finder's cards can help.
-        private string FinderGuidanceText(Equipment item)
-        {
-            if (string.IsNullOrEmpty(item.BeaconId))
-                return "This tool has no beacon. Its storage spot above is the last word on where it should be.";
-            if (_rooms != null && _rooms.Count > 0)
-                return "Walk to the dot on the room plan. Close to the tool, the signal meter takes over: hold the phone next to it to confirm.";
-            return "Walk towards a stronger signal. Hold the phone next to the tool to confirm it's the one.";
-        }
-
-        // ---------- where the receivers place it ----------
-
-        private void WatchPosition(string beaconId)
-        {
-            var normalized = BeaconId.TryNormalize(beaconId, out var n) ? n : null;
-            if (normalized != null && normalized == _positionBeaconId && _positionWatch != null)
-            {
-                ShowRoomPosition();
-                return;
-            }
-            StopPositionWatch();
-            _positionBeaconId = normalized;
-            _roomsWatch ??= _services.Positions?.WatchRooms(
-                rooms =>
-                {
-                    _rooms = rooms;
-                    ShowRoomPosition();
-                },
-                _ => { });
-            // The phone's own dot. A phone that can't broadcast simply never gets one.
-            if (_services.PhoneBeaconId != null)
-            {
-                _youWatch ??= _services.Positions?.WatchPosition(_services.PhoneBeaconId,
-                    (you, _) =>
-                    {
-                        _you = you;
-                        ShowRoomPosition();
-                    },
-                    _ => { });
-            }
-            if (normalized != null && _services.Positions != null)
-            {
-                _positionWatch = _services.Positions.WatchPosition(normalized,
-                    (position, fromCache) =>
-                    {
-                        if (normalized != _positionBeaconId) return;
-                        _position = position;
-                        _positionError = null;
-                        _positionLoaded = true;
-                        _cachedSince = fromCache ? _cachedSince ?? DateTime.UtcNow : (DateTime?)null;
-                        ShowRoomPosition();
-                    },
-                    e =>
-                    {
-                        if (normalized != _positionBeaconId) return;
-                        _positionError = e;
-                        _positionLoaded = true;
-                        ShowRoomPosition();
-                    });
-            }
-            ShowRoomPosition();
+            _roomCard.Watch(item.BeaconId);
         }
 
         private void OpenCameraView()
         {
-            if (_selected == null || _positionBeaconId == null) return;
+            if (_selected == null || _roomCard.ToolBeaconId == null) return;
             // Back from the camera returns to this tool's map, not to the list the tab opened with.
             Router.UpdateCurrentArgument(_selected.Id);
-            Router.Navigate(ScreenId.ArFinder, new ArFinderTarget(_selected.Id, _positionBeaconId, _selected.Name));
+            Router.Navigate(ScreenId.ArFinder, new ArFinderTarget(_selected.Id, _roomCard.ToolBeaconId, _selected.Name));
         }
 
-        private void StopPositionWatch()
-        {
-            _positionWatch?.Dispose();
-            _positionWatch = null;
-            _positionBeaconId = null;
-            _position = null;
-            _positionError = null;
-            _positionLoaded = false;
-            _cachedSince = null;
-        }
-
-        // Shown only where there is something to say: a tool with a beacon, at a site with receivers
-        // (a room plan) or that the receivers have placed. Without receivers the card stays away.
+        // Whatever depends on where the receivers place things: the room card itself, the camera
+        // button and the line that says how to get to the tool.
         private void ShowRoomPosition()
         {
-            var hasRooms = _rooms != null && _rooms.Count > 0;
             // The camera view stands on the receivers' places for the tool and for this phone, so
-            // it is only offered where there are receivers, for a tool with a beacon, on a phone
+            // it is only offered where there are receivers, for a tool with a tag, on a phone
             // that can run it and that the receivers can follow.
-            SetVisible(_findWithCamera, hasRooms && _selected != null && _positionBeaconId != null
+            SetVisible(_findWithCamera, _roomCard.HasRooms && _selected != null && _roomCard.ToolBeaconId != null
                 && _services.Beacons.CanAdvertise && _services.ArFinder.Support != ArSupport.Unsupported);
-            var now = DateTime.UtcNow;
-            var settling = _cachedSince.HasValue && now - _cachedSince.Value < OfflineAfter;
-            // A failed read alone doesn't show it: where the rules for positions aren't deployed every
-            // tool would say "can't read the receivers" at a site that has none.
-            var show = _positionBeaconId != null && _positionLoaded && !settling && (hasRooms || _position != null);
-            SetVisible(_roomCard, show);
-            if (!show) return;
-
-            if (_positionError != null)
-            {
-                _roomWhere.text = "Location unavailable";
-                _roomDetail.text = FailureText.ForLoad(_positionError, "Couldn't load where the room's receivers place this tool. Check your connection.");
-                SetVisible(_roomPlan, false);
-                return;
-            }
-
-            RoomPlan room = null;
-            if (_position != null) _rooms?.TryGetValue(_position.RoomId ?? string.Empty, out room);
-            // Not placed yet: still show the room, so the user sees the receivers are there and listening.
-            if (room == null && _position == null && hasRooms && _rooms.Count == 1) room = _rooms.Values.First();
-
-            var offline = _cachedSince.HasValue;
-            var stale = offline || RoomPositionText.IsStale(_position, now);
-            _roomWhere.text = RoomPositionText.Where(_position, room, stale);
-            _roomDetail.text = RoomPositionText.Detail(_position, room, now, offline);
-            SetVisible(_roomPlan, room != null);
-            var youStale = RoomPositionText.IsStale(_you, now);
-            _roomPlan.Show(room, _position, stale, _you, youStale);
-            // The line about the person once the phone is placed, or once it is clear why it never
-            // will be: a phone that can't broadcast (Android 11 and older, or no advertiser) gets one
-            // plain sentence instead of a dot that never comes.
-            var cannotBroadcast = _services.PhoneBeaconId != null && _you == null && _services.Beacons.IsSupported && !_services.Beacons.CanAdvertise;
-            SetVisible(_roomYou, (_you != null && _services.PhoneBeaconId != null) || cannotBroadcast);
-            if (_you != null) _roomYou.text = RoomPositionText.YouAre(_you, _position, now);
-            else if (cannotBroadcast) _roomYou.text = "This phone can't broadcast, so the receivers can't put you on the map.";
-            if (_selected != null && !_finder.ClassListContains("gp-hidden")) _finderGuidance.text = FinderGuidanceText(_selected);
+            _roomCard.Draw();
+            if (_selected != null && !_finder.ClassListContains("gp-hidden"))
+                _finderGuidance.text = TrackingText.Guidance(_selected, _roomCard.HasRooms);
         }
 
-        // The tool's beacon as the phone hears it right now. No reading means "not heard", never a guess.
+        // How close the phone is to the tool's tag right now. No reading means "not nearby", never a
+        // guess. A tool without a tag has no such card at all: an empty meter explains nothing.
         private void UpdateFinderSignal()
         {
             if (_selected == null) return;
-            ShowScanState(_finderScan, _finderScanText);
+            var canScan = ScanState.CanScan(_services.Beacons);
+            // This line only shows when something has to be switched on or allowed; the "how close
+            // you are" card already says the rest.
+            ScanState.Show(_finderScan, _finderScanText, _services.Beacons, _picker.Heard);
+            SetVisible(_finderScan, !canScan);
+            _finderAllow.Refresh();
             var beaconId = _selected.BeaconId;
-            BeaconReading? reading = null;
-            if (!string.IsNullOrEmpty(beaconId) && ScanState.CanScan(_services.Beacons)) reading = _services.Nearby.ReadingOf(beaconId);
+            SetVisible(_signalCard, !string.IsNullOrEmpty(beaconId));
+            if (string.IsNullOrEmpty(beaconId)) return;
+            var reading = canScan ? _services.Nearby.ReadingOf(beaconId) : null;
 
-            string proximity, rssi;
-            var proximityClass = "gp-prox--far";
-            if (string.IsNullOrEmpty(beaconId))
-            {
-                proximity = "No beacon";
-                rssi = "This tool has no beacon, so there's no signal to show.";
-            }
-            else if (!ScanState.CanScan(_services.Beacons))
-            {
-                proximity = "Can't read beacons";
-                rssi = "Turn on Bluetooth and allow it for Shelfinder to see this tool's signal.";
-            }
-            else if (!reading.HasValue)
-            {
-                proximity = "Not heard";
-                rssi = "No signal from this tool's beacon right now. It may be out of range: walk around slowly.";
-            }
-            else
-            {
-                var r = reading.Value;
-                proximity = r.Proximity switch
-                {
-                    BeaconProximity.Immediate => "Right here",
-                    BeaconProximity.Close => "Close",
-                    BeaconProximity.Near => "Nearby",
-                    _ => "Far",
-                };
-                proximityClass = r.Proximity switch
-                {
-                    BeaconProximity.Immediate => "gp-prox--immediate",
-                    BeaconProximity.Close => "gp-prox--close",
-                    BeaconProximity.Near => "gp-prox--near",
-                    _ => "gp-prox--far",
-                };
-                rssi = $"{r.SmoothedRssi} dBm · distance estimated from signal strength";
-            }
-
-            _signalProximity.text = proximity;
-            foreach (var c in new[] { "gp-prox--immediate", "gp-prox--close", "gp-prox--near", "gp-prox--far" })
-                _signalProximity.EnableInClassList(c, c == proximityClass);
-            _signalDistance.text = BeaconText.Meter(reading);
+            var (word, hint, colour) = TrackingText.Signal(_services.Beacons, reading);
+            _signalProximity.text = word;
+            foreach (var c in TrackingText.ProximityClasses) _signalProximity.EnableInClassList(c, c == colour);
+            var distance = BeaconText.Meter(reading);
+            _signalDistance.text = distance;
+            SetVisible(_signalDistance, distance.Length > 0);
             var strength = reading.HasValue ? BeaconDistance.Strength(reading.Value.SmoothedRssi) : 0f;
             _signalFill.style.width = Length.Percent(strength * 100f);
-            _signalRssi.text = rssi;
-        }
-
-        private void ShowFinderMessage(string message)
-        {
-            _finderMessage.text = message ?? string.Empty;
-            SetVisible(_finderMessage, !string.IsNullOrEmpty(message));
-        }
-
-        private void ShowPickerMessage(string message)
-        {
-            _pickerMessage.text = message ?? string.Empty;
-            SetVisible(_pickerMessage, !string.IsNullOrEmpty(message));
+            _signalHint.text = hint;
         }
 
         private void OnBeaconReading()

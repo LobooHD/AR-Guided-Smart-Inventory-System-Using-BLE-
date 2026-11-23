@@ -3,16 +3,11 @@
 // who reported each damaged tool. Pages read from here and redraw on change, so switching pages is
 // instant and every page shows the same numbers.
 import type { EquipmentRepo } from "../equipment/equipment-repo";
-import { latestDamageReport, sessionStart } from "../equipment/maintenance";
-import { isDamaged, isInUse } from "../equipment/equipment-status";
-import { PAGE_SIZES } from "../lib/schema";
 import type { ConditionNote, Equipment, RoomPlan, StorageLocation, ToolPosition, Unsubscribe, UserProfile } from "../lib/types";
 import type { PositionsRepo } from "../tracking/positions-repo";
 import type { UserRow } from "../users/user-mapper";
 import type { UsersRepo } from "../users/users-repo";
-
-/** A lookup that is still loading, failed, or has its answer (which may be "not recorded"). */
-export type Lookup<T> = { state: "loading" } | { state: "error"; error: unknown } | { state: "done"; value: T };
+import { createLiveLookups, type Lookup } from "./live-lookups";
 
 export interface LiveData {
   readonly me: UserProfile;
@@ -24,6 +19,8 @@ export interface LiveData {
   /** True when a session-start or damage-report lookup failed; retry() starts those again. */
   lookupsFailed(): boolean;
   locations(): Map<string, StorageLocation> | null;
+  /** True when the storage places couldn't be loaded; retry() asks again. */
+  placesFailed(): boolean;
   users(): UserRow[] | null;
   usersError(): unknown;
   /** When the open borrowing session of a tool in use started (null: not in the recent logs). */
@@ -36,41 +33,12 @@ export interface LiveData {
   positionsError(): unknown;
   /** The room plans the positions are drawn on, by room id. */
   rooms(): Map<string, RoomPlan> | null;
+  /** True when the room plans couldn't be loaded: positions are then listed but not drawn. */
+  roomsFailed(): boolean;
   retry(): void;
   /** Called (batched) after any change. */
   subscribe(listener: () => void): Unsubscribe;
   destroy(): void;
-}
-
-/** Keeps one listener per key running, starting new ones and stopping old ones as the key set changes. */
-class KeyedListeners {
-  private readonly running = new Map<string, Unsubscribe>();
-
-  sync(keys: Iterable<string>, start: (key: string) => Unsubscribe, onStop: (key: string) => void): void {
-    const wanted = new Set(keys);
-    for (const [key, stop] of this.running) {
-      if (wanted.has(key)) continue;
-      stop();
-      this.running.delete(key);
-      onStop(key);
-    }
-    for (const key of wanted) if (!this.running.has(key)) this.running.set(key, start(key));
-  }
-
-  /** Stops and starts again the listeners for these keys (ones that failed, so "Try again" retries them). */
-  restart(keys: Iterable<string>, start: (key: string) => Unsubscribe): void {
-    for (const key of keys) {
-      const stop = this.running.get(key);
-      if (!stop) continue;
-      stop();
-      this.running.set(key, start(key));
-    }
-  }
-
-  stopAll(): void {
-    for (const stop of this.running.values()) stop();
-    this.running.clear();
-  }
 }
 
 export function createLiveData(me: UserProfile, repos: { equipment: EquipmentRepo; users: UsersRepo; positions?: PositionsRepo }): LiveData {
@@ -83,13 +51,11 @@ export function createLiveData(me: UserProfile, repos: { equipment: EquipmentRep
   let stopRooms: Unsubscribe | null = null;
   let connectionLost = false;
   let locations: Map<string, StorageLocation> | null = null;
+  let placesFailed = false;
+  let roomsFailed = false;
   let users: UserRow[] | null = null;
   let usersByUid = new Map<string, UserRow>();
   let usersError: unknown = null;
-  const sessions = new Map<string, Lookup<Date | null>>();
-  const damage = new Map<string, Lookup<ConditionNote | null>>();
-  const sessionListeners = new KeyedListeners();
-  const damageListeners = new KeyedListeners();
   const listeners = new Set<() => void>();
   let stopEquipment: Unsubscribe | null = null;
   let stopLocations: Unsubscribe | null = null;
@@ -107,48 +73,7 @@ export function createLiveData(me: UserProfile, repos: { equipment: EquipmentRep
     });
   }
 
-  // Session key includes the holder, so a tool returned and borrowed again by someone else looks again.
-  const sessionKey = (item: Equipment) => `${item.id}\u0000${item.holderUid ?? ""}`;
-
-  function watchSession(key: string): Unsubscribe {
-    const [id = "", holder = ""] = key.split("\u0000");
-    sessions.set(key, { state: "loading" });
-    return repos.equipment.watchHistory(
-      id,
-      PAGE_SIZES.custody,
-      (logs) => {
-        sessions.set(key, { state: "done", value: sessionStart(logs, holder) });
-        changed();
-      },
-      (error) => {
-        sessions.set(key, { state: "error", error });
-        changed();
-      },
-    );
-  }
-
-  function watchDamage(id: string): Unsubscribe {
-    damage.set(id, { state: "loading" });
-    return repos.equipment.watchNotes(
-      id,
-      PAGE_SIZES.damageLookup,
-      (notes, complete) => {
-        damage.set(id, { state: "done", value: latestDamageReport(notes, complete) });
-        changed();
-      },
-      (error) => {
-        damage.set(id, { state: "error", error });
-        changed();
-      },
-    );
-  }
-
-  function followDetails(items: Equipment[]): void {
-    sessionListeners.sync(items.filter(isInUse).map(sessionKey), watchSession, (key) => sessions.delete(key));
-    damageListeners.sync(items.filter(isDamaged).map((i) => i.id), watchDamage, (id) => damage.delete(id));
-  }
-
-  const failed = <T,>(lookups: Map<string, Lookup<T>>) => [...lookups].filter(([, l]) => l.state === "error").map(([key]) => key);
+  const lookups = createLiveLookups(repos.equipment, changed);
 
   function start(): void {
     stopEquipment?.();
@@ -167,7 +92,7 @@ export function createLiveData(me: UserProfile, repos: { equipment: EquipmentRep
         }
         equipment = items;
         equipmentError = null;
-        followDetails(items);
+        lookups.follow(items);
         changed();
       },
       (error) => {
@@ -179,11 +104,13 @@ export function createLiveData(me: UserProfile, repos: { equipment: EquipmentRep
     stopLocations = repos.equipment.watchLocations(
       (places) => {
         locations = places;
+        placesFailed = false;
         changed();
       },
       () => {
-        // Places are only a label on the cards; without them the tool's place id is shown.
+        // Places are only a label on the cards, so the list still opens; the banner says they are missing.
         locations = new Map();
+        placesFailed = true;
         changed();
       },
     );
@@ -218,11 +145,13 @@ export function createLiveData(me: UserProfile, repos: { equipment: EquipmentRep
     stopRooms = repos.positions?.watchRooms(
       (found) => {
         rooms = found;
+        roomsFailed = false;
         changed();
       },
       () => {
-        // Without plans the positions are still listed, just not drawn.
+        // Without plans the positions are still listed, just not drawn; the page says so.
         rooms = new Map();
+        roomsFailed = true;
         changed();
       },
     ) ?? null;
@@ -239,21 +168,22 @@ export function createLiveData(me: UserProfile, repos: { equipment: EquipmentRep
     equipment: () => equipment,
     equipmentError: () => equipmentError,
     connectionLost: () => connectionLost,
-    lookupsFailed: () => failed(sessions).length > 0 || failed(damage).length > 0,
+    lookupsFailed: () => lookups.anyFailed(),
     locations: () => locations,
+    placesFailed: () => placesFailed,
     users: () => users,
     usersError: () => usersError,
-    sessionStart: (item) => sessions.get(sessionKey(item)) ?? { state: "loading" },
-    damageReport: (item) => damage.get(item.id) ?? { state: "loading" },
+    sessionStart: (item) => lookups.sessionStart(item),
+    damageReport: (item) => lookups.damageReport(item),
     userByUid: (uid) => usersByUid.get(uid),
     positions: () => positions,
     positionsError: () => positionsError,
     rooms: () => rooms,
+    roomsFailed: () => roomsFailed,
     retry: () => {
       // A failed listener never restarts by itself: start the main ones again, and every lookup that failed.
       start();
-      sessionListeners.restart(failed(sessions), watchSession);
-      damageListeners.restart(failed(damage), watchDamage);
+      lookups.retryFailed();
       changed();
     },
     subscribe(listener) {
@@ -267,8 +197,7 @@ export function createLiveData(me: UserProfile, repos: { equipment: EquipmentRep
       stopUsers?.();
       stopPositions?.();
       stopRooms?.();
-      sessionListeners.stopAll();
-      damageListeners.stopAll();
+      lookups.stop();
       listeners.clear();
     },
   };

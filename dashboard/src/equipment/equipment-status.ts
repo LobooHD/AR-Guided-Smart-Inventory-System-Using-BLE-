@@ -7,19 +7,29 @@
 //   availability — can be borrowed now: in storage AND good. A damaged tool on the shelf is not
 //   beacon       — online / offline / unknown. Nothing records beacon sightings yet (the phone app
 //                  scans locally and never writes them), so every tool is "unknown" today
-// So a borrowed tool reported damaged is both Active and Maintenance, and every tool is in All.
+// So a borrowed tool reported damaged is both In use and Needs repair, and every tool is in All.
 import type { Equipment } from "../lib/types";
 
 export type StatusTab = "all" | "active" | "idle" | "maintenance" | "offline";
 export type BeaconState = "online" | "offline" | "unknown";
 
+// The ids are what links carry (#/equipment?tab=idle), so they stay; the labels are the words the
+// badges, the Home numbers and the tabs all share.
 export const STATUS_TABS: readonly { id: StatusTab; label: string }[] = [
   { id: "all", label: "All" },
-  { id: "active", label: "Active" },
-  { id: "idle", label: "Idle" },
-  { id: "maintenance", label: "Maintenance" },
+  { id: "active", label: "In use" },
+  { id: "idle", label: "Available" },
+  { id: "maintenance", label: "Needs repair" },
   { id: "offline", label: "Offline" },
 ];
+
+/**
+ * The tabs people see. Offline is left out until something records whether a tag is switched on:
+ * a tab that can only ever say "not available" is a dead end.
+ */
+export const SHOWN_TABS = STATUS_TABS.filter((t) => t.id !== "offline");
+
+export const tabLabel = (id: StatusTab): string => STATUS_TABS.find((t) => t.id === id)?.label ?? "";
 
 export const isStatusTab = (value: unknown): value is StatusTab => STATUS_TABS.some((t) => t.id === value);
 

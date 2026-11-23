@@ -41,14 +41,20 @@ One `UIDocument`, one `ScreenRouter`. Each screen is a UXML layout plus a small 
 
 | Screen | Layout | Controller | What it does |
 |---|---|---|---|
-| Login | `Login.uxml` | `LoginScreen` | Email, password, remember me |
-| Home | `Home.uxml` | `HomeScreen` | Greeting, role, inventory summary, Tools near you |
-| Equipment tab | `EquipmentList.uxml` | `EquipmentListScreen` | Every tool in one list, filter chips, search |
-| Equipment page | `EquipmentDetail.uxml` | `EquipmentDetailScreen` | Status, condition, holder, last user, last 2 notes, issue/return, note editor for technicians |
-| Tracking | `Tracking.uxml` | `TrackingScreen` | Pick any tool with a beacon or a storage spot; the room plan with the tool's dot from the fixed receivers, and the beacon's own signal (proximity and a rough distance) for the last metre. "Find with camera" opens the camera view where there are receivers and the phone can run it |
+| Login | `Login.uxml` | `LoginScreen` | Email, password, "Keep me signed in" |
+| Home | `Home.uxml` | `HomeScreen` | Greeting, role, four number tiles that open the tool list on that group, Tools you have, Tools near you, Sign out (asks first) |
+| Tools tab | `EquipmentList.uxml` | `EquipmentListScreen` | Every tool in one list, search, four groups (All, In use, Available, Damaged) |
+| Tool page | `EquipmentDetail.uxml` | `EquipmentDetailScreen` (loads, follows, acts) + `EquipmentDetailView` (draws) + `NoteEditor` | Status, holder, where it is kept, last 2 notes, one main button (Borrow or Return) or the reason there is none, note editor for technicians |
+| Find tab | `Tracking.uxml` | `TrackingScreen` + `FinderRoomCard` + `TrackingText` | Pick any tool with a beacon or a storage spot; the room map with the tool's dot from the fixed receivers, and how close the phone is to the tool's beacon (a word and a rough distance) for the last metre. "Find with camera" opens the camera view where there are receivers and the phone can run it |
 | Camera view | `ArFinder.uxml` | `ArFinderScreen` | The camera picture with the pin and the arrow in it; over it what to do in words, the beacon's signal, "Open this tool" once reached, and the way back to the room map (ADR 0008). No tab bar |
 
-A bottom tab bar (`TabBar.uxml`) links Home, Equipment and Tracking.
+A bottom tab bar (`TabBar.uxml`) links Home, Tools and Find.
+
+What the screens say is written for someone who has never heard of a beacon: the tool has a "tag",
+statuses are In use, Available and Damaged everywhere, and no id, signal strength or error code
+reaches the screen. Every failed, empty or refused state says what happened and has a button that
+leads on (Try again, Show all tools, Allow Bluetooth, Open phone settings); see the rules in
+[UI style guide](../design/ui-style-guide.md).
 
 The Android Back button goes through `ScreenRouter.GoBack` and each screen's `OnBack`: the camera
 view goes back to the tool's room map, Tracking steps from the finder to the picker, other
@@ -181,34 +187,35 @@ unit tests; the views only draw and wire events.
 
 | File | Job |
 |---|---|
-| `src/main.ts` | Checks the config, then swaps login, loading, problem and dashboard views as the session changes |
-| `src/config.ts` | Reads `.env.local`; refuses an emulator build anywhere but localhost; explains missing settings |
+| `src/main.ts` | Checks the config, then swaps sign-in, loading, problem and dashboard views as the session changes. Setup problems and start-up crashes show one plain page; the details go to the console |
+| `src/config.ts` | Reads `.env.local`; refuses an emulator build anywhere but localhost; says what is missing, for the developer console only |
 | `src/firebase.ts` | Starts Firebase (email/password Auth only) and the emulator switch |
-| `src/auth/session.ts` | Who is signed in, kept live: watches the user's profile, so being switched off or demoted takes effect at once. A missing profile only counts when the server says so; an answer from the cache shows "Can't reach the server" and recovers by itself. Firebase is injected, so ordering races are unit tested |
+| `src/auth/session.ts` | Who is signed in, kept live: watches the user's profile, so being switched off or demoted takes effect at once. A missing profile only counts when the server says so; an answer from the cache shows "Can't connect right now" and recovers by itself. Firebase is injected, so ordering races are unit tested |
 | `src/auth/firebase-session.ts` | Firebase side of sign-in; "Keep me signed in" picks the persistence |
 | `src/auth/profile.ts` | Who may use the dashboard (active admin or technician) and the message when not |
-| `src/auth/idle-timer.ts` | Signs shared-computer sessions out after 30 idle minutes |
-| `src/auth/login-view.ts` | The sign-in form |
-| `src/app/app-shell.ts` | The signed-in layout: sidebar (Dashboard, Equipment, Users, Tracking, Settings), top bar with live counts, one search box and the account, banners, and the page the address names |
-| `src/app/router.ts` | Which page is open, kept in the address (`#/equipment?tab=idle&tool=eq-1`); old `#tool=` links still work |
-| `src/app/live-data.ts` | One set of live listeners per session: tools, places, the accounts this person may see, when each borrowed tool's session started, who reported each damaged tool. Reports when the database can't be reached (answers only from the cache) and when lookups failed, and treats an empty cache-only answer as still loading |
-| `src/app/ui.ts`, `banners.ts`, `status-screens.ts` | Shared blocks (badges, avatars, empty, loading and error states); `shellProblem()` picks the one banner to show (offline, database unreachable, list stopped, lookups failed, with "Try again"); loading and problem pages |
-| `src/dashboard/overview-page.ts` | Dashboard: the six inventory numbers, tools in use with timers, tools in maintenance |
-| `src/equipment/equipment-status.ts` | **The** status rules: All, Active (borrowed), Idle (in storage and working), Maintenance (damaged), Offline (beacon offline; never guessed). Counts and search. Every page uses it |
+| `src/auth/idle-timer.ts` | Signs shared-computer sessions out after 30 idle minutes, with a heads-up two minutes before |
+| `src/auth/login-view.ts`, `login-policy.ts` | The sign-in form: a message under each field, and the password is only cleared when it was wrong (never after a lost connection) |
+| `src/app/app-shell.ts`, `sidebar.ts`, `search-box.ts` | The signed-in layout: labelled navigation (Home, Tools, People, Find, Settings; a bottom bar on phones), one search box, the account with Sign out, banners, and the page the address names. Sets the browser tab title per page |
+| `src/app/router.ts` | Which page is open, kept in the address (`#/equipment?tab=idle&tool=eq-1`); old `#tool=` links still work, and an old `tab=offline` link opens All. `leavesView()` says whether a move takes away the page or the open tool |
+| `src/app/live-data.ts`, `live-lookups.ts`, `keyed-listeners.ts` | One set of live listeners per session: tools, places, the accounts this person may see, when each borrowed tool's session started, who reported each damaged tool. Reports when the database can't be reached (answers only from the cache), when lookups, places or room plans failed, and treats an empty cache-only answer as still loading |
+| `src/app/ui.ts`, `banners.ts`, `status-screens.ts` | Shared blocks (badges, avatars, empty, loading and error states; a spinner gains a second line after ten seconds); `shellProblem()` picks the one banner to show (list stopped, lookups or places failed, connection lost, with "Try again"); the idle heads-up; loading and problem pages |
+| `src/app/confirm-dialog.ts`, `unsaved.ts` | The check that finds unsaved text, and the question asked (a `<dialog>`) before a half-typed note or phone number is lost: "Leave this page?" for a link, a Home tile or the browser's Back button, "Close this tool?" when another tool is opened or the panel is closed, "Sign out?"; closing the tab asks too. The People page asks "Drop this change?" before one phone form replaces another |
+| `src/dashboard/overview-page.ts`, `overview-lists.ts` | Home: four numbers (All tools, In use, Available, Needs repair), the five tools out longest and the five newest damage reports, each with "See all" |
+| `src/equipment/equipment-status.ts` | **The** status rules and their one set of names: All, In use (borrowed), Available (in storage and working), Needs repair (damaged). The tab ids in links stay `active`, `idle`, `maintenance`. Offline is kept in the rules but not shown until something records it. Counts and search. Every page uses it |
 | `src/equipment/maintenance.ts` | Tells general notes from damage reports and repairs, finds the damage report, and when a borrowing session started, all from stored notes and logs |
-| `src/equipment/equipment-page.ts`, `equipment-badges.ts` | Equipment Management: status tabs with counts, tool cards, the detail panel |
+| `src/equipment/equipment-page.ts`, `equipment-badges.ts` | Tools: tabs with counts, a card per tool (name, one badge, one line of context), the tool panel (a full-screen sheet with "Back to list" under 1100 px) |
 | `src/equipment/equipment-repo.ts` | Live equipment, places, history and notes; take back, condition change with its note, add note (all transactions) |
-| `src/equipment/equipment-policy.ts` | Which actions a person sees (mirrors the rules). Add an action here |
-| `src/equipment/equipment-mapper.ts` | Firestore documents to types, defensively |
-| `src/equipment/detail-panel.ts`, `action-form.ts` | The side panel, updated in place: borrowing timer, beacon, maintenance notes, history; confirm and note forms |
-| `src/users/users-page.ts`, `user-mapper.ts`, `users-repo.ts` | User Management board (Users, then Technicians, then Admins), who has which tool with a timer each, call buttons, admins set phone numbers |
-| `src/tracking/tracking-page.ts` | Equipment Tracking: explains that finding tools happens in the phone app, and lists each tool's beacon and place. No scanning or map in the browser |
-| `src/settings/settings-page.ts` | The account, how this browser keeps the session, which database, sign out |
+| `src/equipment/equipment-policy.ts` | Which actions a person sees (mirrors the rules), their wording, and the note check. Add an action here |
+| `src/equipment/equipment-mapper.ts` | Firestore documents to types, defensively; how a storage place and a tracking tag are worded (never a raw id) |
+| `src/equipment/detail-panel.ts`, `detail-summary.ts`, `detail-records.ts`, `action-form.ts` | The tool panel, updated in place: who has it and for how long, the facts, the actions, notes and history; confirm and note forms. A typed note is never lost: it stays after a failed save and moves into "Add note" if someone else changed the tool first |
+| `src/users/users-page.ts`, `user-card.ts`, `phone-form.ts`, `user-mapper.ts`, `users-repo.ts` | People board (Workers, then Technicians, then Admins), who has which tool with a timer each, Call, admins add, edit or remove phone numbers (removing asks first) |
+| `src/tracking/tracking-page.ts`, `positions-section.ts`, `tags-section.ts`, `room-plan.ts`, `position-text.ts` | Find a tool: each room drawn from above with its tools (and the same as a table), three steps for finding one with the phone app, and each tool's tag and storage place. No scanning in the browser |
+| `src/settings/settings-page.ts` | The account, how this browser keeps the person signed in, sign out |
 | `src/lib/clock.ts` | Session timers: worked out from the stored start every second, so a refresh can't reset them |
 | `src/lib/icons.ts` | Line icons built as SVG elements (never parsed from text) |
 | `src/lib/schema.ts` | Collection names, allowed values and limits (mirror of the rules) |
 | `src/lib/dom.ts` | `el()` helper: text only through text nodes, unsafe attributes refused |
-| `src/lib/errors.ts` | Firebase errors to plain sentences |
+| `src/lib/errors.ts` | Firebase errors to plain sentences: what happened and what to do next, with no setup words |
 
 ESLint bans `innerHTML`, `document.write`, `eval` and friends so Firestore data can never become
 markup or code. Adding a page means a `createXPage(ctx)` returning `{ element, update, destroy }`,

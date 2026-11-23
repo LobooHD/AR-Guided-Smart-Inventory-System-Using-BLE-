@@ -19,7 +19,7 @@ namespace GP.Core.Tests
         [Test]
         public void SentencesWrittenForPeopleAreShownAsTheyAre()
         {
-            Assert.AreEqual("Damaged tools cannot be issued.", FailureText.ForAction(new InvalidOperationException("Damaged tools cannot be issued.")));
+            Assert.AreEqual("This tool is damaged, so it can't be borrowed.", FailureText.ForAction(new InvalidOperationException("This tool is damaged, so it can't be borrowed.")));
             Assert.AreEqual("Write a short note first.", FailureText.ForAction(new ArgumentException("Write a short note first.")));
         }
 

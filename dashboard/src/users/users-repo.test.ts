@@ -42,12 +42,12 @@ describe("setPhone", () => {
 
   it("says the account is gone, not that a tool is", async () => {
     calls.stored = false;
-    await expect(createUsersRepo({} as never).setPhone("u1", "0501234567")).rejects.toThrow("This account no longer exists.");
+    await expect(createUsersRepo({} as never).setPhone("u1", "0501234567")).rejects.toThrow("This person's account was removed");
     expect(calls.updates).toEqual([]);
   });
 
   it("refuses text that isn't a phone number before sending anything", async () => {
-    await expect(createUsersRepo({} as never).setPhone("u1", "call me")).rejects.toThrow("doesn't look like a phone number");
+    await expect(createUsersRepo({} as never).setPhone("u1", "call me")).rejects.toThrow("Check the number");
     expect(calls.updates).toEqual([]);
   });
 });

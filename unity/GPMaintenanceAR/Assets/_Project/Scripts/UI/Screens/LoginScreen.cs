@@ -4,6 +4,11 @@ using UnityEngine.UIElements;
 
 namespace GP.UI.Screens
 {
+    /// <summary>
+    /// Signing in. Forgiving on purpose: spaces around the email are dropped, an empty box is named
+    /// and gets the cursor, what was typed stays after a failed try, and every failure says what to
+    /// do next without saying whether the email exists.
+    /// </summary>
     public sealed class LoginScreen : ScreenController
     {
         private readonly ScreenServices _services;
@@ -32,9 +37,14 @@ namespace GP.UI.Screens
                 SetPasswordShown(_password.isPasswordField);
                 _password.Focus();
             };
+            // Return moves on like a paper form: from the email to the password, from there to signing in.
+            _email.RegisterCallback<KeyDownEvent>(e =>
+            {
+                if (IsReturn(e)) _password.Focus();
+            });
             _password.RegisterCallback<KeyDownEvent>(e =>
             {
-                if (e.keyCode == UnityEngine.KeyCode.Return) SignIn();
+                if (IsReturn(e)) SignIn();
             });
         }
 
@@ -45,9 +55,14 @@ namespace GP.UI.Screens
             _password.value = string.Empty;
             SetPasswordShown(false);
             ShowError(argument is SignedOutNotice
-                ? "You were signed out: your session ended or the account was switched off. Sign in again, or ask your admin."
-                : null);
+                ? "You've been signed out. Sign in again to carry on. If this keeps happening, ask your admin."
+                : argument is ResumeFailedNotice
+                    ? "We couldn't check your sign-in. Check the phone's internet, then sign in again."
+                    : null);
         }
+
+        private static bool IsReturn(KeyDownEvent e) =>
+            e.keyCode == UnityEngine.KeyCode.Return || e.keyCode == UnityEngine.KeyCode.KeypadEnter;
 
         public override void OnHide()
         {
@@ -68,14 +83,23 @@ namespace GP.UI.Screens
             // second sign-in started while the first was running.
             if (_busy) return;
             var email = _email.value?.Trim() ?? string.Empty;
-            if (email.Length == 0 || string.IsNullOrEmpty(_password.value))
+            if (email.Length == 0)
             {
-                ShowError("Enter your email and password.");
+                ShowError("Type your email first.");
+                _email.Focus();
+                return;
+            }
+            if (string.IsNullOrEmpty(_password.value))
+            {
+                ShowError("Type your password.");
+                _password.Focus();
                 return;
             }
 
             _busy = true;
             _signIn.SetEnabled(false);
+            // A greyed button alone looks stuck on a slow connection.
+            _signIn.text = "Signing in…";
             ShowError(null);
             try
             {
@@ -93,6 +117,7 @@ namespace GP.UI.Screens
             finally
             {
                 _busy = false;
+                _signIn.text = "Sign in";
                 _signIn.SetEnabled(true);
             }
         }
@@ -105,12 +130,12 @@ namespace GP.UI.Screens
 
         private static string MessageFor(AuthFailure reason) => reason switch
         {
-            AuthFailure.InvalidCredentials => "That email and password don't match. Check them and try again.",
+            AuthFailure.InvalidCredentials => "That email or password isn't right. Check them and try again.",
             AuthFailure.AccountDisabled => "This account is turned off. Ask your admin to turn it back on.",
-            AuthFailure.NoProfile => "Your account isn't set up in GP yet. Ask your admin to add you.",
+            AuthFailure.NoProfile => "Your account isn't ready yet. Ask your admin to finish setting it up.",
             AuthFailure.TooManyAttempts => "Too many tries. Wait a few minutes, then try again.",
-            AuthFailure.Network => "No connection. Move to better signal and try again.",
-            _ => "Couldn't sign in. Try again.",
+            AuthFailure.Network => FailureText.NoConnection,
+            _ => "We couldn't sign you in. Wait a moment, then try again.",
         };
     }
 }

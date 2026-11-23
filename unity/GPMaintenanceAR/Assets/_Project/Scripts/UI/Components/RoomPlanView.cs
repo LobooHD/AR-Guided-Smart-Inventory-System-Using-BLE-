@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using GP.Core.Domain;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -9,14 +8,15 @@ namespace GP.UI.Components
     /// <summary>
     /// A room from above, as seen from its doorway (the door wall at the bottom), the way the
     /// dashboard's Tracking page and the service's setup page draw it: the room's box with a
-    /// one-metre grid, the receivers, and the tool as a dot whose halo grows as the receivers get
-    /// less sure. A position that has gone stale is drawn grey. The person holding the phone is a
-    /// second, white dot when the receivers place the phone too.
+    /// one-metre grid, the receivers as small squares, and the tool as a dot whose halo grows as
+    /// the receivers get less sure. A position that has gone stale is drawn grey. The person
+    /// holding the phone is a second, white dot when the receivers place the phone too. Both dots
+    /// carry a word ("Tool", "You"), so nobody has to tell them apart by colour.
     /// </summary>
     public sealed class RoomPlanView : VisualElement
     {
         private const float Pad = 40f;
-        // Short enough that the beacon signal card below stays on screen with a deep room.
+        // Short enough that the "how close you are" card below stays on screen with a deep room.
         private const float MaxHeight = 520f;
 
         // Theme.uss colours; Painter2D can't read USS variables.
@@ -28,8 +28,7 @@ namespace GP.UI.Components
         private static readonly Color StaleDot = new Color32(0x6B, 0x6D, 0x72, 0xFF);
         private static readonly Color You = new Color32(0xFF, 0xFF, 0xFF, 0xFF);
 
-        private readonly List<Label> _receiverLabels = new List<Label>();
-        private readonly Label _door, _youLabel;
+        private readonly Label _door, _toolLabel, _youLabel;
         private RoomPlan _room;
         private ToolPosition _position, _you;
         private bool _stale, _youStale;
@@ -39,7 +38,9 @@ namespace GP.UI.Components
         {
             AddToClassList("gp-room-plan");
             // The plan knows the door wall, not where on it the door is.
-            _door = Tag("Door wall");
+            _door = Tag("Door side");
+            _toolLabel = Tag("Tool");
+            _toolLabel.style.display = DisplayStyle.None;
             _youLabel = Tag("You");
             _youLabel.style.display = DisplayStyle.None;
             generateVisualContent += Draw;
@@ -56,13 +57,6 @@ namespace GP.UI.Components
         /// </summary>
         public void Show(RoomPlan room, ToolPosition position, bool stale, ToolPosition you = null, bool youStale = false)
         {
-            if (!ReferenceEquals(room, _room))
-            {
-                foreach (var label in _receiverLabels) label.RemoveFromHierarchy();
-                _receiverLabels.Clear();
-                if (room != null)
-                    foreach (var r in room.Receivers) _receiverLabels.Add(Tag(r.Id));
-            }
             _room = room;
             _position = position != null && room != null && position.RoomId == room.Id ? position : null;
             _stale = stale;
@@ -92,21 +86,21 @@ namespace GP.UI.Components
             var height = _room.Depth * _scale + Pad * 2;
             if (Math.Abs(resolvedStyle.height - height) > 1f) style.height = height;
 
-            for (var i = 0; i < _receiverLabels.Count && i < _room.Receivers.Count; i++)
-            {
-                var r = _room.Receivers[i];
-                var p = ToView(r.X, r.Z);
-                // Outside the box, past the nearer of the back and front walls, so a label never
-                // covers a tool even for a board that sits in from its corner.
-                var back = r.Z - _room.MinZ > _room.Depth / 2f;
-                Place(_receiverLabels[i], p.x, back ? Pad - 20f : Pad + _room.Depth * _scale + 20f);
-            }
             Place(_door, width / 2f, Pad + _room.Depth * _scale + 20f);
+            // The tool's word sits above its dot and the person's below theirs, so the two words
+            // stay apart when the dots are close.
+            _toolLabel.style.display = _position != null ? DisplayStyle.Flex : DisplayStyle.None;
+            if (_position != null)
+            {
+                _toolLabel.text = _stale ? "Last seen" : "Tool";
+                var p = ToView(Mathf.Clamp(_position.X, _room.MinX, _room.MaxX), Mathf.Clamp(_position.Z, _room.MinZ, _room.MaxZ));
+                Place(_toolLabel, p.x, p.y - 32f);
+            }
             _youLabel.style.display = _you != null ? DisplayStyle.Flex : DisplayStyle.None;
             if (_you != null)
             {
                 var p = ToView(Mathf.Clamp(_you.X, _room.MinX, _room.MaxX), Mathf.Clamp(_you.Z, _room.MinZ, _room.MaxZ));
-                Place(_youLabel, p.x, p.y + 26f);
+                Place(_youLabel, p.x, p.y + 30f);
             }
         }
 

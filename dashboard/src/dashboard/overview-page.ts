@@ -1,14 +1,16 @@
-// The Dashboard overview: inventory numbers worked out from the live equipment list with the same
-// rules as the Equipment tabs, then the two lists that need attention: tools out right now (with
-// their session timers) and tools in maintenance.
+// Home: four numbers worked out from the live tool list with the same rules as the Tools tabs,
+// then the two short lists that need attention: what has been out longest, and what was reported
+// damaged most recently.
 import type { LiveData } from "../app/live-data";
 import type { Route } from "../app/router";
-import { chip, emptyState, errorState, iconTile, keepFocus, loadingState, pageHeader, today } from "../app/ui";
-import { damageReportText, sessionSince, sessionTimer } from "../equipment/equipment-badges";
-import { countTabs, filterEquipment, type StatusTab } from "../equipment/equipment-status";
+import { emptyState, errorState, iconTile, keepFocus, loadingState, pageHeader, today } from "../app/ui";
+import { damageReportText, sessionTimer } from "../equipment/equipment-badges";
+import { countTabs, filterEquipment, tabLabel, type StatusTab } from "../equipment/equipment-status";
 import { el } from "../lib/dom";
+import { SOMEONE, plural } from "../lib/format";
 import { icon, type IconName } from "../lib/icons";
 import type { Equipment } from "../lib/types";
+import { HOME_LIST_SIZE, longestOutFirst, newestReportFirst } from "./overview-lists";
 
 export interface OverviewPage {
   element: HTMLElement;
@@ -16,118 +18,112 @@ export interface OverviewPage {
   destroy(): void;
 }
 
-interface Metric {
-  label: string;
-  icon: IconName;
-  tab: StatusTab;
-  tone: string;
-  value(counts: ReturnType<typeof countTabs>): number | null;
-  hint: string;
-}
-
-const METRICS: Metric[] = [
-  { label: "Total equipment", icon: "shelf", tab: "all", tone: "neutral", value: (c) => c.all, hint: "Every tool, whatever its state" },
-  { label: "Active equipment", icon: "user", tab: "active", tone: "amber", value: (c) => c.active, hint: "Borrowed right now" },
-  { label: "Idle equipment", icon: "box", tab: "idle", tone: "green", value: (c) => c.idle, hint: "In storage, ready to borrow" },
-  { label: "Maintenance", icon: "wrench", tab: "maintenance", tone: "red", value: (c) => c.maintenance, hint: "Reported damaged" },
-  { label: "Offline", icon: "beacon", tab: "offline", tone: "neutral", value: (c) => c.offline, hint: "Not available: beacon status isn't recorded" },
-  // One open session per borrowed tool: a tool can't be issued again until it's returned.
-  { label: "Active borrowing sessions", icon: "clock", tab: "active", tone: "amber", value: (c) => c.active, hint: "Open sessions, one per borrowed tool" },
+const METRICS: { tab: StatusTab; label: string; icon: IconName; tone: string; hint: string }[] = [
+  { tab: "all", label: "All tools", icon: "shelf", tone: "neutral", hint: "Everything on the list" },
+  { tab: "active", label: tabLabel("active"), icon: "user", tone: "amber", hint: "Out with someone now" },
+  { tab: "idle", label: tabLabel("idle"), icon: "check", tone: "green", hint: "In storage and ready" },
+  { tab: "maintenance", label: tabLabel("maintenance"), icon: "alert", tone: "red", hint: "Waiting to be fixed" },
 ];
 
 export function createOverviewPage(ctx: { live: LiveData; navigate(route: Partial<Route> & { page: Route["page"] }): void }): OverviewPage {
   const metrics = el("div", { class: "metrics" });
-  const activeList = el("div");
-  const maintenanceList = el("div");
+  const outList = el("div");
+  const repairList = el("div");
   const openTool = (id: string) => ctx.navigate({ page: "equipment", tab: "all", tool: id });
-
-  const viewAll = (tab: StatusTab) => {
-    const link = el("button", { type: "button", class: "link-button" }, "View all", icon("arrowRight", "icon icon-xs"));
-    link.addEventListener("click", () => ctx.navigate({ page: "equipment", tab, tool: null }));
-    return link;
-  };
+  const openTab = (tab: StatusTab) => ctx.navigate({ page: "equipment", tab, tool: null });
 
   const element = el(
     "div",
     { class: "page-overview" },
-    pageHeader("Dashboard", `${today()} · inventory overview`),
+    pageHeader("Home", today()),
     metrics,
     el(
       "div",
       { class: "overview-grid" },
-      el("section", { class: "panel", "aria-labelledby": "out-title" }, el("div", { class: "panel-head" }, el("h2", { id: "out-title" }, "Equipment in use"), viewAll("active")), activeList),
-      el("section", { class: "panel", "aria-labelledby": "maint-title" }, el("div", { class: "panel-head" }, el("h2", { id: "maint-title" }, "In maintenance"), viewAll("maintenance")), maintenanceList),
+      el("section", { class: "panel", "aria-labelledby": "out-title" }, el("h2", { id: "out-title" }, "Out the longest"), outList),
+      el("section", { class: "panel", "aria-labelledby": "repair-title" }, el("h2", { id: "repair-title" }, "Needs repair"), repairList),
     ),
   );
 
-  function rowButton(item: Equipment, ...rest: (Node | null)[]): HTMLElement {
-    const button = el("button", { type: "button", class: "list-row", "data-focus-key": `tool-${item.id}` }, iconTile("tool", "icon-tile-sm"), el("span", { class: "list-row-main" }, el("span", { class: "eq-name", dir: "auto" }, item.name), chip(item.id)), ...rest);
+  function row(item: Equipment, ...rest: (Node | null)[]): HTMLElement {
+    const button = el("button", { type: "button", class: "list-row", "data-focus-key": `tool-${item.id}` }, iconTile("tool", "icon-tile-sm"), el("span", { class: "eq-name", dir: "auto" }, item.name), ...rest);
     button.addEventListener("click", () => openTool(item.id));
     return button;
+  }
+
+  /** The first few rows, then one wide button to the full list when there are more. */
+  function shortList(all: Equipment[], draw: (item: Equipment) => HTMLElement, tab: StatusTab, seeAll: string): HTMLElement {
+    const more = el("button", { type: "button", class: "see-all", "data-focus-key": `all-${tab}` }, seeAll, icon("arrowRight", "icon icon-sm"));
+    more.addEventListener("click", () => openTab(tab));
+    return el("div", { class: "list" }, ...all.slice(0, HOME_LIST_SIZE).map(draw), all.length > HOME_LIST_SIZE ? more : null);
   }
 
   function render(): void {
     const items = ctx.live.equipment();
     const error = ctx.live.equipmentError();
     if (error && !items) {
-      metrics.replaceChildren(errorState("the inventory", error, () => ctx.live.retry()));
-      activeList.replaceChildren();
-      maintenanceList.replaceChildren();
+      metrics.replaceChildren(errorState("the tool list", error, () => ctx.live.retry()));
+      outList.replaceChildren();
+      repairList.replaceChildren();
       return;
     }
     if (!items) {
-      metrics.replaceChildren(loadingState("Loading the inventory..."));
+      metrics.replaceChildren(loadingState("Loading tools"));
       return;
     }
     const counts = countTabs(items);
     keepFocus(metrics, () => metrics.replaceChildren(
       ...METRICS.map((m) => {
-        const value = m.value(counts);
+        const value = counts[m.tab] ?? 0;
         const card = el(
           "button",
-          { type: "button", class: `metric tone-${m.tone}`, "data-focus-key": `metric-${m.label}`, "aria-label": `${m.label}: ${value ?? "not available"}. Open in Equipment Management.` },
+          { type: "button", class: `metric tone-${m.tone}`, "data-focus-key": `metric-${m.tab}`, "aria-label": `${m.label}: ${value}. Press to see the list.` },
           el("span", { class: "metric-head" }, el("span", { class: "metric-icon" }, icon(m.icon)), el("span", { class: "metric-label" }, m.label)),
-          el("span", { class: `metric-value${value === null ? " is-na" : ""}` }, value === null ? "N/A" : String(value)),
+          el("span", { class: "metric-value" }, String(value)),
           el("span", { class: "metric-hint" }, m.hint),
         );
-        card.addEventListener("click", () => ctx.navigate({ page: "equipment", tab: m.tab, tool: null }));
+        card.addEventListener("click", () => openTab(m.tab));
         return card;
       }),
     ));
 
-    const out = filterEquipment(items, "active", "");
-    keepFocus(activeList, () => activeList.replaceChildren(
+    const startOf = (item: Equipment) => {
+      const start = ctx.live.sessionStart(item);
+      return start.state === "done" ? start.value : null;
+    };
+    const out = longestOutFirst(filterEquipment(items, "active", ""), startOf);
+    keepFocus(outList, () => outList.replaceChildren(
       out.length === 0
-        ? emptyState("box", "Nothing is out", "Every tool is in storage.")
-        : el(
-            "div",
-            { class: "list" },
-            ...out.map((item) => {
-              const start = ctx.live.sessionStart(item);
-              return rowButton(
-                item,
-                el("span", { class: "list-row-meta" }, icon("user", "icon icon-xs"), item.holderName ?? "Unknown person", sessionSince(start)),
-                sessionTimer(start, true),
-              );
-            }),
+        ? emptyState("check", "Nothing is out", "Every tool is in storage.")
+        : shortList(
+            out,
+            (item) => row(item, sessionTimer(ctx.live.sessionStart(item), true), el("span", { class: "list-row-meta" }, icon("user", "icon icon-sm"), el("span", { dir: "auto" }, item.holderName ?? SOMEONE))),
+            "active",
+            `See all ${plural(out.length, "tool")} out`,
           ),
     ));
 
-    const broken = filterEquipment(items, "maintenance", "");
-    keepFocus(maintenanceList, () => maintenanceList.replaceChildren(
+    const reportedAt = (item: Equipment) => {
+      const report = ctx.live.damageReport(item);
+      return report.state === "done" ? report.value?.createdAt ?? null : null;
+    };
+    const broken = newestReportFirst(filterEquipment(items, "maintenance", ""), reportedAt);
+    keepFocus(repairList, () => repairList.replaceChildren(
       broken.length === 0
-        ? emptyState("check", "Nothing in maintenance", "No tool is marked damaged.")
-        : el(
-            "div",
-            { class: "list" },
-            ...broken.map((item) => {
+        ? emptyState("check", "Nothing needs repair", "No tool has been reported damaged.")
+        : shortList(
+            broken,
+            (item) => {
               const report = ctx.live.damageReport(item);
-              return rowButton(
+              const hasMessage = report.state === "done" && report.value !== null && report.value.message.trim() !== "";
+              return row(
                 item,
-                el("span", { class: "list-row-meta" }, icon("alert", "icon icon-xs"), damageReportText(report, false)),
-                report.state === "done" && report.value ? el("span", { class: "list-row-note clamp", dir: "auto" }, report.value.message) : null,
+                el("span", { class: "list-row-meta clamp", dir: "auto" }, damageReportText(report, "message")),
+                hasMessage ? el("span", { class: "list-row-meta" }, damageReportText(report, "who")) : null,
               );
-            }),
+            },
+            "maintenance",
+            `See all ${plural(broken.length, "tool")} that need repair`,
           ),
     ));
   }

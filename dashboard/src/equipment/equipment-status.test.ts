@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { tool } from "../test/fixtures";
-import { countTabs, filterEquipment, inTab, isAvailable, STATUS_TABS } from "./equipment-status";
+import { countTabs, filterEquipment, inTab, isAvailable, SHOWN_TABS, STATUS_TABS, tabLabel } from "./equipment-status";
 
 const inStorage = tool({ id: "a", name: "Torque Wrench 10", serialNumber: "TW-10" });
 const borrowed = tool({ id: "b", name: "torque wrench 2", status: "issued", holderUid: "u", holderName: "Alí Hassan" });
@@ -13,8 +13,14 @@ const items = [inStorage, borrowed, brokenOnShelf, borrowedThenDamaged];
 const names = (list: { name: string }[]) => list.map((i) => i.name);
 
 describe("status tabs", () => {
-  it("keeps the tabs in the order All, Active, Idle, Maintenance, Offline", () => {
-    expect(STATUS_TABS.map((t) => t.label)).toEqual(["All", "Active", "Idle", "Maintenance", "Offline"]);
+  it("keeps the tab ids links already use, and names them with the words on the badges", () => {
+    expect(STATUS_TABS.map((t) => t.id)).toEqual(["all", "active", "idle", "maintenance", "offline"]);
+    expect(SHOWN_TABS.map((t) => t.label)).toEqual(["All", "In use", "Available", "Needs repair"]);
+    expect(tabLabel("maintenance")).toBe("Needs repair");
+  });
+
+  it("doesn't show the Offline tab, which could only ever say 'not available'", () => {
+    expect(SHOWN_TABS.some((t) => t.id === "offline")).toBe(false);
   });
 
   it("puts every tool in All, whatever its state", () => {

@@ -85,9 +85,9 @@ namespace GP.Infrastructure.Demo
         public Task IssueAsync(string equipmentId, UserProfile user)
         {
             var item = Require(equipmentId);
-            if (item.IsIssued) throw new InvalidOperationException("Someone already has this tool.");
-            if (item.Condition == EquipmentCondition.Damaged) throw new InvalidOperationException("Damaged tools cannot be issued.");
-            if (!EquipmentPolicy.CanIssue(item, user)) throw new InvalidOperationException("This account can't issue tools.");
+            if (item.IsIssued) throw new InvalidOperationException("Someone else already has this tool.");
+            if (item.Condition == EquipmentCondition.Damaged) throw new InvalidOperationException("This tool is damaged, so it can't be borrowed.");
+            if (!EquipmentPolicy.CanIssue(item, user)) throw new InvalidOperationException("Your account can't borrow tools right now. Ask your admin.");
 
             Replace(item, EquipmentStatus.Issued, item.Condition, user.Uid, user.DisplayName, item.LastUserUid, item.LastUserName);
             return Task.CompletedTask;
@@ -96,8 +96,8 @@ namespace GP.Infrastructure.Demo
         public Task ReturnAsync(string equipmentId, UserProfile user)
         {
             var item = Require(equipmentId);
-            if (!item.IsIssued) throw new InvalidOperationException("This tool is not issued.");
-            if (!EquipmentPolicy.CanReturn(item, user)) throw new InvalidOperationException("Only the person holding the tool can return it.");
+            if (!item.IsIssued) throw new InvalidOperationException("Nobody has this tool right now.");
+            if (!EquipmentPolicy.CanReturn(item, user)) throw new InvalidOperationException("Only the person who has this tool can return it.");
 
             // Whoever had it becomes the last user, so the next holder sees who had it before them.
             Replace(item, EquipmentStatus.Available, item.Condition, null, null, item.HolderUid, item.HolderName);
@@ -107,7 +107,7 @@ namespace GP.Infrastructure.Demo
         public Task AddConditionNoteAsync(string equipmentId, UserProfile author, EquipmentCondition condition, string message)
         {
             var item = Require(equipmentId);
-            if (!EquipmentPolicy.CanWriteConditionNote(author)) throw new InvalidOperationException("Only technicians can write condition notes.");
+            if (!EquipmentPolicy.CanWriteConditionNote(author)) throw new InvalidOperationException("Only technicians can add notes.");
             var text = ConditionNote.NormalizeMessage(message);
 
             if (!_notes.TryGetValue(equipmentId, out var list)) _notes[equipmentId] = list = new List<ConditionNote>();
@@ -126,7 +126,7 @@ namespace GP.Infrastructure.Demo
                 holderUid, holderName, lastUid, lastName, DateTime.UtcNow);
 
         private Equipment Require(string id) =>
-            id != null && _items.TryGetValue(id, out var item) ? item : throw new InvalidOperationException("This tool no longer exists.");
+            id != null && _items.TryGetValue(id, out var item) ? item : throw new InvalidOperationException("This tool has been removed.");
 
         private void Replace(Equipment old, EquipmentStatus status, EquipmentCondition condition,
             string holderUid, string holderName, string lastUid, string lastName)

@@ -49,4 +49,26 @@ describe("startIdleTimer", () => {
     expect(second).not.toHaveBeenCalled();
     stop();
   });
+
+  it("warns two minutes before, and takes the warning back when the person returns", () => {
+    const target = new EventTarget();
+    const onIdle = vi.fn();
+    const onWarn = vi.fn();
+    const onResume = vi.fn();
+    startIdleTimer(target, onIdle, 30 * MINUTE, Date.now, { onWarn, onResume });
+    vi.advanceTimersByTime(27 * MINUTE);
+    expect(onWarn).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1.5 * MINUTE);
+    expect(onWarn).toHaveBeenCalledTimes(1);
+    expect(onWarn).toHaveBeenCalledWith(2);
+    // Warned once, not on every check.
+    vi.advanceTimersByTime(MINUTE);
+    expect(onWarn).toHaveBeenCalledTimes(1);
+    target.dispatchEvent(new Event("keydown"));
+    expect(onResume).toHaveBeenCalledTimes(1);
+    expect(onIdle).not.toHaveBeenCalled();
+    // Activity without a warning showing doesn't call onResume again.
+    target.dispatchEvent(new Event("keydown"));
+    expect(onResume).toHaveBeenCalledTimes(1);
+  });
 });

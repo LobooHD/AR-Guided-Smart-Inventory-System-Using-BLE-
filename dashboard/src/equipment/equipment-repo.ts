@@ -16,10 +16,10 @@ import {
   type Transaction,
 } from "firebase/firestore";
 import { UserFacingError } from "../lib/errors";
-import { conditionLabel } from "../lib/format";
-import { COLLECTIONS, LIMITS } from "../lib/schema";
+import { COLLECTIONS } from "../lib/schema";
 import type { Condition, ConditionNote, Equipment, LogAction, StorageLocation, TrackingLog, Unsubscribe, UserProfile } from "../lib/types";
 import { toEquipment, toLocation, toLog, toNote } from "./equipment-mapper";
+import { noteProblem } from "./equipment-policy";
 
 export interface EquipmentRepo {
   /**
@@ -50,11 +50,11 @@ export interface EquipmentRepo {
   addNote(actor: UserProfile, equipmentId: string, message: string): Promise<void>;
 }
 
+/** The note as it will be stored (trimmed). The form checks first; this is the last gate before sending. */
 export function checkNoteMessage(message: string): string {
-  const text = message.trim();
-  if (text === "") throw new UserFacingError("Write a short note first.");
-  if (text.length > LIMITS.noteMessage) throw new UserFacingError(`Keep the note under ${LIMITS.noteMessage} characters.`);
-  return text;
+  const problem = noteProblem(message);
+  if (problem) throw new UserFacingError(problem);
+  return message.trim();
 }
 
 export function createEquipmentRepo(db: Firestore): EquipmentRepo {
@@ -64,7 +64,7 @@ export function createEquipmentRepo(db: Firestore): EquipmentRepo {
   // Reads the tool inside the transaction, so two people acting at once can't both win.
   async function readCurrent(tx: Transaction, ref: DocumentReference): Promise<{ item: Equipment; raw: Record<string, unknown> }> {
     const snap = await tx.get(ref);
-    if (!snap.exists()) throw new UserFacingError("This tool no longer exists.");
+    if (!snap.exists()) throw new UserFacingError("This tool was removed, so nothing was saved.");
     return { item: toEquipment(snap.id, snap.data()), raw: snap.data() };
   }
 
@@ -123,7 +123,7 @@ export function createEquipmentRepo(db: Firestore): EquipmentRepo {
       const ref = itemRef(equipmentId);
       return runTransaction(db, async (tx) => {
         const { item, raw } = await readCurrent(tx, ref);
-        if (item.status !== "issued") throw new UserFacingError("This tool is already back in storage.");
+        if (item.status !== "issued") throw new UserFacingError("Someone already put this tool back in storage.");
         // The person who had it becomes the last user (not the admin taking it back). The stored
         // values are copied as they are, because the rules compare them.
         logAndStamp(tx, actor, ref, raw, "return", {
@@ -139,7 +139,8 @@ export function createEquipmentRepo(db: Firestore): EquipmentRepo {
       return runTransaction(db, async (tx) => {
         const { item, raw } = await readCurrent(tx, ref);
         if (item.condition === condition) {
-          throw new UserFacingError(`Someone already marked it ${conditionLabel(condition).toLowerCase()}. Your note wasn't saved.`);
+          // The panel keeps the typed text and offers to save it as a plain note instead (detail-panel.ts).
+          throw new UserFacingError(`Someone just marked this tool as ${condition === "damaged" ? "needing repair" : "working"}. Your note is still in the box, so you can save it as a note.`);
         }
         tx.set(doc(notesOf(equipmentId)), noteData(actor, condition, text));
         logAndStamp(tx, actor, ref, raw, "condition", { condition });

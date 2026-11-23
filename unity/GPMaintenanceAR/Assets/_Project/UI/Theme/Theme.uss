@@ -4,6 +4,7 @@
  * docs/design/ui-style-guide.md). Every colour and size lives here as a variable; screens only use
  * classes from this file, so changing the look is a one-file job.
  * Sizes are in screen pixels on a ~1080 px wide phone, so they are about 2.5x the dashboard's.
+ * Built for tired eyes and gloved hands: no text under 28px (about 14sp), nothing to tap under 96px.
  */
 
 :root {
@@ -13,6 +14,7 @@
     --gp-color-raised: #2A2B2F;          /* pressed rows, chips, ID labels */
     --gp-color-border: #26282C;
     --gp-color-border-strong: #34363B;
+    --gp-color-outline: #6E7178;         /* edges that must be seen to be used: text boxes, the tick box */
     --gp-color-accent: #D6F36A;          /* lime: primary action, AR arrow text */
     --gp-color-accent-ink: #141608;      /* text on lime */
     --gp-color-text: #F4F4F5;
@@ -32,9 +34,9 @@
     --gp-space-sm: 12px;
     --gp-space-md: 24px;
     --gp-space-lg: 36px;
-    --gp-font-xs: 24px;
-    --gp-font-sm: 28px;
-    --gp-font-md: 34px;
+    --gp-font-xs: 28px;
+    --gp-font-sm: 32px;
+    --gp-font-md: 36px;
     --gp-font-lg: 52px;
     --gp-touch-min: 96px;                /* 48dp on a typical xxhdpi Samsung screen */
 }
@@ -63,18 +65,36 @@
     -unity-font-style: bold;
     color: var(--gp-color-text);
     margin-bottom: var(--gp-space-sm);
+    white-space: normal;
 }
 
 .gp-label { font-size: var(--gp-font-md); color: var(--gp-color-text); white-space: normal; }
 .gp-label--muted { font-size: var(--gp-font-sm); color: var(--gp-color-text-muted); white-space: normal; }
-.gp-label--error { font-size: var(--gp-font-sm); color: var(--gp-color-danger); white-space: normal; }
 .gp-section-title {
-    font-size: var(--gp-font-xs);
+    font-size: var(--gp-font-sm);
     -unity-font-style: bold;
     color: var(--gp-color-text-muted);
     margin-bottom: var(--gp-space-sm);
-    letter-spacing: 2px;
+    white-space: normal;
 }
+
+/* A message the person must not miss (something failed, and what to do next): a tinted box with
+   body-coloured text, so it reads as a notice by its shape and words, not by red text alone. */
+.gp-notice {
+    font-size: var(--gp-font-sm);
+    color: var(--gp-color-text);
+    white-space: normal;
+    background-color: rgba(255, 122, 114, 0.12);
+    border-width: var(--gp-border-width);
+    border-color: rgba(255, 122, 114, 0.6);
+    border-radius: var(--gp-radius-sm);
+    padding: var(--gp-space-md);
+    margin-top: var(--gp-space-sm);
+    margin-bottom: var(--gp-space-sm);
+    flex-shrink: 0;
+}
+/* The same box for good or neutral news ("Note saved."). */
+.gp-notice--info { background-color: var(--gp-color-card); border-color: var(--gp-color-border-strong); }
 
 /* ---------- cards ---------- */
 
@@ -87,28 +107,37 @@
     margin-bottom: var(--gp-space-md);
 }
 
-/* Compact number tiles on Home, four in a row, like the dashboard's stat cards. */
+/* Number tiles on Home, four in a row, like the dashboard's stat cards. Each is a button that
+   opens the tool list on that group, so a tile is never a dead tap. */
 .gp-metrics { flex-direction: row; margin-bottom: var(--gp-space-lg); }
 .gp-metric {
     flex-grow: 1;
     flex-basis: 0;
-    margin-right: var(--gp-space-sm);
-    padding: var(--gp-space-md) var(--gp-space-sm);
+    min-height: 160px;
+    margin: 0 var(--gp-space-sm) 0 0;
+    padding: var(--gp-space-md) var(--gp-space-xs);
     background-color: var(--gp-color-card);
     border-width: var(--gp-border-width);
-    border-color: var(--gp-color-border);
+    border-color: var(--gp-color-border-strong);
     border-radius: var(--gp-radius-sm);
     align-items: center;
+    justify-content: center;
+    transition-property: background-color, scale;
+    transition-duration: 0.12s;
+    transition-timing-function: ease-out-cubic;
 }
+.gp-metric:hover { background-color: var(--gp-color-raised); }
+.gp-metric:active { background-color: var(--gp-color-raised); scale: 0.97 0.97; }
 .gp-metric--last { margin-right: 0; }
-.gp-metric-value { font-size: 48px; -unity-font-style: bold; color: var(--gp-color-text); -unity-text-align: middle-center; }
-.gp-metric-label { font-size: 22px; color: var(--gp-color-text-muted); -unity-text-align: middle-center; white-space: normal; }
+.gp-metric-value { font-size: 52px; -unity-font-style: bold; color: var(--gp-color-text); -unity-text-align: middle-center; }
+.gp-metric-label { font-size: var(--gp-font-xs); color: var(--gp-color-text-muted); -unity-text-align: middle-center; white-space: normal; }
 
 /* A section: a small grey heading, then its content, then a clear gap before the next one. */
 .gp-section { margin-bottom: var(--gp-space-lg); }
-/* A one-line status note (Bluetooth off, beacons heard...), with a coloured dot in front. */
-.gp-state { flex-direction: row; align-items: center; margin-bottom: var(--gp-space-md); }
-.gp-state-dot { width: 16px; height: 16px; border-radius: 8px; margin-right: var(--gp-space-sm); background-color: var(--gp-color-text-muted); }
+/* A short status note (Bluetooth off, tools nearby...), with a coloured dot in front. The words say
+   it; the dot only repeats it. */
+.gp-state { flex-direction: row; align-items: center; margin-bottom: var(--gp-space-sm); }
+.gp-state-dot { width: 20px; height: 20px; border-radius: 10px; margin-right: var(--gp-space-sm); flex-shrink: 0; background-color: var(--gp-color-text-muted); }
 .gp-state--ok .gp-state-dot { background-color: var(--gp-color-success); }
 .gp-state--warn .gp-state-dot { background-color: var(--gp-color-warning); }
 .gp-state--off .gp-state-dot { background-color: var(--gp-color-danger); }
@@ -130,6 +159,9 @@
     margin-bottom: var(--gp-space-sm);
     padding-left: var(--gp-space-md);
     padding-right: var(--gp-space-md);
+    /* A long label wraps rather than running off a narrow phone, and a button never gets squeezed. */
+    white-space: normal;
+    flex-shrink: 0;
     transition-property: background-color, scale;
     transition-duration: 0.12s;
     transition-timing-function: ease-out-cubic;
@@ -148,23 +180,92 @@
 
 /* ---------- inputs ---------- */
 
-.gp-input { margin-top: var(--gp-space-sm); margin-bottom: var(--gp-space-sm); font-size: var(--gp-font-md); }
-.gp-input > .unity-base-field__label { color: var(--gp-color-text-muted); font-size: var(--gp-font-sm); }
+/* The field's name sits above its box, not beside it: beside, Unity keeps 150px for the name and
+   a long email no longer fits in what is left. */
+.gp-input {
+    flex-direction: column;
+    align-items: stretch;
+    flex-shrink: 0;
+    margin: var(--gp-space-sm) 0;
+    font-size: var(--gp-font-md);
+}
+.gp-input > .unity-base-field__label {
+    min-width: 0;
+    margin: 0 0 var(--gp-space-xs) 0;
+    padding: 0;
+    color: var(--gp-color-text);
+    font-size: var(--gp-font-sm);
+}
 .gp-input .unity-base-text-field__input {
     min-height: var(--gp-touch-min);
     background-color: var(--gp-color-surface);
     color: var(--gp-color-text);
     border-width: var(--gp-border-width);
-    border-color: var(--gp-color-border);
+    border-color: var(--gp-color-outline);
     border-radius: var(--gp-radius-sm);
     padding-left: var(--gp-space-md);
     padding-right: var(--gp-space-md);
 }
 .gp-input:focus .unity-base-text-field__input { border-color: var(--gp-color-accent); }
+/* The grey hint inside an empty box ("Search by name"). */
+.gp-input .unity-base-text-field__input--placeholder { color: var(--gp-color-text-muted); }
+/* A box for a few sentences (a technician's note): taller, and the text wraps. */
+.gp-input--multiline { white-space: normal; }
+.gp-input--multiline .unity-base-text-field__input {
+    min-height: 220px;
+    padding-top: var(--gp-space-sm);
+    padding-bottom: var(--gp-space-sm);
+    white-space: normal;
+    -unity-text-align: upper-left;
+}
 
-.gp-toggle { font-size: var(--gp-font-sm); color: var(--gp-color-text); margin-top: var(--gp-space-sm); margin-bottom: var(--gp-space-sm); }
-.gp-toggle .unity-toggle__checkmark { border-color: var(--gp-color-border-strong); background-color: var(--gp-color-surface); border-radius: 8px; }
-.gp-toggle:checked .unity-toggle__checkmark { border-color: var(--gp-color-danger); }
+/* A tick box with its words to the right of it. The whole row is the target, so it is as tall as
+   a button; ticked, the box fills lime with a dark tick, so its state never rests on a thin outline. */
+.gp-toggle {
+    min-height: var(--gp-touch-min);
+    flex-direction: row-reverse;
+    align-items: center;
+    flex-shrink: 0;
+    margin: var(--gp-space-sm) 0;
+    font-size: var(--gp-font-md);
+    color: var(--gp-color-text);
+}
+.gp-toggle > .unity-base-field__label {
+    flex-grow: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    color: var(--gp-color-text);
+    font-size: var(--gp-font-md);
+}
+/* Unity gives the input a flex-basis of 0 and lets it grow. With grow off it collapsed to nothing
+   and the tick box was never drawn, so it gets its own size here. */
+.gp-toggle > .unity-toggle__input {
+    flex-grow: 0;
+    flex-shrink: 0;
+    flex-basis: auto;
+    width: 56px;
+    min-width: 56px;
+    height: 56px;
+    overflow: visible;
+    margin: 0 var(--gp-space-md) 0 0;
+}
+.gp-toggle .unity-toggle__checkmark {
+    width: 56px;
+    height: 56px;
+    min-width: 56px;
+    min-height: 56px;
+    flex-shrink: 0;
+    border-width: 3px;
+    border-color: var(--gp-color-outline);
+    background-color: var(--gp-color-surface);
+    border-radius: 12px;
+}
+.gp-toggle:checked .unity-toggle__checkmark {
+    border-color: var(--gp-color-accent);
+    background-color: var(--gp-color-accent);
+    -unity-background-image-tint-color: var(--gp-color-accent-ink);
+}
 
 /* ---------- badges ---------- */
 
@@ -179,13 +280,15 @@
     -unity-text-align: middle-right;
     color: var(--gp-color-text-muted);
 }
-.gp-badge--available, .gp-badge--good { color: var(--gp-color-success); }
+.gp-badge--available { color: var(--gp-color-success); }
 .gp-badge--issued { color: var(--gp-color-warning); }
 .gp-badge--damaged { color: var(--gp-color-danger); }
+/* Badges under a tool's name (its page, the finder): side by side, starting at the left edge. */
+.gp-badge-row { flex-direction: row; flex-wrap: wrap; margin-bottom: var(--gp-space-sm); }
+.gp-badge-row > .gp-badge { margin-left: 0; margin-right: var(--gp-space-md); -unity-text-align: middle-left; }
 
 /* ---------- status tabs (segmented control) ---------- */
 
-.gp-chips-scroll { flex-shrink: 0; min-height: 84px; margin-bottom: var(--gp-space-sm); }
 .gp-chips {
     flex-direction: row;
     flex-shrink: 0;
@@ -199,9 +302,10 @@
 .gp-chip {
     flex-grow: 1;
     flex-basis: 0;
-    min-height: 80px;
-    font-size: 22px;
-    white-space: nowrap;
+    min-height: var(--gp-touch-min);
+    font-size: var(--gp-font-xs);
+    white-space: normal;
+    -unity-text-align: middle-center;
     color: var(--gp-color-text-muted);
     background-color: rgba(0, 0, 0, 0);
     border-width: 0;
@@ -223,7 +327,7 @@
 .gp-list-row {
     flex-direction: row;
     align-items: center;
-    height: 124px;
+    height: 136px;
     margin-bottom: var(--gp-space-sm);
     padding-left: var(--gp-space-md);
     padding-right: var(--gp-space-md);
@@ -232,10 +336,10 @@
     border-color: var(--gp-color-border);
     border-radius: var(--gp-radius-sm);
 }
-.gp-list-row .gp-label { -unity-font-style: bold; font-size: 32px; }
-.gp-list-row .gp-label--muted { font-size: 24px; margin-top: 4px; }
+.gp-list-row .gp-label { -unity-font-style: bold; font-size: var(--gp-font-md); }
+.gp-list-row .gp-label--muted { font-size: var(--gp-font-xs); margin-top: 4px; }
 /* The dot in front of a row says its state at a glance; its colour matches the status text. */
-.gp-row-dot { width: 18px; height: 18px; border-radius: 9px; margin-right: var(--gp-space-md); background-color: var(--gp-color-text-muted); }
+.gp-row-dot { width: 20px; height: 20px; border-radius: 10px; margin-right: var(--gp-space-md); flex-shrink: 0; background-color: var(--gp-color-text-muted); }
 .gp-row-dot--available { background-color: var(--gp-color-success); }
 .gp-row-dot--issued { background-color: var(--gp-color-warning); }
 .gp-row-dot--damaged { background-color: var(--gp-color-danger); }
@@ -246,12 +350,21 @@
     text-overflow: ellipsis;
 }
 /* Rows inside a card (Home's "Tools near you") are a step lighter and shorter, not a card in a card. */
-.gp-card .gp-list-row { height: 104px; background-color: var(--gp-color-raised); border-width: 0; }
+.gp-card .gp-list-row { height: 120px; background-color: var(--gp-color-raised); border-width: 0; }
+/* Rows on Home are tapped like buttons, so they answer a press like one. */
+.gp-list-row--tappable { transition-property: background-color; transition-duration: 0.12s; transition-timing-function: ease-out-cubic; }
+.gp-list-row--tappable:active { background-color: var(--gp-color-raised); }
 /* ListView's own selection highlight would flash blue; rows are cards instead. */
 .gp-list .unity-collection-view__item--selected { background-color: rgba(0, 0, 0, 0); }
 .gp-list .unity-collection-view__item:hover { background-color: rgba(0, 0, 0, 0); }
+/* Unity's own "List is empty" line; each screen says in its own words why a list is empty. */
+.gp-list .unity-list-view__empty-label { display: none; }
 .gp-row-badges { flex-direction: column; align-items: flex-end; flex-shrink: 0; }
-.gp-row-badges > .gp-badge { font-size: 24px; }
+.gp-row-badges > .gp-badge { font-size: var(--gp-font-xs); }
+
+/* A technician's note: who and when in grey, then what they wrote. */
+.gp-note { margin-bottom: var(--gp-space-md); }
+.gp-note-meta { font-size: var(--gp-font-xs); color: var(--gp-color-text-muted); white-space: normal; }
 
 /* ---------- tab bar: a floating rounded bar, the open tab is a white pill ---------- */
 
@@ -275,7 +388,7 @@
     border-radius: var(--gp-radius-sm);
     margin: 0;
     transition-property: background-color, color;
-    transition-duration: 0.2s;
+    transition-duration: 0.15s;
     transition-timing-function: ease-out-cubic;
 }
 .gp-tab:hover, .gp-tab:focus, .gp-tab:active { background-color: var(--gp-color-raised); color: var(--gp-color-text); }
@@ -312,7 +425,7 @@
 .gp-ar-headline--reached { color: var(--gp-color-success); }
 .gp-ar-middle { justify-content: flex-end; padding-bottom: var(--gp-space-md); }
 
-/* Beacon signal meter on the Tracking screen. */
+/* The "how close you are" bar on the Find screen and in the camera view. */
 .gp-meter-track {
     width: 100%;
     height: 28px;
@@ -327,17 +440,15 @@
 
 /* ---------- tracking: the finding view ---------- */
 
-.gp-finder-name { font-size: 44px; -unity-font-style: bold; color: var(--gp-color-text); white-space: normal; }
-.gp-finder-badges { flex-direction: row; margin-top: var(--gp-space-sm); margin-left: -16px; }
+.gp-finder-name { font-size: 44px; -unity-font-style: bold; color: var(--gp-color-text); white-space: normal; margin-bottom: var(--gp-space-sm); }
 .gp-signal { align-items: center; padding: var(--gp-space-lg) var(--gp-space-md); }
 .gp-signal-proximity { font-size: 40px; -unity-font-style: bold; color: var(--gp-color-text-muted); -unity-text-align: middle-center; }
 .gp-signal-distance { font-size: 96px; -unity-font-style: bold; color: var(--gp-color-text); -unity-text-align: middle-center; margin-top: var(--gp-space-sm); }
-.gp-signal-rssi { font-size: var(--gp-font-xs); color: var(--gp-color-text-muted); margin-top: var(--gp-space-sm); -unity-text-align: middle-center; }
+.gp-signal-hint { font-size: var(--gp-font-sm); color: var(--gp-color-text-muted); margin-top: var(--gp-space-md); -unity-text-align: middle-center; white-space: normal; }
 .gp-prox--immediate { color: var(--gp-color-success); }
 .gp-prox--close { color: var(--gp-color-accent); }
 .gp-prox--near { color: var(--gp-color-warning); }
 .gp-prox--far { color: var(--gp-color-text-muted); }
 .gp-actions { flex-shrink: 0; }
-.gp-button--large { min-height: 120px; font-size: 38px; }
 .gp-room-plan { margin-top: var(--gp-space-sm); height: 400px; }
-.gp-room-plan-label { position: absolute; translate: -50% -50%; font-size: var(--gp-font-xs); color: var(--gp-color-text-muted); -unity-text-align: middle-center; }
+.gp-room-plan-label { position: absolute; translate: -50% -50%; font-size: var(--gp-font-xs); color: var(--gp-color-text); -unity-text-align: middle-center; }

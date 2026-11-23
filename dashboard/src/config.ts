@@ -1,5 +1,8 @@
 // Reads the dashboard's settings from the Vite environment (.env.local, see .env.example) and
 // decides whether they are safe to use here. Pure, so every case is unit tested.
+//
+// The `problem` texts name settings and files: they are written for whoever sets the dashboard up
+// and only ever go to the browser console (main.ts). The page itself shows a plain sentence.
 
 export interface FirebaseSettings {
   apiKey: string;
@@ -20,6 +23,7 @@ export interface DashboardConfig {
   emulators: EmulatorSettings | null;
 }
 
+/** `problem` is for the developer console, never for the page. */
 export type ConfigResult = { ok: true; config: DashboardConfig } | { ok: false; problem: string };
 
 type Env = Record<string, unknown>;

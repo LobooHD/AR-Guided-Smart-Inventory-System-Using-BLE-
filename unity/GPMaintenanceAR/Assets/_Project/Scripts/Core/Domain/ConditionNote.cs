@@ -37,7 +37,7 @@ namespace GP.Core.Domain
             if (trimmed.Length == 0)
                 throw new ArgumentException("Write a short note first.");
             if (trimmed.Length > MaxMessageLength)
-                throw new ArgumentException($"Keep the note under {MaxMessageLength} characters.");
+                throw new ArgumentException($"That note is too long. Keep it under {MaxMessageLength} characters.");
             return trimmed;
         }
     }

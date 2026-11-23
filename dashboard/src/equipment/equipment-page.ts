@@ -1,16 +1,17 @@
-// Equipment Management: the status tabs (All | Active | Idle | Maintenance | Offline) with live
-// counts, the tool cards for the chosen tab and search, and the selected tool's detail panel.
+// Tools: the tabs (All, In use, Available, Needs repair) with live counts, a card for each tool in
+// the chosen tab and search, and the selected tool's panel.
 import type { LiveData } from "../app/live-data";
 import type { Route } from "../app/router";
-import { chip, emptyState, errorState, iconTile, loadingState, pageHeader, today } from "../app/ui";
+import { emptyState, errorState, iconTile, loadingState, pageHeader } from "../app/ui";
 import { el } from "../lib/dom";
 import { icon } from "../lib/icons";
-import { plural } from "../lib/format";
+import { SOMEONE, plural } from "../lib/format";
 import type { Equipment } from "../lib/types";
 import { createDetailPanel } from "./detail-panel";
-import { damageReportText, primaryBadge, sessionSince, sessionTimer } from "./equipment-badges";
+import { damageReportText, primaryBadge, sessionTimer } from "./equipment-badges";
+import { placeText } from "./equipment-mapper";
 import type { EquipmentRepo } from "./equipment-repo";
-import { STATUS_TABS, countTabs, filterEquipment, isDamaged, isInUse, type StatusTab } from "./equipment-status";
+import { SHOWN_TABS, countTabs, filterEquipment, isDamaged, isInUse, tabLabel, type StatusTab } from "./equipment-status";
 
 export interface EquipmentPage {
   element: HTMLElement;
@@ -20,12 +21,12 @@ export interface EquipmentPage {
   destroy(): void;
 }
 
-const TAB_HELP: Record<StatusTab, string> = {
-  all: "Every tool in the inventory, whatever its state.",
-  active: "Tools someone has borrowed right now, with how long they've had them.",
-  idle: "Tools in storage and in working order: ready to borrow.",
-  maintenance: "Tools a technician reported damaged. They can't be borrowed until marked repaired.",
-  offline: "Tools whose beacon was last reported offline.",
+/** What an empty tab says, so "nothing here" also explains what would be here. */
+const TAB_EMPTY: Record<Exclude<StatusTab, "offline">, [string, string]> = {
+  all: ["No tools yet", "Tools will appear here once they have been added."],
+  active: ["Nothing is out", "Every tool is in storage."],
+  idle: ["Nothing is available right now", "Every tool is either out or needs repair."],
+  maintenance: ["Nothing needs repair", "No tool has been reported damaged."],
 };
 
 const isNarrowScreen = () => window.matchMedia("(max-width: 1099px)").matches;
@@ -34,7 +35,8 @@ export function createEquipmentPage(ctx: {
   live: LiveData;
   repo: EquipmentRepo;
   initial: Route;
-  navigate(route: Partial<Route>, options?: { replace?: boolean }): void;
+  /** Resolves false when the person stayed to keep a note they were writing. */
+  navigate(route: Partial<Route>, options?: { replace?: boolean }): Promise<boolean>;
   clearSearch(): void;
 }): EquipmentPage {
   let tab: StatusTab = ctx.initial.tab;
@@ -47,11 +49,11 @@ export function createEquipmentPage(ctx: {
   const tabButtons = new Map<StatusTab, { button: HTMLButtonElement; count: HTMLSpanElement }>();
   const tabBar = el(
     "div",
-    { class: "segmented", role: "tablist", "aria-label": "Equipment status" },
-    ...STATUS_TABS.map((t) => {
+    { class: "segmented", role: "tablist", "aria-label": "Show tools by state" },
+    ...SHOWN_TABS.map((t) => {
       const count = el("span", { class: "segmented-count" }, "–");
       const button = el("button", { type: "button", role: "tab", id: `tab-${t.id}`, "aria-controls": "equipment-list" }, t.label, count);
-      button.addEventListener("click", () => ctx.navigate({ tab: t.id }, { replace: true }));
+      button.addEventListener("click", () => void ctx.navigate({ tab: t.id }, { replace: true }));
       tabButtons.set(t.id, { button, count });
       return button;
     }),
@@ -59,23 +61,22 @@ export function createEquipmentPage(ctx: {
   // Arrow keys move between tabs, the usual tablist behaviour.
   tabBar.addEventListener("keydown", (event) => {
     if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
-    const index = STATUS_TABS.findIndex((t) => t.id === tab);
-    const next = STATUS_TABS[(index + (event.key === "ArrowRight" ? 1 : STATUS_TABS.length - 1)) % STATUS_TABS.length];
+    const index = SHOWN_TABS.findIndex((t) => t.id === tab);
+    const next = SHOWN_TABS[(index + (event.key === "ArrowRight" ? 1 : SHOWN_TABS.length - 1)) % SHOWN_TABS.length];
     if (!next) return;
     event.preventDefault();
-    ctx.navigate({ tab: next.id }, { replace: true });
+    void ctx.navigate({ tab: next.id }, { replace: true });
     tabButtons.get(next.id)?.button.focus();
   });
 
-  const help = el("p", { class: "muted small tab-help" });
-  const summary = el("p", { class: "muted small", role: "status" });
+  const summary = el("p", { class: "muted", role: "status" });
   const list = el("div", { class: "eq-list", id: "equipment-list", role: "tabpanel" });
   const panel = createDetailPanel({
     live: ctx.live,
     repo: ctx.repo,
-    onClose: () => {
+    onClose: async () => {
       const id = selectedId;
-      ctx.navigate({ tool: null }, { replace: true });
+      if (!(await ctx.navigate({ tool: null }, { replace: true }))) return;
       if (id) list.querySelector<HTMLButtonElement>(`[data-id="${CSS.escape(id)}"]`)?.focus();
     },
   });
@@ -83,16 +84,10 @@ export function createEquipmentPage(ctx: {
   const element = el(
     "div",
     { class: "page-equipment" },
-    pageHeader("Equipment Management", `${today()} · live inventory`),
+    pageHeader("Tools", "Choose a tool to see who has it, report damage or add a note."),
     el("div", { class: "toolbar-row" }, tabBar, summary),
-    help,
     el("div", { class: "equipment-layout" }, el("section", { class: "panel list-panel", "aria-label": "Tools" }, list), panel.element),
   );
-
-  const placeName = (item: Equipment) => {
-    const place = ctx.live.locations()?.get(item.locationId);
-    return place ? [place.name, place.zone].filter(Boolean).join(" · ") : item.locationId || "No storage place set";
-  };
 
   /** What the reporter's name adds to search, so "field tech" finds the tools they reported. */
   const reporterText = (item: Equipment) => {
@@ -101,28 +96,16 @@ export function createEquipmentPage(ctx: {
     return report.state === "done" && report.value ? report.value.authorName : "";
   };
 
-  // Spans, not paragraphs: these sit inside the card's button.
-  function cardLine(item: Equipment): HTMLElement[] {
-    const lines: HTMLElement[] = [];
+  // One line of context under the name: who has it and for how long, what is wrong with it, or
+  // where it is kept. Spans, not paragraphs: these sit inside the card's button.
+  function cardLine(item: Equipment): HTMLElement {
     if (isInUse(item)) {
-      const start = ctx.live.sessionStart(item);
-      lines.push(
-        el(
-          "span",
-          { class: "eq-line" },
-          icon("user", "icon icon-sm"),
-          el("span", { class: "eq-line-text" }, item.holderName ?? "Unknown person", " ", sessionSince(start)),
-          sessionTimer(start, true),
-        ),
-      );
+      return el("span", { class: "eq-line" }, icon("user", "icon icon-sm"), el("span", { class: "eq-line-text", dir: "auto" }, item.holderName ?? SOMEONE), sessionTimer(ctx.live.sessionStart(item), true));
     }
     if (isDamaged(item)) {
-      lines.push(
-        el("span", { class: "eq-line is-danger" }, icon("alert", "icon icon-sm"), el("span", { class: "eq-line-text clamp" }, damageReportText(ctx.live.damageReport(item), true))),
-      );
+      return el("span", { class: "eq-line" }, icon("alert", "icon icon-sm"), el("span", { class: "eq-line-text clamp", dir: "auto" }, damageReportText(ctx.live.damageReport(item), "message")));
     }
-    if (!isInUse(item)) lines.push(el("span", { class: "eq-line" }, icon("pin", "icon icon-sm"), el("span", { class: "eq-line-text" }, placeName(item))));
-    return lines;
+    return el("span", { class: "eq-line" }, icon("pin", "icon icon-sm"), el("span", { class: "eq-line-text" }, placeText(ctx.live.locations(), item.locationId, ctx.live.placesFailed())));
   }
 
   function card(item: Equipment): HTMLElement {
@@ -130,32 +113,26 @@ export function createEquipmentPage(ctx: {
     const button = el(
       "button",
       { type: "button", class: `eq-card${selected ? " is-selected" : ""}`, "data-id": item.id, "aria-pressed": String(selected) },
-      el(
-        "span",
-        { class: "eq-card-head" },
-        iconTile("tool"),
-        el("span", { class: "eq-card-title" }, el("span", { class: "eq-name", dir: "auto" }, item.name), chip(item.id)),
-        primaryBadge(item),
-      ),
-      ...cardLine(item),
-      el(
-        "span",
-        { class: "eq-card-foot" },
-        item.category ? el("span", { class: "tag" }, item.category) : null,
-        el("span", { class: "tag" }, icon("beacon", "icon icon-xs"), item.beaconId ? "Beacon linked" : "No beacon"),
-        isInUse(item) && isDamaged(item) ? el("span", { class: "tag tone-red" }, "Damaged while out") : null,
-      ),
+      el("span", { class: "eq-card-head" }, iconTile("tool"), el("span", { class: "eq-name", dir: "auto" }, item.name), primaryBadge(item)),
+      cardLine(item),
+      // Out and damaged at once: the badge says "In use", so the damage gets its own line.
+      isInUse(item) && isDamaged(item) ? el("span", { class: "eq-line is-danger" }, icon("alert", "icon icon-sm"), el("span", { class: "eq-line-text" }, tabLabel("maintenance"))) : null,
     );
-    button.addEventListener("click", () => select(item.id === selectedId ? null : item.id));
+    button.addEventListener("click", () => void select(item.id === selectedId ? null : item.id));
     return button;
   }
 
-  function select(id: string | null): void {
-    ctx.navigate({ tool: id }, { replace: true });
-    if (id && isNarrowScreen()) {
-      panel.element.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-      panel.focusTitle();
-    }
+  async function select(id: string | null): Promise<void> {
+    const moved = await ctx.navigate({ tool: id }, { replace: true });
+    // On a narrow screen the panel covers the page, so focus goes into it.
+    if (moved && id && isNarrowScreen()) panel.focusTitle();
+  }
+
+  // On a narrow screen the panel is a sheet over the page; the page behind must not scroll with it
+  // (the sheet-open class only does anything at that width).
+  function showPanel(open: boolean): void {
+    element.classList.toggle("has-selection", open);
+    document.documentElement.classList.toggle("sheet-open", open);
   }
 
   function render(): void {
@@ -166,50 +143,42 @@ export function createEquipmentPage(ctx: {
       button.tabIndex = id === tab ? 0 : -1;
     }
     list.setAttribute("aria-labelledby", `tab-${tab}`);
-    help.textContent = TAB_HELP[tab];
 
     if (error && !items) {
       summary.textContent = "";
-      list.replaceChildren(errorState("the equipment list", error, () => ctx.live.retry()));
+      list.replaceChildren(errorState("the tool list", error, () => ctx.live.retry()));
       panel.show(null);
+      showPanel(false);
       return;
     }
     if (!items) {
-      list.replaceChildren(loadingState("Loading the inventory..."));
+      list.replaceChildren(loadingState("Loading tools"));
       summary.textContent = "";
+      showPanel(false);
       return;
     }
 
     const counts = countTabs(items);
     for (const [id, { count, button }] of tabButtons) {
       const value = counts[id];
-      count.textContent = value === null ? "N/A" : String(value);
-      button.setAttribute("aria-label", `${STATUS_TABS.find((t) => t.id === id)?.label}: ${value === null ? "not available" : value}`);
+      count.textContent = String(value ?? 0);
+      button.setAttribute("aria-label", `${tabLabel(id)}: ${value ?? 0}`);
     }
 
     const shown = filterEquipment(items, tab, text, reporterText);
     const searching = text.trim() !== "";
-    summary.textContent = searching ? `${plural(shown.length, "match", "matches")} for “${text.trim()}”` : plural(shown.length, "tool");
+    summary.textContent = searching ? `${plural(shown.length, "tool")} found for “${text.trim()}”` : plural(shown.length, "tool");
 
     const focusedId = document.activeElement instanceof HTMLElement && list.contains(document.activeElement) ? document.activeElement.dataset.id : undefined;
     if (shown.length > 0) {
       list.replaceChildren(...shown.map(card));
-    } else if (tab === "offline" && counts.offline === null) {
-      list.replaceChildren(
-        emptyState(
-          "beacon",
-          "Beacon status isn't recorded",
-          "The phone app detects beacons on the spot while someone is tracking a tool, and doesn't save sightings to the database. With nothing recorded, the dashboard can't say a beacon is offline, so it doesn't guess.",
-        ),
-      );
     } else if (searching) {
       const clear = el("button", { type: "button" }, "Clear search");
       clear.addEventListener("click", () => ctx.clearSearch());
-      list.replaceChildren(emptyState("search", "No tools match", `Nothing in ${STATUS_TABS.find((t) => t.id === tab)?.label} matches “${text.trim()}”.`, clear));
+      list.replaceChildren(emptyState("search", `No tools match “${text.trim()}”`, tab === "all" ? "Check the spelling, or clear the search." : `Check the spelling, clear the search, or look under ${tabLabel("all")}.`, clear));
     } else {
-      list.replaceChildren(
-        emptyState("shelf", items.length === 0 ? "No tools in the inventory yet" : "Nothing here right now", items.length === 0 ? "Tools added to the database show up here." : TAB_HELP[tab]),
-      );
+      const [title, hint] = TAB_EMPTY[items.length === 0 || tab === "offline" ? "all" : tab];
+      list.replaceChildren(emptyState("shelf", title, hint));
     }
     if (focusedId) list.querySelector<HTMLButtonElement>(`[data-id="${CSS.escape(focusedId)}"]`)?.focus();
 
@@ -219,12 +188,13 @@ export function createEquipmentPage(ctx: {
     if (selectedId && !selected && !selectedSeen) {
       // An old link to a tool that doesn't exist: drop it. Deferred, because this can run while the
       // page is still being built and the shell doesn't know about it yet.
-      queueMicrotask(() => ctx.navigate({ tool: null }, { replace: true }));
+      queueMicrotask(() => void ctx.navigate({ tool: null }, { replace: true }));
+      showPanel(false);
       return;
     }
     panel.show(selected, selectedId !== null && selected === null);
     panel.refresh();
-    element.classList.toggle("has-selection", selectedId !== null);
+    showPanel(selectedId !== null);
   }
 
   panel.show(null);
@@ -243,6 +213,9 @@ export function createEquipmentPage(ctx: {
       text = next;
       render();
     },
-    destroy: () => panel.destroy(),
+    destroy() {
+      document.documentElement.classList.remove("sheet-open");
+      panel.destroy();
+    },
   };
 }

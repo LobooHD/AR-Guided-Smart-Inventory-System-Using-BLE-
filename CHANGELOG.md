@@ -240,6 +240,10 @@ on a tool's page the beacon's signal finishes the last metre.
   `tags/{chipId}`, the `nfcTagId` field and the dashboard's chip line.
 
 ### Fixed
+- App, sign-in: the "Keep me signed in" tick box is drawn again. Its box had collapsed to nothing,
+  so the option could not be seen or its state read (checked on the phone, 23 Nov).
+- App, Find: a phone placed only roughly no longer gets the line "We can't tell where you are in
+  the room yet" while its dot is on the map. The dot stays as the estimate and the line is hidden.
 - Locating: a Firestore write that hung on a dropped connection let every following second's
   write queue up behind it and land late or out of order, and a write that failed was not
   tried again for up to a minute for a tool that then stood still. One write goes out at a time,
@@ -324,6 +328,9 @@ on a tool's page the beacon's signal finishes the last metre.
     text reads the right way round, and Arabic-Indic digits work in phone numbers.
 
 ### Security
+- Dashboard: build tools updated within their current major versions (`npm audit fix`) to clear
+  two high-severity advisories in Vite and re2js that were failing the dependency audit in CI.
+- CI: `gradlew` is now executable, so the Android plugin job can run.
 - Database (needs `firebase deploy --only firestore`): changing a tool's beacon or retiring the
   tool must release the old `beacons/{id}` link in the same write; new tools start with no
   history (`lastLogId: ""`); emails can't contain tabs or line breaks.
@@ -336,6 +343,30 @@ on a tool's page the beacon's signal finishes the last metre.
   only.
 
 ### Changed
+- App and dashboard: every screen reworked to be simpler and easier to read, with older users in
+  mind. One set of plain words (In use, Available, Damaged or Needs repair; a tool has a "tag"),
+  larger text and buttons, one main action per screen, and no ids, signal numbers or setup file
+  names on screen. Every failure says what happened and what to do next (Try again, Allow
+  Bluetooth, Open phone settings, Reload the page). The dashboard keeps typed text after a failed
+  save and asks before a move would lose it; the app asks before a condition change or sign-out.
+  The Offline tab is gone from both. Dashboard checked in a browser on made-up data only; the app's
+  new layouts have not been opened in Unity or on a phone yet.
+- App: every screen reworked to be easy for anyone, older workers first. Bigger text (nothing
+  under 28px, about 14sp) and every button, chip and tab at least 96px (48dp) high. One set of
+  plain words: tools are In use, Available or Damaged everywhere, a tool has a "tag", and no
+  id, signal strength (dBm), receiver count or error text reaches the screen. The tabs are
+  Home, Tools and Find. A tool's page has one main button (Borrow or Return) or says why there
+  is none, says "Borrowing…" while it works and that it worked afterwards, and shows what went
+  wrong right above the buttons instead of below the fold. A technician picks Working or
+  Damaged with two buttons, and changing it asks once more. Signing out asks first. Every
+  empty, failed or refused state has a way on: Try again, Show all tools, Clear search, Allow
+  Bluetooth or Allow camera (then Open phone settings once Android stops asking), See all
+  tools. The app that can't start says so in a readable block with Try again. The Offline
+  group is gone from the phone (nothing records it, so it was always empty). Home's four
+  numbers open the tool list on that group. Text boxes have their name above them; the tick
+  box is 56px and fills lime. Core tests updated for the new wording (410 pass). Unity was not
+  available where this was written: the C# was compiled against stand-ins for the Unity
+  types, so the layouts and the two new Android calls still need a look on a phone.
 - Locating: a phone standing still is written every 4 s instead of every 2 (a standing phone's
   fits say little that is new), and `GET /positions` no longer shows a phone's track.
 - Existing tool documents need `beaconId` instead of `nfcTagId` before an admin can edit their

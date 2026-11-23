@@ -20,7 +20,7 @@ namespace GP.Core.Tests
         [Test]
         public void TabsComeInTheDashboardsOrder()
         {
-            Assert.AreEqual(new[] { "All", "Active", "Idle", "Maintenance", "Offline" }, EquipmentTabs.Order.Select(EquipmentTabs.Label).ToArray());
+            Assert.AreEqual(new[] { "All", "In use", "Available", "Damaged", "Offline" }, EquipmentTabs.Order.Select(EquipmentTabs.Label).ToArray());
         }
 
         [Test]
@@ -64,7 +64,7 @@ namespace GP.Core.Tests
             Assert.AreEqual(2, EquipmentTabs.Count(All, StatusTab.Active));
             Assert.AreEqual(1, EquipmentTabs.Count(All, StatusTab.Idle));
             Assert.AreEqual(2, EquipmentTabs.Count(All, StatusTab.Maintenance));
-            Assert.AreEqual("Active 2", EquipmentTabs.LabelWithCount(All, StatusTab.Active));
+            Assert.AreEqual("In use 2", EquipmentTabs.LabelWithCount(All, StatusTab.Active));
         }
     }
 }

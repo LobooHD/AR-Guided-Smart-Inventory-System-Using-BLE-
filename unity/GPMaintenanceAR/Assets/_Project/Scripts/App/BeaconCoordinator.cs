@@ -33,7 +33,7 @@ namespace GP.App
         private void OnBeacon(string beaconId, BeaconProximity proximity, int smoothedRssi)
         {
             // Phones and receiver boards send the project UUID too. Next to one, the phone read
-            // "immediate" and opened "this beacon isn't linked to any tool".
+            // "immediate" and opened the "this tag isn't set up for a tool" page.
             if (!BeaconId.IsTool(beaconId)) return;
             var before = _services.Nearby.ProximityOf(beaconId);
             _services.Nearby.Update(beaconId, proximity, smoothedRssi);
@@ -72,7 +72,7 @@ namespace GP.App
                 // The person held the phone to a tool on purpose; say why nothing opened.
                 if (_services.CurrentUser == null || _router.Current == ScreenId.Login || _router.Current == ScreenId.ArFinder) return;
                 _router.Navigate(ScreenId.EquipmentDetail, new BeaconLookupFailed(
-                    FailureText.ForLoad(e, "Couldn't look up this tool. Check your connection, then hold the phone to it again.")));
+                    FailureText.ForLoad(e, "Check the phone's internet, then hold the phone to the tool again.")));
             }
         }
     }

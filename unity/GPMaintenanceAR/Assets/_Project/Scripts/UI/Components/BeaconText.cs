@@ -5,8 +5,8 @@ using GP.Core.Services;
 namespace GP.UI.Components
 {
     /// <summary>
-    /// How the app words a beacon reading. Distances come from signal strength, which is only good
-    /// to a metre or so indoors, so they are rounded to half metres and always said as "about".
+    /// How the app words how near a tool's tag is. Distances come from signal strength, which is only
+    /// good to a metre or so indoors, so they are rounded to half metres and said as "about".
     /// </summary>
     public static class BeaconText
     {
@@ -21,34 +21,23 @@ namespace GP.UI.Components
             return $"About {Round(metres.Value)} m";
         }
 
-        /// <summary>Sentence for the Tracking screen: "About 2.5 m away (from the tool's beacon)".</summary>
-        public static string Distance(BeaconReading? reading)
-        {
-            if (!reading.HasValue) return "No signal from the tool's beacon yet";
-            var r = reading.Value;
-            if (r.Proximity == BeaconProximity.Immediate) return "Right next to you";
-            var metres = r.Metres;
-            if (!metres.HasValue) return string.Empty;
-            if (metres.Value < 1f) return "Less than 1 m away (from the tool's beacon)";
-            if (metres.Value > 10f) return "More than 10 m away (from the tool's beacon)";
-            return $"About {Round(metres.Value)} m away (from the tool's beacon)";
-        }
-
-        /// <summary>Big number for the signal meter: "3 m", "Under 1 m", "Here", or a dash without a signal.</summary>
+        /// <summary>Big number for the "how close you are" card: "3 m", "Under 1 m", "Here", or nothing without a reading.</summary>
         public static string Meter(BeaconReading? reading)
         {
-            if (!reading.HasValue) return "–";
+            if (!reading.HasValue) return string.Empty;
             var r = reading.Value;
             if (r.Proximity == BeaconProximity.Immediate) return "Here";
             var metres = r.Metres;
-            if (!metres.HasValue) return "–";
+            if (!metres.HasValue) return string.Empty;
             if (metres.Value < 1f) return "Under 1 m";
-            if (metres.Value > 10f) return "10+ m";
+            if (metres.Value > 10f) return "Over 10 m";
             return $"{Round(metres.Value)} m";
         }
 
-        private static string ProximityWord(BeaconProximity proximity) => proximity switch
+        /// <summary>One word for how near: "Right here", "Close", "Nearby", "Far".</summary>
+        public static string ProximityWord(BeaconProximity proximity) => proximity switch
         {
+            BeaconProximity.Immediate => "Right here",
             BeaconProximity.Close => "Close",
             BeaconProximity.Near => "Nearby",
             _ => "Far",

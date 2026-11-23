@@ -10,7 +10,7 @@ describe("toUserRow", () => {
 
   it("shows broken profiles instead of hiding them", () => {
     expect(toUserRow("u2", { role: "boss", active: "yes", phone: 5 })).toEqual({
-      uid: "u2", displayName: "(no name)", email: "", employeeId: "", role: null, active: false, phone: "",
+      uid: "u2", displayName: "Name not set", email: "", employeeId: "", role: null, active: false, phone: "",
     });
   });
 });
@@ -32,8 +32,8 @@ describe("board columns", () => {
   ];
 
   it("orders the columns Users, Technicians, Admins", () => {
-    expect(groupByColumn(rows, "admin").map((c) => c.title)).toEqual(["Users", "Technicians", "Admins"]);
-    expect(groupByColumn(rows, "technician").map((c) => c.title)).toEqual(["Users", "Technicians", "Admins"]);
+    expect(groupByColumn(rows, "admin").map((c) => c.title)).toEqual(["Workers", "Technicians", "Admins"]);
+    expect(groupByColumn(rows, "technician").map((c) => c.title)).toEqual(["Workers", "Technicians", "Admins"]);
   });
 
   it("never shows admins to an employee", () => {
@@ -79,7 +79,8 @@ describe("initials", () => {
   it("takes the first and last name", () => {
     expect(initials("Field Technician")).toBe("FT");
     expect(initials("Administrator")).toBe("A");
-    expect(initials("(no name)")).toBe("NN");
-    expect(initials("  ")).toBe("?");
+    expect(initials("(Ali) Hassan")).toBe("AH");
+    // Nothing to take a letter from: the avatar draws a person outline instead.
+    expect(initials("  ")).toBe("");
   });
 });

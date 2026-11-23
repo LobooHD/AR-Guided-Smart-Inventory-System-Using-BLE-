@@ -13,7 +13,7 @@ import type { ConditionNote, TrackingLog } from "../lib/types";
 export type NoteKind = "note" | "damage" | "repair";
 
 export const NOTE_KIND_LABELS: Record<NoteKind, string> = {
-  note: "General note",
+  note: "Note",
   damage: "Damage report",
   repair: "Repaired",
 };

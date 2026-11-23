@@ -14,6 +14,15 @@ export interface Route {
   tab: StatusTab;
 }
 
+/** What each page is called, in the sidebar and in the browser tab. */
+export const PAGE_LABELS: Record<Page, string> = {
+  dashboard: "Home",
+  equipment: "Tools",
+  users: "People",
+  tracking: "Find",
+  settings: "Settings",
+};
+
 export const HOME: Route = { page: "dashboard", tool: null, tab: "all" };
 
 const isPage = (value: string): value is Page => (PAGES as readonly string[]).includes(value);
@@ -35,8 +44,15 @@ export function parseRoute(hash: string): Route {
   if (page !== "equipment") return { page, tool: null, tab: "all" };
   const params = new URLSearchParams(match[2] ?? "");
   const tab = params.get("tab");
-  return { page, tool: params.get("tool") || null, tab: isStatusTab(tab) ? tab : "all" };
+  // The Offline tab is no longer shown (nothing records it yet), so an old link to it opens All.
+  return { page, tool: params.get("tool") || null, tab: isStatusTab(tab) && tab !== "offline" ? tab : "all" };
 }
+
+/**
+ * True when going from one address to the other takes away the page or the open tool, and with it
+ * anything being typed there. Changing only the tab keeps both.
+ */
+export const leavesView = (from: Route, to: Route): boolean => from.page !== to.page || from.tool !== to.tool;
 
 export function formatRoute(route: Route): string {
   if (route.page !== "equipment") return `#/${route.page}`;
