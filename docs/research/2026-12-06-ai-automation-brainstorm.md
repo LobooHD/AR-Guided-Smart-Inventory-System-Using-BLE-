@@ -118,4 +118,7 @@ says "Salem". Source: the "AI implementation" thread, 2026-12-06 (Salem and Clau
   promptquorum.com local vision models page (updated 2026-11-06), llmrun.dev tool-use list for
   32 GB, d-central.tech agent-capability article (2026-07-18). UNVERIFIED until run on the PC
   against our own tool photos.
-- Open: the demo needs the PC switched on and reachable from the phone and the dashboard.
+- **Salem approved the local-LLM plan** (2026-12-06). The PC will not be brought to the final
+  presentation; the AI part is shown as a recording made at home (Salem, 2026-12-06).
+- Proposed, not answered: the app and dashboard must keep working when the PC is off, showing the
+  AI features as unavailable, in case a grader tries the system live.
