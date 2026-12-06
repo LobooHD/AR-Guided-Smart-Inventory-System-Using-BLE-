@@ -86,3 +86,21 @@ says "Salem". Source: the "AI implementation" thread, 2026-12-06 (Salem and Clau
 - Who gets the flag message, and what happens when nobody answers?
 - Inspection spot at return, or the always-on fixed camera?
 - Which vision model, and does it run in the cloud or locally?
+
+## Real-time detection on the phone (added later the same day)
+
+- Salem wants object detection running live on the phone, and it will be built (Salem,
+  2026-12-06). Phone: Samsung S23 Ultra. **Target: 30 FPS is fine** (Salem, 2026-12-06).
+- Checked on `c598246`: the Unity app has AR Foundation and ARCore 6.6.2
+  (`unity/GPMaintenanceAR/Packages/manifest.json`), no model-running package, no streaming
+  package, and no code reading camera frames.
+- Proposed by Claude, not yet confirmed: run the detector on the phone, not over a live stream to
+  a PC; draw every frame and detect in the background; pin each detection to a 3D point through
+  ARCore so labels stay locked on; the damage verdict comes from one still photo sent to the
+  vision model, not from live video.
+- Proposed order: (1) speed test of a ready-made small detector on the S23 Ultra with AR and
+  Bluetooth running, (2) train on the 5 dummy tools, (3) pinned labels, (4) link a detection to
+  the tool's record and cross-check with its beacon, (5) damage check.
+- UNVERIFIED: detections per second on the S23 Ultra (estimate 30 or more with a nano-size
+  model; the speed test confirms it). UNVERIFIED: whether Unity's inference package works as
+  needed on Unity 6.3.
