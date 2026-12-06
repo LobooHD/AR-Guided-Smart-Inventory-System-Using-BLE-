@@ -104,3 +104,18 @@ says "Salem". Source: the "AI implementation" thread, 2026-12-06 (Salem and Clau
 - UNVERIFIED: detections per second on the S23 Ultra (estimate 30 or more with a nano-size
   model; the speed test confirms it). UNVERIFIED: whether Unity's inference package works as
   needed on Unity 6.3.
+
+## Local LLM on Salem's PC (added later the same day)
+
+- Salem wants the LLM to run on his own PC and be as capable as possible: RTX 5090 (32 GB of
+  video memory), 64 GB RAM, a Ryzen 9 X3D processor (exact model not confirmed) (Salem,
+  2026-12-06).
+- Proposed by Claude, not yet confirmed: one vision model with tool calling served locally, with
+  output forced to a fixed schema; an agent service next to it holding the few inventory tools
+  and the Firebase admin access; the phone and dashboard talk to Firestore only.
+- Shortlist from web pages read on 2026-12-06, none tested by us: Qwen3.8 27B (about 18 GB),
+  Gemma 4 31B (about 20 to 22 GB), Qwen3-VL 32B (about 21 GB), all at 4-bit. Sources:
+  promptquorum.com local vision models page (updated 2026-11-06), llmrun.dev tool-use list for
+  32 GB, d-central.tech agent-capability article (2026-07-18). UNVERIFIED until run on the PC
+  against our own tool photos.
+- Open: the demo needs the PC switched on and reachable from the phone and the dashboard.
