@@ -130,3 +130,25 @@ says "Salem". Source: the "AI implementation" thread, 2026-12-06 (Salem and Clau
 - Proposed by Claude: use it as the fixed camera, plugged into the PC by USB, at an inspection
   spot close to the tool; lock focus and exposure. UNVERIFIED (from Claude's memory, not checked
   on the device): motorised pan and tilt, about 78 degree view, controllable from the PC.
+
+## Shelf camera the LLM can turn (added later the same day)
+
+- Salem's idea (2026-12-06): the BCC950 is placed at the equipment shelf, and the LLM turns the
+  camera and inspects each tool, so the manual condition check is no longer needed.
+- Claude's points (proposed, not answered by Salem):
+  - Good: nobody carries the tool to an inspection spot, so the check is fully automatic. "Turn
+    the camera" and "take a photo" become tools the LLM calls.
+  - It can: sweep the shelf on a schedule or when the boards hear a tool return; check each tool
+    is present and matches its reference photo; flag visible problems on the side facing the
+    camera, with the photo and reasons sent to the technician.
+  - It cannot: see the underside or the inside of a tool.
+  - Placement: above or opposite the shelf looking down, about 50 to 80 cm away, all 5 tools
+    within about one metre. On the same shelf the near tools hide the far ones.
+  - Give each tool a marked place so it always lies the same way; put a lamp over the shelf.
+  - Wording for the head of department: it automates the routine visual check and the
+    technician handles what it flags. Do not claim it replaces manual checks.
+- UNVERIFIED (Claude's memory, to check when the camera is plugged in): the zoom is digital, so
+  it adds no detail; whether the camera can be sent to an exact angle and report where it
+  points. If it cannot, let the detector steer (turn until the tool is centred), at a second or
+  two per move (estimate).
+- First check when the camera is connected: what its motors and zoom can do from the PC.
