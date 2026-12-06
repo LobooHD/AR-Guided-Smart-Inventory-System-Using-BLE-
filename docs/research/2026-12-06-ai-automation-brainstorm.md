@@ -122,3 +122,11 @@ says "Salem". Source: the "AI implementation" thread, 2026-12-06 (Salem and Clau
   presentation; the AI part is shown as a recording made at home (Salem, 2026-12-06).
 - Proposed, not answered: the app and dashboard must keep working when the PC is off, showing the
   AI features as unavailable, in case a grader tries the system live.
+
+## Camera Salem owns (added later the same day)
+
+- Logitech BCC950 Conference Cam, 1080p up to 30 fps, UVC H.264, autofocus, part numbers
+  960-000867 / 960-001005 (Salem, 2026-12-06, from the product listing).
+- Proposed by Claude: use it as the fixed camera, plugged into the PC by USB, at an inspection
+  spot close to the tool; lock focus and exposure. UNVERIFIED (from Claude's memory, not checked
+  on the device): motorised pan and tilt, about 78 degree view, controllable from the PC.
