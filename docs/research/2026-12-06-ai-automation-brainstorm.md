@@ -1,0 +1,88 @@
+# AI and automation brainstorm, 2026-12-06
+
+Status: **brainstorm only. Nothing here is built and nothing is finally decided** unless the line
+says "Salem". Source: the "AI implementation" thread, 2026-12-06 (Salem and Claude).
+
+## Why
+
+- The head of department told Salem that a lot of the system's functions are manual and need to
+  be automated, and that the project needs AI object detection (Salem, 2026-12-06). His exact
+  list of flaws is not written down.
+
+## Salem's idea
+
+- A fixed camera looks at the equipment. Object detection plus an LLM marks each tool's
+  condition (good, damaged, needs repair) instead of the technician doing it by hand.
+- A chatbot messages the technician with the decision, the reasons and the image. The technician
+  clears a false flag.
+- If a part is missing or the tool is badly damaged, the LLM recommends ordering the part.
+  **The technician approves the order, not the admin** (Salem, 2026-12-06).
+- In sync with the dashboard and the mobile app. Salem is thinking of RAG, accurate tool calling
+  and memory.
+- Tests will use the dummy tools (Salem, 2026-12-06).
+- Deadline: Salem said not to plan around one (2026-12-06).
+
+## What the code has today (checked on `c598246`)
+
+- Condition is `good` or `damaged` only (`firebase/firestore.rules`, `conditions()`).
+- A tool can only be issued when its condition is `good` (`isIssueToSelf`).
+- A condition change needs a technician, a tracking log and a condition note in the same write
+  (`isConditionChange`, `conditionNotes` rules). Technician changing damaged back to good is
+  already an allowed path.
+- No Cloud Functions folder, no Storage section in `firebase/firebase.json`, no photo field, no
+  parts or orders collections.
+- The locating service is the existing example of a trusted backend writer (`toolPositions`,
+  `rooms`: no client may write them).
+- Each tool stores `lastUserUid`.
+- UNVERIFIED: whether the app has push notifications (not checked).
+- UNVERIFIED: how reliably the current code can tell which phone took a tool (not read yet).
+
+## Claude's points, agreed by Salem unless noted
+
+- Object detection finds and names objects; it does not judge damage without labelled photos of
+  our own damaged tools. A vision-language model can judge condition with reasons without
+  training. Proposed pipeline: identify the tool, crop it, vision model returns a structured
+  verdict with reasons. Salem agreed detection needs training and will train on the dummy tools.
+- A fixed overlooking camera is weak (one side, tools hide each other, BLE positions 1 to 2 m off
+  cannot match a beacon to pixels). Salem agreed it is weak. Proposed instead: an inspection spot
+  under the camera at return (not answered by Salem yet).
+- A trained detector on the 5 dummy tools can tell them apart by looks; it fails when two tools
+  look the same. Estimate, not measured: 100 to 200 varied photos per tool. Staged damage gives a
+  demo accuracy number, not an oilfield one.
+- The technician clearing false flags covers a wrong "damaged" only. A wrong "good" contacts
+  nobody and the tool gets issued. Proposed: keep the manual "mark damaged" flow; the AI asks the
+  technician when unsure and never clears a tool to good by itself (not answered yet).
+- A flagged tool cannot be issued until someone answers. Open: who is messaged, and what happens
+  if nobody answers.
+- "Needs repair" is a third condition: rules, app and dashboard all change.
+- The AI must be a backend service that writes the log and the note itself, signed as the AI.
+- The image needs Firebase Storage, cropped to the tool; the message holds a link.
+- The chatbot message as a card: photo, reasons, "Confirm damaged" / "It's fine", optional
+  question box (proposed).
+- RAG needs something to retrieve: inspection criteria per tool and a parts list. Without a parts
+  list the model invents part names. Memory: the tool's Firestore history plus a reference photo
+  of each tool in good condition. Tool calling: few narrow tools (read tool, read history,
+  propose condition, create order request, notify) with fixed output fields.
+
+## Proposed package (answers "too manual"; not yet confirmed by Salem line by line)
+
+| Manual step today | Automation | Needs AI |
+|---|---|---|
+| Technician issues a tool to self | Boards stop hearing the tool; the phone held against it says who; a backend service writes the issue and log | No |
+| Technician returns a tool | Boards hear it in storage again; the service writes the return | No |
+| Technician marks condition, writes a note | Camera at return, vision model proposes with reasons, technician confirms or clears | Yes |
+| Nobody is told about overdue or missing tools | Scheduled check on logs and silent beacons sends a message | No |
+| Ordering a part | Model drafts an order request from a parts list; the technician approves (Salem); shown read-only on the dashboard (proposed) | Partly |
+
+- Trigger for automatic issue and return should be "no board hears it" / "heard in storage
+  again", not an exact position (positions are 1 to 2 m off).
+- Also proposed: a shelf camera checking each tool is in its slot; checking at return that the
+  tool is the one on record; a small test set of good and damaged photos with measured accuracy.
+
+## Open questions
+
+- Where does the parts list come from?
+- Which phone is credited when a tool leaves the room?
+- Who gets the flag message, and what happens when nobody answers?
+- Inspection spot at return, or the always-on fixed camera?
+- Which vision model, and does it run in the cloud or locally?
