@@ -246,6 +246,11 @@ Trying every transition in turn costs more than Firestore's 1000-expression budg
 
 ## Seed data
 
+To add one tool to a database that already has data, use `npm run add-tool -- <equipment id>` in
+`firebase/` (not the seed, which only runs on an empty project). It adds the tool from
+`dummy-data.json` in storage with no history, creates its place if missing, and leaves anything
+that already exists untouched.
+
 [`firebase/seed/dummy-data.json`](../../firebase/seed/dummy-data.json) holds 5 users (one per
 role, a second employee, and a switched-off account for testing lockouts), 4 places and the 5
 dummy tools. Beacons are minors 1 to 5 under the project UUID, in the order the tools are

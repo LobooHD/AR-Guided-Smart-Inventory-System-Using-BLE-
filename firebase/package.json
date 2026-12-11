@@ -12,6 +12,7 @@
     "test": "firebase emulators:exec --config firebase.test.json --only firestore,auth --project demo-gp-rules \"vitest run\"",
     "seed": "tsx seed/seed.ts",
     "seed:reset": "tsx seed/seed.ts --reset",
+    "add-tool": "tsx seed/add-tool.ts",
     "typecheck": "tsc --noEmit -p ."
   },
   "devDependencies": {

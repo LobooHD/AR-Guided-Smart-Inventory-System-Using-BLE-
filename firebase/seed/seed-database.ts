@@ -188,3 +188,46 @@ export async function seedDatabase(auth: Auth, db: Firestore, data: SeedData, op
   await writer.commit();
   return uidByKey;
 }
+
+export type AddToolResult = { added: boolean; placeAdded: boolean };
+
+/**
+ * Adds one tool from the data file to a database that is already in use, without touching anything
+ * that exists: a tool with that id is left exactly as it is, and so is its place. Unlike the seed,
+ * this is safe on a project with real data. The tool starts in storage with no history.
+ */
+export async function addTool(db: Firestore, data: SeedData, equipmentId: string, updatedBy: string): Promise<AddToolResult> {
+  const item = data.equipment.find((e) => e.id === equipmentId);
+  if (!item) throw new Error(`'${equipmentId}' is not in the data file`);
+  if (item.issuedTo !== null) throw new Error(`'${equipmentId}' is issued in the data file; only a tool in storage can be added this way`);
+  const place = data.locations.find((l) => l.id === item.locationId);
+  if (!place) throw new Error(`the place '${item.locationId}' is not in the data file`);
+
+  return db.runTransaction(async (tx) => {
+    const toolRef = db.doc(`equipment/${item.id}`);
+    const placeRef = db.doc(`locations/${place.id}`);
+    const beaconRef = item.beaconId === "" ? null : db.doc(`beacons/${item.beaconId}`);
+    const [tool, existingPlace, beacon] = await Promise.all([tx.get(toolRef), tx.get(placeRef), beaconRef ? tx.get(beaconRef) : null]);
+    if (tool.exists) return { added: false, placeAdded: false };
+    if (beacon?.exists) throw new Error(`beacon ${item.beaconId} already belongs to '${String(beacon.get("equipmentId"))}'; nothing was written`);
+    if (!existingPlace.exists) tx.set(placeRef, { name: place.name, zone: place.zone, position: place.position });
+    tx.set(toolRef, {
+      name: item.name,
+      category: item.category,
+      serialNumber: item.serialNumber,
+      beaconId: item.beaconId,
+      locationId: item.locationId,
+      status: "available",
+      condition: item.condition,
+      holderUid: null,
+      holderName: null,
+      lastUserUid: null,
+      lastUserName: null,
+      lastLogId: "",
+      updatedAt: FieldValue.serverTimestamp(),
+      updatedBy,
+    });
+    if (beaconRef) tx.set(beaconRef, { equipmentId: item.id });
+    return { added: true, placeAdded: !existingPlace.exists };
+  });
+}

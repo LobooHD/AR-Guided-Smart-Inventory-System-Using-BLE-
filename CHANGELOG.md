@@ -16,6 +16,12 @@ on a tool's page the beacon's signal finishes the last metre.
 (supersedes ADR 0002).
 
 ### Added
+- The Portable Power Drill, the one real tool so far (Salem, 2026-12-11), is in the sample data
+  (`eq-power-drill`, in storage, good, kept in "middle of the room", no beacon linked yet) and in
+  the phone app's demo data.
+- `npm run add-tool -- eq-power-drill` (in `firebase/`): adds one tool from the data file to a
+  database that already has data. It never changes a tool or place that exists, and running it
+  twice changes nothing. Emulators by default; a real project needs the same switches as the seed.
 - AI assistant: answers "where is this tool" with the place assigned to the tool, not a tracked
   position (Salem's decision, 2026-12-11). It no longer reads the receivers' positions, room plans
   or beacon links, and the rules no longer let it. This replaces the place names built from room
