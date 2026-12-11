@@ -16,11 +16,20 @@ on a tool's page the beacon's signal finishes the last metre.
 (supersedes ADR 0002).
 
 ### Added
+- AI, stage 2 (service): `ai/service`, the assistant that runs on the PC. It signs in as its own
+  account, keeps a heartbeat in `aiStatus/assistant`, and answers "where is this tool" questions
+  from `aiChats` with one of the fixed place names in `places.json`, never coordinates. The model
+  only picks the tool; code writes the sentence. JSON-lines log. 52 tests with a stand-in model,
+  and one end-to-end run against the emulators. Run guide: `docs/setup/ai-service.md`.
+- The seed creates the assistant's sign-in (`ai-assistant`, no profile); set `SEED_AI_PASSWORD` on
+  a real project.
+- CI: jobs for `ai/service` and `receivers/service` (the receivers service had none).
 - AI, stage 2 (rules): the assistant's own account in the Firestore rules. Fixed uid `ai-assistant`
   with no profile, so it can read tools, beacons, places, positions and rooms but can't issue, return
   or edit anything; a heartbeat document `aiStatus/assistant`; private chats
   `aiChats/{uid}/messages` where people write questions and the assistant writes one answer per
-  question. 15 new rules tests (359 in all), including the attacks on the new account.
+  question. A collection-group rule and index let the assistant, and nobody else, watch all chats
+  for new questions. 17 new rules and seed tests (361 in all), including the attacks on the new account.
 - Research note `docs/research/2026-12-11-ai-bench-second-run.md`: second bench run on the PC. With a
   good reference photo the model called 0 of 73 damaged drill photos good (61 of 73 without one);
   the BCC950 turns through Windows DirectShow relative pan and tilt.
@@ -136,6 +145,8 @@ on a tool's page the beacon's signal finishes the last metre.
   dashboard job failed its dependency audit (`cross-spawn` and `minimatch`, development tools
   only). `gradlew` is executable now and the dashboard's lock file is updated; no dashboard code
   changed.
+- Receivers service: lock file updated so its dependency audit passes (`cross-spawn`, a
+  development tool); no service code changed.
 - Phone app: the AR arrow showed pink, because the arrow material the scene points at was
   missing from the project; it is restored. "Tool close" no longer stays on screen after walking
   away from a tool tracked by its beacon.

@@ -13,6 +13,11 @@ export interface SeedOptions {
   resetPasswords: boolean;
   /** Delete everything in the seeded collections first. Only ever on the emulator. */
   wipeFirst?: boolean;
+  /**
+   * Password for the AI assistant's sign-in (ADR 0010). When set, the seed creates that account
+   * with the fixed uid the rules name. It gets no users profile, on purpose.
+   */
+  aiPassword?: string;
   /** The time the newest note gets; older notes are spaced a minute apart before it. */
   now?: Date;
 }
@@ -38,6 +43,20 @@ async function upsertAuthUser(auth: Auth, user: SeedUser, options: SeedOptions):
   }
   const created = await auth.createUser({ email: user.email, displayName: user.displayName, password: options.password });
   return created.uid;
+}
+
+/** The assistant's account. Keep the uid in step with aiUid() in firestore.rules and ai/service. */
+export const AI_ACCOUNT = { uid: "ai-assistant", email: "ai-assistant@gp.test", displayName: "AI assistant" } as const;
+
+async function upsertAiAccount(auth: Auth, password: string, resetPassword: boolean): Promise<void> {
+  try {
+    await auth.getUser(AI_ACCOUNT.uid);
+    if (resetPassword) await auth.updateUser(AI_ACCOUNT.uid, { password });
+    return;
+  } catch (e) {
+    if (errorCode(e) !== "auth/user-not-found") throw e;
+  }
+  await auth.createUser({ ...AI_ACCOUNT, password });
 }
 
 class BatchWriter {
@@ -97,6 +116,8 @@ export async function seedDatabase(auth: Auth, db: Firestore, data: SeedData, op
       createdAt: existing.exists ? existing.get("createdAt") : FieldValue.serverTimestamp(),
     });
   }
+
+  if (options.aiPassword) await upsertAiAccount(auth, options.aiPassword, options.resetPasswords);
 
   const adminUid = uidByKey.get("admin");
   if (!adminUid) throw new Error("dummy-data.json needs a user with key 'admin'");

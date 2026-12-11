@@ -6,8 +6,8 @@ import { assertFails, assertSucceeds, type RulesTestEnvironment } from "@firebas
 import { deleteApp, initializeApp, type App } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
-import { doc, getDoc, serverTimestamp, updateDoc } from "firebase/firestore";
-import { collectionsInUse, seedDatabase } from "../seed/seed-database";
+import { collection, doc, getDoc, getDocs, serverTimestamp, updateDoc } from "firebase/firestore";
+import { AI_ACCOUNT, collectionsInUse, seedDatabase } from "../seed/seed-database";
 import { resolveSeedTarget } from "../seed/target";
 import type { SeedData } from "../seed/types";
 import { validateSeed } from "../seed/validate";
@@ -146,7 +146,7 @@ describe.runIf(process.env.FIREBASE_AUTH_EMULATOR_HOST)("seeding the emulator", 
     await env.clearFirestore();
     app = initializeApp({ projectId: PROJECT }, "seed-test");
     emptyBefore = await collectionsInUse(db());
-    const options = { password: "test-only-password", resetPasswords: true };
+    const options = { password: "test-only-password", aiPassword: "test-only-ai-password", resetPasswords: true };
     await seedDatabase(getAuth(app), db(), dummy, options);
     // A second run must leave the same data, not duplicates.
     uid = await seedDatabase(getAuth(app), db(), dummy, options);
@@ -160,6 +160,15 @@ describe.runIf(process.env.FIREBASE_AUTH_EMULATOR_HOST)("seeding the emulator", 
   it("sees which collections already hold data, which is what keeps it off a project in use", async () => {
     expect(emptyBefore).toEqual([]);
     expect(await collectionsInUse(db())).toEqual(["users", "equipment", "trackingLogs", "beacons", "locations"]);
+  });
+
+  it("creates the assistant's account with the uid the rules name, and no profile", async () => {
+    const account = await getAuth(app).getUser(AI_ACCOUNT.uid);
+    expect(account.email).toBe(AI_ACCOUNT.email);
+    expect((await db().doc(`users/${AI_ACCOUNT.uid}`).get()).exists).toBe(false);
+    const ai = modular(env.authenticatedContext(AI_ACCOUNT.uid).firestore());
+    await assertSucceeds(getDocs(collection(ai, "equipment")));
+    await assertFails(getDocs(collection(ai, "users")));
   });
 
   it("writes each note and log once, even when run twice", async () => {

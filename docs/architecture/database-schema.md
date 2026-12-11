@@ -164,6 +164,9 @@ A person creates only questions in their own chat. The assistant creates only an
 `reply-<question id>`, so each question gets at most one answer and it must be a real question in
 that chat. Messages are never edited or removed.
 
+The assistant finds new questions with one collection-group query on `messages` by `createdAt`
+(index override in `firestore.indexes.json`); the rules allow that query to the assistant only.
+
 ### `trackingLogs/{logId}`
 Append-only history: every issue, return and condition change. Never edited or deleted.
 

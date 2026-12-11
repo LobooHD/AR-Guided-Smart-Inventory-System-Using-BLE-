@@ -1,0 +1,11 @@
+{
+  "places": [
+    { "room": "workshop", "name": "near receiver 1", "x": 0.5, "z": 0.5 },
+    { "room": "workshop", "name": "between receiver 1 and receiver 2", "x": 3, "z": 0.5 },
+    { "room": "workshop", "name": "near receiver 2", "x": 5.5, "z": 0.5 },
+    { "room": "workshop", "name": "middle of the room", "x": 3, "z": 4 },
+    { "room": "workshop", "name": "near receiver 4", "x": 0.5, "z": 7.5 },
+    { "room": "workshop", "name": "between receiver 4 and receiver 3", "x": 3, "z": 7.5 },
+    { "room": "workshop", "name": "near receiver 3", "x": 5.5, "z": 7.5 }
+  ]
+}

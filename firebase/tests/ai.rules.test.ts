@@ -1,7 +1,7 @@
 // The AI assistant's account (ADR 0010): what it may read and write, and the attacks on it.
 import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
 import { assertFails, assertSucceeds, type RulesTestEnvironment } from "@firebase/rules-unit-testing";
-import { collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
+import { Timestamp, collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from "firebase/firestore";
 import { BEACON, LOCATION, UID, createEnv, modular, resetData } from "./helpers";
 
 let env: RulesTestEnvironment;
@@ -167,6 +167,14 @@ describe("chat", () => {
     await assertFails(setDoc(doc(db, message(UID.employee, "reply-q1")), answer("q1", { text: "x".repeat(2001) })));
     await assertFails(setDoc(doc(db, message(UID.employee, "reply-q1")), answer("q1", { createdAt: new Date(2020, 0, 1) })));
     await assertFails(setDoc(doc(db, message(UID.employee, "reply-q1")), answer("q1", { verdict: "good" })));
+  });
+
+  it("lets only the assistant watch every chat for new questions", async () => {
+    const recent = (uid: string) => query(collectionGroup(as(uid), "messages"), where("createdAt", ">", Timestamp.fromMillis(0)));
+    await assertSucceeds(getDocs(recent(AI)));
+    await assertFails(getDocs(recent(UID.admin)));
+    await assertFails(getDocs(recent(UID.employee)));
+    await assertFails(getDocs(query(collectionGroup(signedOut(), "messages"))));
   });
 
   it("lets nobody edit or delete a message", async () => {

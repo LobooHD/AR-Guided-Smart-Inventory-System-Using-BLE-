@@ -93,6 +93,45 @@ jobs:
       - name: Audit dependencies
         run: npm audit --audit-level=high
 
+  ai-service:
+    name: AI assistant service
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ai/service
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ai/service/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      # With a stand-in model and store; its database access is covered by the Firestore rules job.
+      - run: npm test
+      - name: Audit dependencies
+        run: npm audit --audit-level=high
+
+  receivers-service:
+    name: Receivers locating service
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: receivers/service
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: receivers/service/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Audit dependencies
+        run: npm audit --audit-level=high
+
   android-plugin:
     name: Android native plugin
     runs-on: ubuntu-latest

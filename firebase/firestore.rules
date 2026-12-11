@@ -403,5 +403,12 @@ service cloud.firestore {
           && request.resource.data.createdAt == request.time;
       allow update, delete: if false;
     }
+
+    // The assistant watches for new questions across every chat with one collection-group query.
+    // This grants it nothing beyond the read it already has on each chat, and grants nobody else
+    // anything: the group is named "messages", so the rule is limited to the assistant.
+    match /{path=**}/messages/{messageId} {
+      allow read: if isAi();
+    }
   }
 }
