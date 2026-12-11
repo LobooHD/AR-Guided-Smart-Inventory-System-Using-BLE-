@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Replies, type ToolRecord, answerQuestion, chosenTool, requestFor, sentenceFor } from "./answer.ts";
+import { Replies, type ToolRecord, answerQuestion, choiceFrom, requestFor, sentenceFor, whichSentence } from "./answer.ts";
 import type { ChatAnswer } from "./llm.ts";
 import { memoryLogger } from "./log.ts";
 import { FreshMs, parsePlaces } from "./places.ts";
@@ -27,20 +27,54 @@ describe("requestFor", () => {
   });
 });
 
-describe("chosenTool", () => {
+describe("choiceFrom", () => {
+  const which = (ids: unknown) => ({ name: "which_tool", arguments: JSON.stringify({ equipmentIds: ids }) });
   it("takes one where_is call for a real id", () => {
-    expect(chosenTool(reply([call("eq-2")]), tools)?.id).toBe("eq-2");
+    expect(choiceFrom(reply([call("eq-2")]), tools)).toEqual({ kind: "tools", tools: [tools[1]] });
+  });
+  it("takes several where_is calls, in order, each tool once", () => {
+    const choice = choiceFrom(reply([call("eq-2"), call("eq-1"), call("eq-2")]), tools);
+    expect(choice.kind === "tools" && choice.tools.map((t) => t.id)).toEqual(["eq-2", "eq-1"]);
+  });
+  it("takes at most three tools", () => {
+    const many = [1, 2, 3, 4].map((n) => tool({ id: `t${n}`, name: `T${n}` }));
+    expect(choiceFrom(reply(many.slice(0, 3).map((t) => call(t.id))), many).kind).toBe("tools");
+    expect(choiceFrom(reply(many.map((t) => call(t.id))), many).kind).toBe("none");
+  });
+  it("takes a which_tool call naming two to four real tools", () => {
+    const choice = choiceFrom(reply([which(["eq-1", "eq-2"])]), tools);
+    expect(choice.kind === "which" && choice.tools.map((t) => t.id)).toEqual(["eq-1", "eq-2"]);
+    const many = [1, 2, 3, 4, 5].map((n) => tool({ id: `t${n}`, name: `T${n}` }));
+    expect(choiceFrom(reply([which(["t1", "t2", "t3", "t4"])]), many).kind).toBe("which");
+    expect(choiceFrom(reply([which(["t1", "t2", "t3", "t4", "t5"])]), many).kind).toBe("none");
+  });
+  it("takes not_in_inventory, with or without arguments", () => {
+    expect(choiceFrom(reply([{ name: "not_in_inventory", arguments: "{}" }]), tools)).toEqual({ kind: "not-in-inventory" });
+    expect(choiceFrom(reply([{ name: "not_in_inventory", arguments: "" }]), tools)).toEqual({ kind: "not-in-inventory" });
   });
   it.each([
     ["no call", reply([])],
-    ["two calls", reply([call("eq-1"), call("eq-2")])],
     ["another function", reply([call("eq-1", "delete_tool")])],
     ["an unknown id", reply([call("eq-9")])],
+    ["one unknown id among real ones", reply([call("eq-1"), call("eq-9")])],
     ["an id that is not text", reply([call(1)])],
     ["arguments that are not JSON", reply([{ name: "where_is", arguments: "{eq-1" }])],
-    ["empty arguments", reply([{ name: "where_is", arguments: "null" }])],
-  ])("refuses %s", (_name, answer) => {
-    expect(chosenTool(answer, tools)).toBeNull();
+    ["null arguments", reply([{ name: "where_is", arguments: "null" }])],
+    ["where_is mixed with another function", reply([call("eq-1"), { name: "not_in_inventory", arguments: "{}" }])],
+    ["two not_in_inventory calls", reply([{ name: "not_in_inventory", arguments: "{}" }, { name: "not_in_inventory", arguments: "{}" }])],
+    ["which_tool with one tool", reply([which(["eq-1"])])],
+    ["which_tool with the same tool twice", reply([which(["eq-1", "eq-1"])])],
+    ["which_tool with an unknown id", reply([which(["eq-1", "eq-9"])])],
+    ["which_tool without a list", reply([which("eq-1")])],
+  ])("does nothing for %s", (_name, answer) => {
+    expect(choiceFrom(answer, tools)).toEqual({ kind: "none" });
+  });
+});
+
+describe("whichSentence", () => {
+  it("lists the inventory's own names", () => {
+    expect(whichSentence(tools)).toBe("Which one do you mean: the Torque Wrench or the Pipe Wrench? Ask again with its name.");
+    expect(whichSentence([...tools, tool({ id: "eq-3", name: "Gauge" })])).toBe("Which one do you mean: the Torque Wrench, the Pipe Wrench or the Gauge? Ask again with its name.");
   });
 });
 
@@ -74,12 +108,23 @@ describe("answerQuestion", () => {
   it("answers from the template, whatever text the model adds", async () => {
     const d = deps(async () => reply([call("eq-1")], "It is on the roof at 9.9, 9.9."));
     expect(await answerQuestion("Where is the torque wrench?", tools, d)).toBe(sentenceFor(tool(), places, now));
-    expect(d.log.lines[0]).toMatchObject({ kind: "model-choice", tool: "eq-1", calls: 1 });
+    expect(d.log.lines[0]).toMatchObject({ kind: "model-choice", choice: "tools", tools: ["eq-1"], calls: 1 });
   });
   it("never passes on the model's own text", async () => {
     const d = deps(async () => reply([], "The wrench is in the car park."));
     expect(await answerQuestion("Tell me a joke", tools, d)).toBe(Replies.notUnderstood);
-    expect(d.log.lines[0]).toMatchObject({ tool: null, calls: 0 });
+    expect(d.log.lines[0]).toMatchObject({ choice: "none", tools: [], calls: 0 });
+  });
+  it("answers for each tool asked about, one line each", async () => {
+    const d = deps(async () => reply([call("eq-1"), call("eq-2")]));
+    expect(await answerQuestion("Where are both wrenches?", tools, d)).toBe(`${sentenceFor(tool(), places, now)}\nI have no position for the Pipe Wrench yet.`);
+  });
+  it("asks which tool is meant, and says when a tool is not in the inventory", async () => {
+    const which = deps(async () => reply([{ name: "which_tool", arguments: '{"equipmentIds":["eq-1","eq-2"]}' }]));
+    expect(await answerQuestion("Where is the wrench?", tools, which)).toBe(whichSentence(tools));
+    expect(which.log.lines[0]).toMatchObject({ choice: "which", tools: ["eq-1", "eq-2"] });
+    const missing = deps(async () => reply([{ name: "not_in_inventory", arguments: "{}" }]));
+    expect(await answerQuestion("Where is the drill?", tools, missing)).toBe(Replies.notInInventory);
   });
   it("says the model is down when it fails, and logs why", async () => {
     const d = deps(async () => { throw new Error("no answer within 1000 ms"); });

@@ -4,8 +4,10 @@ The assistant (`ai/service`, ADR 0010) answers chat questions from the database 
 this PC. Stage 2 answers one kind of question: roughly where a tool is, as one of the room's fixed
 place names. It never gives coordinates; the AR view does the exact finding.
 
-Status: the loop, the rules and the sign-in were run end to end against the Firebase emulators with
-a stand-in model on 2026-12-11. **Not yet run with the real model or the real project.**
+Status: run on the PC on 2026-12-11 with the real model (Qwen3.8 27B) against the Firebase
+emulators and the dashboard: 28 questions, replies in about 0.7 s (median), no coordinates and no
+unlisted place names in any reply. **Not yet run against the real Firebase project or real receiver
+positions.** Results: `docs/research/2026-12-11-ai-service-first-run.md`.
 
 ## What it needs
 
@@ -28,6 +30,13 @@ a stand-in model on 2026-12-11. **Not yet run with the real model or the real pr
 | `GP_FIREBASE_EMULATOR_HOST`, `GP_FIRESTORE_EMULATOR_PORT`, `GP_AUTH_EMULATOR_PORT` | Optional, to use the emulators. The Firestore emulator and the model server both default to port 8080, so move one of them |
 | `GP_AI_PLACES`, `GP_AI_LOG`, `GP_AI_HEARTBEAT_MS` | Optional. Default `places.json`, `logs/ai-service.jsonl`, 30000 |
 
+## Trying it on the emulators
+
+The Firebase emulators need Java 21 or newer. If `java -version` shows an older one, use the same
+Java `start-firebase.cmd` uses (Android Studio's). The Firestore emulator takes port 8080, so run
+the model server on another port (for example `--port 8081`) and set
+`GP_AI_LLM_URL=http://127.0.0.1:8081`.
+
 ## Run
 
 ```
@@ -42,12 +51,18 @@ and picks up questions from the last 10 minutes when it starts. Ctrl+C stops it.
 
 ## How an answer is made
 
-The model only picks which tool the question is about. The sentence is built by code from the
-tool's record and its measured position, so the model can't invent a place, a holder or a
-condition. If the model names no tool, the person gets a fixed "ask me where a tool is" reply.
+The model only chooses one of three functions; every word of the reply is built by code from the
+tool's record and its measured position, so the model can't invent a place, a holder or a condition.
+
+- `where_is` for a tool, once per tool for up to three tools: one sentence each.
+- `which_tool` when the question fits several tools ("the wrench"): the reply asks which one, by name.
+- `not_in_inventory` when no tool matches: the reply says so.
+- No function, an unknown function, an unknown id or a mix: a fixed "ask me where a tool is" reply.
+
+The chat has no memory yet: each question is answered on its own.
 
 ## The log
 
 One JSON line per event in `logs/ai-service.jsonl`: `start`, `question` (its length, never its
-text), `model-choice` (tool id, milliseconds), `answered`, `model-error`, `question-error`,
+text), `model-choice` (what was chosen, tool ids, milliseconds), `answered`, `model-error`, `question-error`,
 `heartbeat-error`, `stop`. Fields named like keys or passwords are never written.

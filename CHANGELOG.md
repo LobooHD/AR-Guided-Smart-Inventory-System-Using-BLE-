@@ -16,6 +16,9 @@ on a tool's page the beacon's signal finishes the last metre.
 (supersedes ADR 0002).
 
 ### Added
+- AI assistant: answers for up to three tools in one question, asks "which one do you mean" when a
+  question fits several tools, and says when a tool is not in the inventory (65 tests). First run
+  with the real model: `docs/research/2026-12-11-ai-service-first-run.md`.
 - Dashboard: an Assistant page. It shows whether the AI on the PC is running (from its heartbeat;
   "Not running" after 90 seconds of silence) and a private chat where a technician asks where a
   tool is and reads the answer. 14 new tests (146 in all).
