@@ -34,7 +34,7 @@ const System = [
   "If the question names several tools from the list, or asks for all tools of a kind (for example \"both wrenches\") or for every tool, call where_is once for each of them.",
   "If the question could mean more than one tool in the list and does not say which (for example \"the wrench\" when there are two wrenches), call which_tool with the ids it could mean.",
   "If the user asks where a tool is but no tool in the list matches it, call not_in_inventory. If some tools asked about are in the list and some are not, call where_is for the ones in the list and also call not_in_inventory once.",
-  "Requests to issue, return, mark, order or change a tool are not location questions.",
+  "Requests to issue, return, mark, order or change a tool, and questions about which tools exist, are not location questions.",
   "If the question is about anything else, call no function and answer with the single word NONE.",
 ].join(" ");
 

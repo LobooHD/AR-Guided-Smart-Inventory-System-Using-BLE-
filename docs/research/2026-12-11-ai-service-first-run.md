@@ -86,3 +86,18 @@ model down a question gets the "not responding" reply in 67 ms and the service r
 restart when the model is back.
 
 **These last changes are covered by unit tests (71) but not yet rerun with the real model.**
+
+## Third run, same day (commit `7bf7f65`)
+
+Same 47 questions. Right tool or tools 22 of 22, "which one?" 3 of 3, "not in the inventory" 6 of 6,
+correct refusals 7 of 8, no coordinates or unlisted places. Median 650 ms, slowest 2557 ms.
+
+- All six findings of the second run are fixed, including the two that depend on the model
+  ("where are both wrenches" answers for both; "Issue the toolbox to me" is refused again).
+- After a restart no old question reached the model; a new question right after took 700 ms.
+- With the model stopped, `aiStatus` went to `degraded` within 26 s and back to `ready` at the next
+  heartbeat once it returned. llama-server's `/health` answers without the key, 503 while the model
+  loads and 200 when it is ready.
+- Still wrong: "Which tools do you have?" got "Ask about up to three tools at a time." instead of the
+  help reply. The instructions were changed after this run to say such questions are not location
+  questions. **Not rerun with the real model.**
