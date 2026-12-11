@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FreshMs, MinConfidence, nearestPlace, parsePlaces, whereabouts } from "./places.ts";
+import { FreshMs, MinConfidence, nearestPlace, parsePlaces, placesFromRoom, whereabouts } from "./places.ts";
 
 const places = parsePlaces({
   places: [
@@ -70,5 +70,51 @@ describe("whereabouts", () => {
     expect(whereabouts(null, places, 0)).toEqual({ kind: "unknown" });
     expect(whereabouts(at(NaN, 4), places, 0)).toEqual({ kind: "unknown" });
     expect(whereabouts(at(3, Infinity), places, 0)).toEqual({ kind: "unknown" });
+  });
+});
+
+describe("placesFromRoom", () => {
+  // A room about the size of Salem's, with receivers near the corners (example numbers).
+  const room = {
+    id: "workshop",
+    bounds: { minX: 0, maxX: 3.89, minZ: 0, maxZ: 6.43 },
+    receivers: [{ id: "r1", x: 3.59, z: 0 }, { id: "r2", x: 0.55, z: 0 }, { id: "r3", x: 0, z: 5.93 }, { id: "r4", x: 3.89, z: 6.01 }],
+  };
+  it("gives exactly Salem's nine names", () => {
+    expect(placesFromRoom(room).map((p) => p.name)).toEqual([
+      "middle of the room",
+      "on the wall between receiver 1 and receiver 2",
+      "on the wall between receiver 2 and receiver 3",
+      "on the wall between receiver 3 and receiver 4",
+      "on the wall between receiver 4 and receiver 1",
+      "in the corner by receiver 1",
+      "in the corner by receiver 2",
+      "in the corner by receiver 3",
+      "in the corner by receiver 4",
+    ]);
+  });
+  it("puts the middle in the box's centre, corners at the receivers and walls halfway between", () => {
+    const at = (name: string) => placesFromRoom(room).find((p) => p.name === name)!;
+    expect(at("middle of the room")).toMatchObject({ room: "workshop", x: 1.945, z: 3.215 });
+    expect(at("in the corner by receiver 3")).toMatchObject({ x: 0, z: 5.93 });
+    expect(at("on the wall between receiver 1 and receiver 2")).toMatchObject({ x: 2.07, z: 0 });
+    expect(at("on the wall between receiver 4 and receiver 1").x).toBeCloseTo(3.74);
+    expect(at("on the wall between receiver 4 and receiver 1").z).toBeCloseTo(3.005);
+  });
+  it("names a spot by the nearest of them", () => {
+    const places = placesFromRoom(room);
+    expect(nearestPlace({ room: "workshop", x: 2, z: 3 }, places)?.name).toBe("middle of the room");
+    expect(nearestPlace({ room: "workshop", x: 0.2, z: 5.5 }, places)?.name).toBe("in the corner by receiver 3");
+    expect(nearestPlace({ room: "workshop", x: 2, z: 6.3 }, places)?.name).toBe("on the wall between receiver 3 and receiver 4");
+  });
+  it("leaves out what the room does not have", () => {
+    const two = placesFromRoom({ ...room, receivers: [{ id: "r1", x: 3, z: 0 }, { id: "receiver-2", x: 0, z: 0 }, { id: "r9", x: 1, z: 1 }, { id: "door", x: 1, z: 1 }] });
+    expect(two.map((p) => p.name)).toEqual(["middle of the room", "on the wall between receiver 1 and receiver 2", "in the corner by receiver 1", "in the corner by receiver 2"]);
+    expect(placesFromRoom({ ...room, receivers: [] }).map((p) => p.name)).toEqual(["middle of the room"]);
+    expect(placesFromRoom({ ...room, bounds: { minX: NaN, maxX: 1, minZ: 0, maxZ: 1 }, receivers: [] })).toEqual([]);
+  });
+  it("takes the first of two receivers with the same number", () => {
+    const places = placesFromRoom({ ...room, receivers: [{ id: "r1", x: 1, z: 1 }, { id: "r01", x: 9, z: 9 }] });
+    expect(places.find((p) => p.name === "in the corner by receiver 1")).toMatchObject({ x: 1, z: 1 });
   });
 });

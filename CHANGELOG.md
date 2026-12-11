@@ -16,6 +16,9 @@ on a tool's page the beacon's signal finishes the last metre.
 (supersedes ADR 0002).
 
 ### Added
+- AI assistant: Salem's nine place names (middle of the room, four walls, four corners) are built
+  from each room's plan in the database, so no places file is needed and the names follow the
+  receivers if they move. `GP_AI_PLACES` still overrides them (79 service tests).
 - AI assistant, after the second run with the real model: a restart no longer sends answered
   questions to the model again; the heartbeat says `degraded` when the model is down and the
   dashboard shows "Model not responding"; a question about a real tool and a missing one answers

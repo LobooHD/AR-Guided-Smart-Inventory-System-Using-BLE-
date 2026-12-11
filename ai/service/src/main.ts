@@ -10,16 +10,16 @@ import { createService } from "./service.ts";
 
 async function main(): Promise<void> {
   const config = configFrom(process.env);
-  const places = parsePlaces(JSON.parse(readFileSync(config.placesPath, "utf8")));
+  const places = config.placesPath ? parsePlaces(JSON.parse(readFileSync(config.placesPath, "utf8"))) : null;
   const log = fileLogger(config.logPath, new Date().toISOString().replace(/[:.]/g, "-"));
-  log.event("start", { model: config.llm.model, places: places.length });
+  log.event("start", { model: config.llm.model, places: places ? places.length : "from the room plans" });
 
   const { store, listen } = await connect(config);
   const service = createService({ store, ask: (request) => chat(config.llm, request), modelUp: () => modelUp(config.llm), places, log, now: Date.now });
   await service.beat("ready");
   const timer = setInterval(() => void service.beat("ready"), config.heartbeatMs);
   const stopListening = listen(service.submit, (error) => log.event("listen-error", { error: String(error) }));
-  console.log(`AI assistant running with ${places.length} place names. Log: ${config.logPath}. Ctrl+C stops it.`);
+  console.log(`AI assistant running, place names ${places ? `from ${config.placesPath}` : "from the room plans"}. Log: ${config.logPath}. Ctrl+C stops it.`);
 
   const stop = async () => {
     clearInterval(timer);

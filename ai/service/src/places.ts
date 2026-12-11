@@ -1,6 +1,7 @@
 // Turns a tool's measured position into one of the room's fixed place names. The assistant
 // only ever says one of these names (Salem, 2026-12-11): it points the technician at an area
-// and the AR does the exact finding. The names and their anchor points come from places.json.
+// and the AR does the exact finding. The names are built from each room's plan (placesFromRoom);
+// a places.json file, when given, replaces them.
 
 export type Place = { room: string; name: string; x: number; z: number };
 
@@ -54,4 +55,35 @@ export function whereabouts(position: Position | null, places: readonly Place[],
   const fresh = nowMs - position.atMs <= FreshMs;
   const place = position.confidence >= MinConfidence ? nearestPlace(position, places) : null;
   return place ? { kind: "place", place: place.name, fresh } : { kind: "room-only", room: position.room, fresh };
+}
+
+export type Room = { id: string; bounds: { minX: number; maxX: number; minZ: number; maxZ: number }; receivers: { id: string; x: number; z: number }[] };
+
+/** The walls Salem named (2026-12-11), by the receivers at their ends. */
+const Walls: readonly [number, number][] = [[1, 2], [2, 3], [3, 4], [4, 1]];
+
+/**
+ * The nine fixed place names (Salem, 2026-12-11), placed from the room's own plan: the middle of
+ * its box, each receiver numbered 1 to 4 for a corner, and the point halfway between two
+ * receivers for the wall between them. A receiver the room doesn't have gives no place.
+ */
+export function placesFromRoom(room: Room): Place[] {
+  const { minX, maxX, minZ, maxZ } = room.bounds;
+  const places: Place[] = [];
+  if ([minX, maxX, minZ, maxZ].every(Number.isFinite)) places.push({ room: room.id, name: "middle of the room", x: (minX + maxX) / 2, z: (minZ + maxZ) / 2 });
+  const byNumber = new Map<number, { x: number; z: number }>();
+  for (const r of room.receivers) {
+    const n = Number(/^\D*(\d+)$/.exec(r.id)?.[1]);
+    if (n >= 1 && n <= 4 && Number.isFinite(r.x) && Number.isFinite(r.z) && !byNumber.has(n)) byNumber.set(n, r);
+  }
+  for (const [a, b] of Walls) {
+    const from = byNumber.get(a);
+    const to = byNumber.get(b);
+    if (from && to) places.push({ room: room.id, name: `on the wall between receiver ${a} and receiver ${b}`, x: (from.x + to.x) / 2, z: (from.z + to.z) / 2 });
+  }
+  for (const n of [1, 2, 3, 4]) {
+    const at = byNumber.get(n);
+    if (at) places.push({ room: room.id, name: `in the corner by receiver ${n}`, x: at.x, z: at.z });
+  }
+  return places;
 }

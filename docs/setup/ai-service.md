@@ -15,9 +15,11 @@ positions.** Results: `docs/research/2026-12-11-ai-service-first-run.md`.
 - The assistant's account. The seed creates it with the fixed uid `ai-assistant`
   (`cd firebase && npm run seed`; on a real project set `SEED_AI_PASSWORD` first). The account has
   no profile on purpose, so the rules refuse it everything except what is listed for it.
-- `ai/service/places.json`: copy `places.example.json` and put in the room's place names with a
-  point (x, z in metres, the same frame as the room's receivers) for each. The assistant answers
-  with the name whose point is nearest to the tool.
+- Nothing for the place names. The assistant builds Salem's nine names (2026-12-11) from each room's
+  plan in `rooms/{id}`, which the locating service writes: "middle of the room" at the centre of the
+  room's box, "in the corner by receiver N" at receivers 1 to 4, and "on the wall between receiver A
+  and receiver B" halfway between the two. It answers with the name whose point is nearest to the
+  tool. To use other names or points, set `GP_AI_PLACES` to a file like `places.example.json`.
 
 ## Settings (environment variables, never a file in git)
 
@@ -28,7 +30,8 @@ positions.** Results: `docs/research/2026-12-11-ai-service-first-run.md`.
 | `LLAMA_API_KEY` | The model server's key |
 | `GP_AI_LLM_URL`, `GP_AI_LLM_MODEL` | Optional. Default `http://127.0.0.1:8080`, `qwen3.8-27b`. Another machine is refused |
 | `GP_FIREBASE_EMULATOR_HOST`, `GP_FIRESTORE_EMULATOR_PORT`, `GP_AUTH_EMULATOR_PORT` | Optional, to use the emulators. The Firestore emulator and the model server both default to port 8080, so move one of them |
-| `GP_AI_PLACES`, `GP_AI_LOG`, `GP_AI_HEARTBEAT_MS` | Optional. Default `places.json`, `logs/ai-service.jsonl`, 30000 |
+| `GP_AI_PLACES` | Optional. A places file that replaces the names built from the room plans |
+| `GP_AI_LOG`, `GP_AI_HEARTBEAT_MS` | Optional. Default `logs/ai-service.jsonl`, 30000 |
 
 ## Trying it on the emulators
 

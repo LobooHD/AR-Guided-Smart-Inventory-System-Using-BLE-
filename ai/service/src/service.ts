@@ -4,7 +4,7 @@
 
 import { type Ask, type ToolRecord, answerQuestion } from "./answer.ts";
 import type { Logger } from "./log.ts";
-import type { Place } from "./places.ts";
+import { type Place, type Room, placesFromRoom } from "./places.ts";
 
 export type Question = { uid: string; id: string; text: string };
 /** "degraded": the service is running but the model is not answering. */
@@ -12,6 +12,8 @@ export type State = "ready" | "busy" | "degraded" | "stopping";
 
 export type Store = {
   tools(): Promise<ToolRecord[]>;
+  /** The rooms' plans, as the locating service wrote them. */
+  rooms(): Promise<Room[]>;
   /** Whether the question already has its answer. */
   answered(question: Question): Promise<boolean>;
   /** Writes the one answer to a question. Resolves false if it was already answered. */
@@ -24,7 +26,8 @@ export type ServiceDeps = {
   ask: Ask;
   /** Whether the model server answers at all. Checked for the heartbeat, so the dashboard doesn't say Ready when it is down. */
   modelUp: () => Promise<boolean>;
-  places: readonly Place[];
+  /** Place names from a places.json file. null: build them from the rooms' plans for each question. */
+  places: readonly Place[] | null;
   log: Logger;
   now: () => number;
 };
@@ -58,8 +61,9 @@ export function createService(deps: ServiceDeps) {
         deps.log.event("already-answered", { question: question.id });
         return;
       }
+      const places = deps.places ?? (await deps.store.rooms()).flatMap(placesFromRoom);
       const text = await answerQuestion(question.text, await deps.store.tools(), {
-        ask: deps.ask, places: deps.places, nowMs: deps.now(), log: deps.log,
+        ask: deps.ask, places, nowMs: deps.now(), log: deps.log,
       });
       const written = await deps.store.reply(question, text);
       deps.log.event(written ? "answered" : "already-answered", { question: question.id, ms: deps.now() - started, chars: text.length });
