@@ -139,6 +139,8 @@ This is what the AR arrows point at.
 
 The AI assistant's heartbeat (ADR 0010). One document, written only by the assistant's own account
 (fixed uid `ai-assistant`, which has no `users` profile and so can't issue, return or edit a tool).
+That account reads only `equipment` and `locations`: it answers "where is this tool" with the name
+of the tool's `locationId` place and never reads `toolPositions` or `rooms`.
 
 | Field | Type | Notes |
 |---|---|---|

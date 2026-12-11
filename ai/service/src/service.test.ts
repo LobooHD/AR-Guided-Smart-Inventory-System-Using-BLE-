@@ -1,18 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { Replies, type ToolRecord } from "./answer.ts";
 import { configFrom } from "./config.ts";
-import { roomFrom, toolFrom } from "./firestore-store.ts";
+import { toolFrom } from "./firestore-store.ts";
 import type { ChatAnswer } from "./llm.ts";
 import { memoryLogger } from "./log.ts";
-import { parsePlaces, placesFromRoom } from "./places.ts";
 import { type Question, type State, createService } from "./service.ts";
 
-const places = parsePlaces({ places: [{ room: "workshop", name: "middle of the room", x: 3, z: 4 }] });
-const wrench: ToolRecord = { id: "eq-1", name: "Wrench", status: "available", holderName: null, position: { room: "workshop", x: 3, z: 4, confidence: 1, atMs: 0 } };
+const wrench: ToolRecord = { id: "eq-1", name: "Wrench", status: "available", holderName: null, place: "middle of the room" };
 const pick = (id: string): ChatAnswer => ({ text: "", toolCalls: [{ name: "where_is", arguments: JSON.stringify({ equipmentId: id }) }], finishReason: "tool_calls", promptTokens: 0, completionTokens: 0, ms: 1 });
 const q = (id: string, uid = "u1"): Question => ({ uid, id, text: "Where is the wrench?" });
 
-function setup(options: { ask?: () => Promise<ChatAnswer>; failReply?: boolean; failBeat?: boolean; failTools?: boolean; fromRooms?: boolean; modelUp?: () => Promise<boolean>; answered?: string[] } = {}) {
+function setup(options: { ask?: () => Promise<ChatAnswer>; failReply?: boolean; failBeat?: boolean; failTools?: boolean; modelUp?: () => Promise<boolean>; answered?: string[] } = {}) {
   const replies: { key: string; text: string }[] = [];
   const beats: State[] = [];
   let asked = 0;
@@ -20,7 +18,7 @@ function setup(options: { ask?: () => Promise<ChatAnswer>; failReply?: boolean; 
   let mostActive = 0;
   const log = memoryLogger();
   const service = createService({
-    places: options.fromRooms ? null : places, log, now: () => 0,
+    log, now: () => 0,
     modelUp: options.modelUp ?? (async () => true),
     ask: async () => {
       asked++;
@@ -32,7 +30,6 @@ function setup(options: { ask?: () => Promise<ChatAnswer>; failReply?: boolean; 
     },
     store: {
       async tools() { if (options.failTools) throw new Error("offline"); return [wrench]; },
-      async rooms() { return [{ id: "workshop", bounds: { minX: 0, maxX: 6, minZ: 0, maxZ: 8 }, receivers: [{ id: "r1", x: 3, z: 4.2 }] }]; },
       async answered(question) { return (options.answered ?? []).includes(question.id); },
       async reply(question, text) {
         if (options.failReply) throw new Error("permission-denied");
@@ -52,7 +49,7 @@ describe("service loop", () => {
     const s = setup();
     s.service.submit(q("q1"));
     await s.service.idle();
-    expect(s.replies).toEqual([{ key: "u1/q1", text: "The Wrench is in this area: middle of the room. Use the AR view to find the exact spot." }]);
+    expect(s.replies).toEqual([{ key: "u1/q1", text: "The Wrench is kept here: middle of the room. Use the AR view to find the exact spot." }]);
     expect(s.beats).toEqual(["busy", "ready"]);
     expect(s.log.lines.map((l) => l.kind)).toEqual(["question", "model-choice", "answered"]);
   });
@@ -141,12 +138,6 @@ describe("service loop", () => {
     await s.service.beat("ready");
     expect(s.beats).toEqual(["busy", "stopping", "degraded"]);
   });
-  it("builds the place names from the room plan when no places file is given", async () => {
-    const s = setup({ fromRooms: true });
-    s.service.submit(q("q1"));
-    await s.service.idle();
-    expect(s.replies[0]?.text).toBe("The Wrench is in this area: middle of the room. Use the AR view to find the exact spot.");
-  });
   it("logs how long a question is, never what it says", async () => {
     const s = setup();
     s.service.submit(q("q1"));
@@ -156,30 +147,16 @@ describe("service loop", () => {
   });
 });
 
-describe("roomFrom", () => {
-  it("reads a room plan and drops broken receivers", () => {
-    expect(roomFrom("workshop", { bounds: { minX: 0, maxX: 4, minZ: 0, maxZ: 6 }, receivers: [{ id: "r1", x: 1, z: 2 }, { id: 2, x: 1, z: 2 }, { id: "r3", x: "1", z: 2 }, null] })).toEqual({
-      id: "workshop", bounds: { minX: 0, maxX: 4, minZ: 0, maxZ: 6 }, receivers: [{ id: "r1", x: 1, z: 2 }],
-    });
-    expect(roomFrom("w", { bounds: { minX: 0, maxX: 4, minZ: 0, maxZ: 6 } })?.receivers).toEqual([]);
-  });
-  it("refuses a room without a usable box", () => {
-    expect(roomFrom("w", {})).toBeNull();
-    expect(roomFrom("w", { bounds: { minX: 0, maxX: "4", minZ: 0, maxZ: 6 } })).toBeNull();
-  });
-});
-
 describe("toolFrom", () => {
-  it("joins a tool with its position", () => {
-    expect(toolFrom("eq-1", { name: " Wrench ", status: "issued", holderName: "Dana" }, { room: "workshop", kind: "tool", x: 1, z: 2, confidence: 0.5 })).toEqual({
-      id: "eq-1", name: "Wrench", status: "issued", holderName: "Dana", position: { room: "workshop", x: 1, z: 2, confidence: 0.5, atMs: 0 },
+  it("joins a tool with its place's name", () => {
+    expect(toolFrom("eq-1", { name: " Wrench ", status: "issued", holderName: "Dana" }, " middle of the room ")).toEqual({
+      id: "eq-1", name: "Wrench", status: "issued", holderName: "Dana", place: "middle of the room",
     });
   });
-  it("drops a person's position and broken fields", () => {
-    expect(toolFrom("eq-1", {}, { room: "workshop", kind: "person", x: 1, z: 2 })).toEqual({ id: "eq-1", name: "eq-1", status: "available", holderName: null, position: null });
-    expect(toolFrom("eq-1", { name: 7, holderName: 3 }, { room: "workshop", x: "1", z: 2 }).position).toBeNull();
-    expect(toolFrom("eq-1", {}, undefined).position).toBeNull();
-    expect(toolFrom("eq-1", {}, { room: "w", x: 1, z: 2 }).position?.confidence).toBe(0);
+  it("treats a missing or broken place and fields as not set", () => {
+    expect(toolFrom("eq-1", {}, undefined)).toEqual({ id: "eq-1", name: "eq-1", status: "available", holderName: null, place: null });
+    expect(toolFrom("eq-1", { name: 7, holderName: 3 }, 5).place).toBeNull();
+    expect(toolFrom("eq-1", {}, "  ").place).toBeNull();
   });
 });
 
@@ -190,8 +167,6 @@ describe("configFrom", () => {
     expect(c.llm.baseUrl).toBe("http://127.0.0.1:8080");
     expect(c.firebase.authDomain).toBe("demo-gp.firebaseapp.com");
     expect(c.heartbeatMs).toBe(30_000);
-    expect(c.placesPath).toBeUndefined();
-    expect(configFrom({ ...env, GP_AI_PLACES: "places.json" }).placesPath).toBe("places.json");
     expect(c.emulator).toBeUndefined();
   });
   it("reads the emulator's address and ports", () => {

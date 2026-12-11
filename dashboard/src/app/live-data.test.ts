@@ -23,6 +23,7 @@ function fakeRepos() {
     },
     watchNotes: none,
     forceReturn: async () => undefined,
+    setPlace: async () => undefined,
     changeCondition: async () => undefined,
     addNote: async () => undefined,
   };

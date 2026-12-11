@@ -16,6 +16,12 @@ on a tool's page the beacon's signal finishes the last metre.
 (supersedes ADR 0002).
 
 ### Added
+- AI assistant: answers "where is this tool" with the place assigned to the tool, not a tracked
+  position (Salem's decision, 2026-12-11). It no longer reads the receivers' positions, room plans
+  or beacon links, and the rules no longer let it. This replaces the place names built from room
+  plans and the `places.json` file, both removed before release.
+- Dashboard: admins assign a tool to a place from the tool's panel ("Kept in"). The list offers the
+  nine fixed places and creates one the first time it is used.
 - AI assistant: Salem's nine place names (middle of the room, four walls, four corners) are built
   from each room's plan in the database, so no places file is needed and the names follow the
   receivers if they move. `GP_AI_PLACES` still overrides them (79 service tests).

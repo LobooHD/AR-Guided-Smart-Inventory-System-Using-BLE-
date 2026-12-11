@@ -2,15 +2,11 @@ import { describe, expect, it } from "vitest";
 import { Replies, type ToolRecord, answerQuestion, choiceFrom, requestFor, sentenceFor, whichSentence } from "./answer.ts";
 import type { ChatAnswer } from "./llm.ts";
 import { memoryLogger } from "./log.ts";
-import { FreshMs, parsePlaces } from "./places.ts";
 
-const places = parsePlaces({ places: [{ room: "workshop", name: "between receiver 4 and receiver 3", x: 3, z: 8 }, { room: "workshop", name: "middle of the room", x: 3, z: 4 }] });
-const now = 10_000_000;
 const tool = (more: Partial<ToolRecord> = {}): ToolRecord => ({
-  id: "eq-1", name: "Torque Wrench", status: "available", holderName: null,
-  position: { room: "workshop", x: 3, z: 4.2, confidence: 0.9, atMs: now - 1000 }, ...more,
+  id: "eq-1", name: "Torque Wrench", status: "available", holderName: null, place: "in the corner by receiver 4", ...more,
 });
-const tools = [tool(), tool({ id: "eq-2", name: "Pipe Wrench", position: null })];
+const tools = [tool(), tool({ id: "eq-2", name: "Pipe Wrench", place: null })];
 const reply = (calls: { name: string; arguments: string }[], text = ""): ChatAnswer => ({ text, toolCalls: calls, finishReason: "stop", promptTokens: 1, completionTokens: 1, ms: 5 });
 const call = (id: unknown, name = "where_is") => ({ name, arguments: JSON.stringify({ equipmentId: id }) });
 
@@ -21,9 +17,9 @@ describe("requestFor", () => {
     expect(request.messages[1]).toEqual({ role: "user", content: "Where is it?" });
     expect(JSON.stringify(request.tools)).toContain('"enum":["eq-1","eq-2"]');
   });
-  it("gives the model no coordinates, place names or holders", () => {
+  it("gives the model no place names or holders", () => {
     const text = JSON.stringify(requestFor("q", [tool({ status: "issued", holderName: "Dana" })]));
-    expect(text).not.toMatch(/4\.2|middle of the room|Dana|workshop"/);
+    expect(text).not.toMatch(/corner by receiver|Dana/);
   });
 });
 
@@ -86,35 +82,25 @@ describe("whichSentence", () => {
 });
 
 describe("sentenceFor", () => {
-  it("names the place for a fresh position", () => {
-    expect(sentenceFor(tool(), places, now)).toBe("The Torque Wrench is in this area: middle of the room. Use the AR view to find the exact spot.");
-  });
-  it("says last seen for an old position", () => {
-    expect(sentenceFor(tool(), places, now + FreshMs)).toBe("The Torque Wrench was last seen a while ago in this area: middle of the room. Use the AR view to find the exact spot.");
+  it("gives the tool's assigned place word for word", () => {
+    expect(sentenceFor(tool())).toBe("The Torque Wrench is kept here: in the corner by receiver 4. Use the AR view to find the exact spot.");
+    expect(sentenceFor(tool({ place: "middle of the room" }))).toContain("is kept here: middle of the room.");
   });
   it("adds who holds an issued tool", () => {
-    expect(sentenceFor(tool({ status: "issued", holderName: "Dana" }), places, now)).toContain("middle of the room. It is issued to Dana. Use");
-    expect(sentenceFor(tool({ status: "issued", holderName: null }), places, now)).toContain("It is issued to someone.");
+    expect(sentenceFor(tool({ status: "issued", holderName: "Dana" }))).toBe("The Torque Wrench is kept here: in the corner by receiver 4. It is issued to Dana right now. Use the AR view to find the exact spot.");
+    expect(sentenceFor(tool({ status: "issued", holderName: null }))).toContain("It is issued to someone right now.");
   });
-  it("only names the room when unsure, and says so when it knows nothing", () => {
-    const unsure = tool({ position: { room: "workshop", x: 3, z: 4, confidence: 0.1, atMs: now } });
-    expect(sentenceFor(unsure, places, now)).toBe("The Torque Wrench is somewhere in the workshop room, but I can't narrow it down. Use the AR view to find the exact spot.");
-    expect(sentenceFor(unsure, places, now + FreshMs + 1)).toBe("The Torque Wrench was last seen somewhere in the workshop room, a while ago.");
-    expect(sentenceFor(tool({ position: null }), places, now)).toBe("I have no position for the Torque Wrench yet.");
-    expect(sentenceFor(tool({ position: null, status: "issued", holderName: "Dana" }), places, now)).toBe("I have no position for the Torque Wrench yet. It is issued to Dana.");
-  });
-  it("never prints a coordinate", () => {
-    for (const t of [tool(), tool({ position: { room: "workshop", x: 3.123, z: 7.456, confidence: 0.2, atMs: 0 } })]) {
-      expect(sentenceFor(t, places, now)).not.toMatch(/\d\.\d/);
-    }
+  it("says so when no place is set", () => {
+    expect(sentenceFor(tool({ place: null }))).toBe("The Torque Wrench has no place set yet.");
+    expect(sentenceFor(tool({ place: null, status: "issued", holderName: "Dana" }))).toBe("The Torque Wrench has no place set yet. It is issued to Dana right now.");
   });
 });
 
 describe("answerQuestion", () => {
-  const deps = (ask: () => Promise<ChatAnswer>) => ({ ask, places, nowMs: now, log: memoryLogger() });
+  const deps = (ask: () => Promise<ChatAnswer>) => ({ ask, log: memoryLogger() });
   it("answers from the template, whatever text the model adds", async () => {
     const d = deps(async () => reply([call("eq-1")], "It is on the roof at 9.9, 9.9."));
-    expect(await answerQuestion("Where is the torque wrench?", tools, d)).toBe(sentenceFor(tool(), places, now));
+    expect(await answerQuestion("Where is the torque wrench?", tools, d)).toBe(sentenceFor(tool()));
     expect(d.log.lines[0]).toMatchObject({ kind: "model-choice", choice: "tools", tools: ["eq-1"], calls: 1 });
   });
   it("never passes on the model's own text", async () => {
@@ -124,11 +110,11 @@ describe("answerQuestion", () => {
   });
   it("answers for each tool asked about, one line each", async () => {
     const d = deps(async () => reply([call("eq-1"), call("eq-2")]));
-    expect(await answerQuestion("Where are both wrenches?", tools, d)).toBe(`${sentenceFor(tool(), places, now)}\nI have no position for the Pipe Wrench yet.`);
+    expect(await answerQuestion("Where are both wrenches?", tools, d)).toBe(`${sentenceFor(tool())}\nThe Pipe Wrench has no place set yet.`);
   });
   it("answers for the real tool and says another is missing, and caps the number of tools", async () => {
     const d = deps(async () => reply([call("eq-1"), { name: "not_in_inventory", arguments: "{}" }]));
-    expect(await answerQuestion("Where are the torque wrench and the hammer?", tools, d)).toBe(`${sentenceFor(tool(), places, now)}\n${Replies.partlyMissing}`);
+    expect(await answerQuestion("Where are the torque wrench and the hammer?", tools, d)).toBe(`${sentenceFor(tool())}\n${Replies.partlyMissing}`);
     const many = [1, 2, 3, 4].map((n) => tool({ id: `t${n}`, name: `T${n}` }));
     expect(await answerQuestion("Where is every tool?", many, deps(async () => reply(many.map((t) => call(t.id)))))).toBe(Replies.tooMany);
   });

@@ -35,13 +35,18 @@ beforeEach(async () => {
 afterAll(async () => { await env.cleanup(); });
 
 describe("what the assistant may read", () => {
-  it("reads tools, beacons, places, positions and rooms", async () => {
+  it("reads tools and the places they are assigned to", async () => {
     await assertSucceeds(getDoc(doc(as(AI), "equipment/available-good")));
     await assertSucceeds(getDocs(collection(as(AI), "equipment")));
-    await assertSucceeds(getDoc(doc(as(AI), `beacons/${BEACON["available-good"]}`)));
     await assertSucceeds(getDoc(doc(as(AI), `locations/${LOCATION}`)));
-    await assertSucceeds(getDoc(doc(as(AI), `toolPositions/${BEACON["available-good"]}`)));
-    await assertSucceeds(getDoc(doc(as(AI), "rooms/workshop")));
+    await assertSucceeds(getDocs(collection(as(AI), "locations")));
+  });
+
+  it("does not read measured positions, room plans or beacon links", async () => {
+    await assertFails(getDoc(doc(as(AI), `toolPositions/${BEACON["available-good"]}`)));
+    await assertFails(getDocs(collection(as(AI), "toolPositions")));
+    await assertFails(getDoc(doc(as(AI), "rooms/workshop")));
+    await assertFails(getDoc(doc(as(AI), `beacons/${BEACON["available-good"]}`)));
   });
 
   it("does not read people's profiles, tracking logs or condition notes", async () => {
@@ -83,6 +88,26 @@ describe("the assistant can't act as a person", () => {
     await assertFails(setDoc(doc(db, "equipment/available-good/conditionNotes/n1"), {
       authorUid: AI, authorName: "AI", condition: "good", message: "fine", createdAt: serverTimestamp(),
     }));
+  });
+});
+
+describe("assigning a tool to a place", () => {
+  const place = { name: "in the corner by receiver 1", zone: "", position: { x: 0, y: 0, z: 0 } };
+  const assign = (uid: string, withPlace: boolean) => {
+    const db = as(uid);
+    const batch = writeBatch(db);
+    if (withPlace) batch.set(doc(db, "locations/place-in-the-corner-by-receiver-1"), place);
+    batch.update(doc(db, "equipment/available-good"), { locationId: "place-in-the-corner-by-receiver-1", updatedAt: serverTimestamp(), updatedBy: uid });
+    return batch.commit();
+  };
+  it("lets an admin create a place and assign a tool to it in one write", async () => {
+    await assertSucceeds(assign(UID.admin, true));
+  });
+  it("refuses a place that does not exist, and anyone who is not an admin", async () => {
+    await assertFails(assign(UID.admin, false));
+    await assertFails(assign(UID.tech, true));
+    await assertFails(assign(UID.employee, true));
+    await assertFails(assign(AI, true));
   });
 });
 

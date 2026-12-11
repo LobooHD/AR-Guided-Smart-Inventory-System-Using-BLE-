@@ -10,45 +10,20 @@ import {
 } from "firebase/firestore";
 import type { ToolRecord } from "./answer.ts";
 import { AiUid, type ServiceConfig, Version } from "./config.ts";
-import type { Position, Room } from "./places.ts";
 import type { Question, State, Store } from "./service.ts";
 
 /** How far back to look for unanswered questions when the service starts. */
 export const CatchUpMs = 10 * 60_000;
 
-/** A tool's record joined with its beacon's position. Fields of the wrong type are treated as missing. */
-export function toolFrom(id: string, data: Record<string, unknown>, position: Record<string, unknown> | undefined): ToolRecord {
-  let where: Position | null = null;
-  if (position && position.kind !== "person" && typeof position.room === "string" && typeof position.x === "number" && typeof position.z === "number") {
-    const at = position.at;
-    where = {
-      room: position.room,
-      x: position.x,
-      z: position.z,
-      confidence: typeof position.confidence === "number" ? position.confidence : 0,
-      atMs: at instanceof Timestamp ? at.toMillis() : 0,
-    };
-  }
+/** A tool's record with the name of the place assigned to it. Fields of the wrong type are treated as missing. */
+export function toolFrom(id: string, data: Record<string, unknown>, placeName: unknown): ToolRecord {
   return {
     id,
     name: typeof data.name === "string" && data.name.trim() !== "" ? data.name.trim() : id,
     status: data.status === "issued" ? "issued" : "available",
     holderName: typeof data.holderName === "string" ? data.holderName : null,
-    position: where,
+    place: typeof placeName === "string" && placeName.trim() !== "" ? placeName.trim() : null,
   };
-}
-
-/** A room's plan, or null when its box can't be read. */
-export function roomFrom(id: string, data: Record<string, unknown>): Room | null {
-  const b = (typeof data.bounds === "object" && data.bounds !== null ? data.bounds : {}) as Record<string, unknown>;
-  const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : NaN);
-  const bounds = { minX: n(b.minX), maxX: n(b.maxX), minZ: n(b.minZ), maxZ: n(b.maxZ) };
-  if (!Object.values(bounds).every(Number.isFinite)) return null;
-  const receivers = (Array.isArray(data.receivers) ? data.receivers : [])
-    .filter((r): r is Record<string, unknown> => typeof r === "object" && r !== null)
-    .filter((r) => typeof r.id === "string" && Number.isFinite(n(r.x)) && Number.isFinite(n(r.z)))
-    .map((r) => ({ id: r.id as string, x: r.x as number, z: r.z as number }));
-  return { id, bounds, receivers };
 }
 
 export async function connect(config: ServiceConfig): Promise<{ store: Store; listen(onQuestion: (q: Question) => void, onError: (e: unknown) => void): () => void }> {
@@ -68,16 +43,12 @@ export async function connect(config: ServiceConfig): Promise<{ store: Store; li
 
   const store: Store = {
     async tools() {
-      const [equipment, positions] = await Promise.all([getDocs(collection(db, "equipment")), getDocs(collection(db, "toolPositions"))]);
-      const byBeacon = new Map(positions.docs.map((d) => [d.id, d.data()]));
+      const [equipment, locations] = await Promise.all([getDocs(collection(db, "equipment")), getDocs(collection(db, "locations"))]);
+      const names = new Map(locations.docs.map((d) => [d.id, d.data().name as unknown]));
       return equipment.docs.map((d) => {
         const data = d.data();
-        return toolFrom(d.id, data, typeof data.beaconId === "string" ? byBeacon.get(data.beaconId) : undefined);
+        return toolFrom(d.id, data, typeof data.locationId === "string" ? names.get(data.locationId) : undefined);
       });
-    },
-    async rooms() {
-      const snapshot = await getDocs(collection(db, "rooms"));
-      return snapshot.docs.map((d) => roomFrom(d.id, d.data())).filter((r): r is Room => r !== null);
     },
     async answered(question) {
       return (await getDoc(replyRef(question))).exists();

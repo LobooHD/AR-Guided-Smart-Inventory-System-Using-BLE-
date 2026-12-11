@@ -1,17 +1,18 @@
 // Answers one chat question. The model's only job is to pick which tool the question is about
 // (or that it is about none); every word of the answer about a tool comes from the templates
 // here, filled from the database. So the model can't invent a place, a holder or a condition.
+// The place is the one assigned to the tool in the inventory, not a measured position.
 
 import type { ChatAnswer, ChatRequest } from "./llm.ts";
 import type { Logger } from "./log.ts";
-import { type Place, type Position, whereabouts } from "./places.ts";
 
 export type ToolRecord = {
   id: string;
   name: string;
   status: "available" | "issued";
   holderName: string | null;
-  position: Position | null;
+  /** The name of the place the tool is assigned to (its locations/{id} name), or null when none is set. */
+  place: string | null;
 };
 
 export type Ask = (request: ChatRequest) => Promise<ChatAnswer>;
@@ -51,7 +52,7 @@ export function requestFor(question: string, tools: readonly ToolRecord[]): Chat
       { role: "user", content: question },
     ],
     tools: [
-      fn("where_is", "Say roughly where one tool is in the room, as one of the room's named places.", { equipmentId: id }, ["equipmentId"]),
+      fn("where_is", "Say where one tool is kept, as the place assigned to it.", { equipmentId: id }, ["equipmentId"]),
       fn("which_tool", "Ask the user which of several tools they mean.", { equipmentIds: { type: "array", items: id, minItems: 2, maxItems: 4 } }, ["equipmentIds"]),
       fn("not_in_inventory", "Tell the user the tool they asked about is not in the inventory.", {}, []),
     ],
@@ -114,23 +115,17 @@ export function whichSentence(tools: readonly ToolRecord[]): string {
   return `Which one do you mean: ${names.slice(0, -1).join(", ")} or ${names.at(-1)}? Ask again with its name.`;
 }
 
-/** The sentence about one tool. Only names from places.json and fields from the database appear in it. */
-export function sentenceFor(tool: ToolRecord, places: readonly Place[], nowMs: number): string {
-  const where = whereabouts(tool.position, places, nowMs);
-  const held = tool.status === "issued" ? ` It is issued to ${tool.holderName ?? "someone"}.` : "";
-  const hint = " Use the AR view to find the exact spot.";
-  if (where.kind === "unknown") return `I have no position for the ${tool.name} yet.${held}`;
-  if (where.kind === "room-only") {
-    return where.fresh
-      ? `The ${tool.name} is somewhere in the ${where.room} room, but I can't narrow it down.${held}${hint}`
-      : `The ${tool.name} was last seen somewhere in the ${where.room} room, a while ago.${held}`;
-  }
-  return where.fresh
-    ? `The ${tool.name} is in this area: ${where.place}.${held}${hint}`
-    : `The ${tool.name} was last seen a while ago in this area: ${where.place}.${held}${hint}`;
+/**
+ * The sentence about one tool. The place is the one an admin assigned to the tool, word for word;
+ * the assistant does not track tools or read the receivers (Salem, 2026-12-11).
+ */
+export function sentenceFor(tool: ToolRecord): string {
+  const held = tool.status === "issued" ? ` It is issued to ${tool.holderName ?? "someone"} right now.` : "";
+  if (!tool.place) return `The ${tool.name} has no place set yet.${held}`;
+  return `The ${tool.name} is kept here: ${tool.place}.${held} Use the AR view to find the exact spot.`;
 }
 
-export type AnswerDeps = { ask: Ask; places: readonly Place[]; nowMs: number; log: Logger };
+export type AnswerDeps = { ask: Ask; log: Logger };
 
 export async function answerQuestion(question: string, tools: readonly ToolRecord[], deps: AnswerDeps): Promise<string> {
   if (tools.length === 0) return Replies.noTools;
@@ -150,7 +145,7 @@ export async function answerQuestion(question: string, tools: readonly ToolRecor
   });
   switch (choice.kind) {
     case "tools":
-      return [...choice.tools.map((t) => sentenceFor(t, deps.places, deps.nowMs)), ...(choice.someMissing ? [Replies.partlyMissing] : [])].join("\n");
+      return [...choice.tools.map((t) => sentenceFor(t)), ...(choice.someMissing ? [Replies.partlyMissing] : [])].join("\n");
     case "too-many":
       return Replies.tooMany;
     case "which":

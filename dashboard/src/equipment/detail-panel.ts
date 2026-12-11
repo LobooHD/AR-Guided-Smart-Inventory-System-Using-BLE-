@@ -17,6 +17,7 @@ import { availableActions, isStillAvailable, type ActionId } from "./equipment-p
 import type { EquipmentRepo } from "./equipment-repo";
 import { isInUse } from "./equipment-status";
 import { NOTE_KIND_LABELS, classifyNotes, type NoteKind } from "./maintenance";
+import { placeChoices } from "./places";
 
 export interface DetailPanel {
   element: HTMLElement;
@@ -48,6 +49,43 @@ export function createDetailPanel(ctx: { live: LiveData; repo: EquipmentRepo; on
   const badges = el("div", { class: "badges" });
   const borrowing = el("div", { class: "borrowing" });
   const details = el("div");
+  // Admins assign the place a tool is kept in; the AI assistant repeats it when asked.
+  const placeSelect = el("select", { id: "tool-place" });
+  const placePicker = el("div", { class: "place-picker" }, el("label", { for: "tool-place" }, "Kept in (the assistant gives this place when asked where the tool is)"), placeSelect);
+  placePicker.hidden = me.role !== "admin";
+  placeSelect.addEventListener("change", () => {
+    const target = item;
+    const choice = placeChoices(ctx.live.locations() ?? new Map()).find((p) => p.id === placeSelect.value);
+    if (!target || !choice || busy) return;
+    clearMessages();
+    placeSelect.disabled = true;
+    ctx.repo
+      .setPlace(me, target.id, choice)
+      .then(() => {
+        if (item?.id === target.id) status.textContent = `${target.name} is now kept here: ${choice.name}.`;
+      })
+      .catch((e: unknown) => {
+        if (item?.id === target.id) {
+          error.textContent = friendlyError(e);
+          renderPlacePicker(item);
+        }
+      })
+      .finally(() => {
+        placeSelect.disabled = false;
+      });
+  });
+
+  function renderPlacePicker(current: Equipment): void {
+    if (placePicker.hidden || document.activeElement === placeSelect) return;
+    const choices = placeChoices(ctx.live.locations() ?? new Map());
+    const known = choices.some((p) => p.id === current.locationId);
+    placeSelect.replaceChildren(
+      ...(known ? [] : [el("option", { value: "" }, "Not set")]),
+      ...choices.map((p) => el("option", { value: p.id }, p.name)),
+    );
+    placeSelect.value = known ? current.locationId : "";
+  }
+
   const actions = el("div", { class: "actions" });
   const formHost = el("div");
   const status = el("p", { class: "notice", role: "status" });
@@ -207,6 +245,7 @@ export function createDetailPanel(ctx: { live: LiveData; repo: EquipmentRepo; on
         ["Last change", formatWhen(current.updatedAt)],
       ),
     );
+    renderPlacePicker(current);
     renderActions();
   }
 
@@ -318,6 +357,7 @@ export function createDetailPanel(ctx: { live: LiveData; repo: EquipmentRepo; on
           badges,
           borrowing,
           details,
+          placePicker,
           el("h3", {}, "Maintenance"),
           actions,
           formHost,
@@ -346,6 +386,7 @@ export function createDetailPanel(ctx: { live: LiveData; repo: EquipmentRepo; on
     refresh() {
       if (!item) return;
       renderBorrowing(item);
+      renderPlacePicker(item);
       if (lastNotes) renderNotes(lastNotes.list, lastNotes.complete);
     },
     focusTitle: () => title.focus(),

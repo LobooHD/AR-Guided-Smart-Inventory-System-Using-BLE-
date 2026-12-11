@@ -493,6 +493,9 @@ a.icon-button:active { transform: scale(0.95); }
 
 /* ---------- settings ---------- */
 
+.place-picker { margin-top: var(--space-md); }
+.place-picker label { margin-top: 0; }
+
 /* Assistant */
 .assistant-status { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; max-width: 520px; }
 .chat-panel { display: flex; flex-direction: column; gap: var(--space-md); max-width: 820px; }

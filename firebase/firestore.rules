@@ -47,7 +47,8 @@ service cloud.firestore {
 
     // The local AI assistant (ADR 0010) signs in as one fixed account. It has no users/{uid}
     // profile, so it is never "active": every rule written for people refuses it, and it can't
-    // issue, return or edit a tool. It gets only the reads and the ai* writes named below.
+    // issue, return or edit a tool. It gets only the reads and the ai* writes named below: tools and
+    // the places they are assigned to. It does not read measured positions (Salem, 2026-12-11).
     // Keep the uid in step with firebase/seed and ai/service.
     function aiUid() { return 'ai-assistant'; }
 
@@ -328,7 +329,7 @@ service cloud.firestore {
     }
 
     match /beacons/{beaconId} {
-      allow read: if isActive() || isAi();
+      allow read: if isActive();
       allow create: if validBeaconLink(beaconId);
       allow update: if validBeaconLink(beaconId)
         && (request.resource.data.equipmentId == resource.data.equipmentId || releasedBy(resource.data.equipmentId, beaconId));
@@ -356,14 +357,14 @@ service cloud.firestore {
     // Written only by the locating service with its service account, which bypasses these rules;
     // no signed-in user, admin included, may write one, so a position can't be faked from a phone.
     match /toolPositions/{beaconId} {
-      allow read: if isActive() || isAi();
+      allow read: if isActive();
       allow create, update, delete: if false;
     }
 
     // Each room's plan (its box and where the receivers are) as the service knows it, so the
     // dashboard can draw the tools on it. Same writer, same rule.
     match /rooms/{roomId} {
-      allow read: if isActive() || isAi();
+      allow read: if isActive();
       allow create, update, delete: if false;
     }
 

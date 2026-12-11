@@ -19,8 +19,6 @@ export type ServiceConfig = {
   /** Set to use the local emulators instead of the real project. */
   emulator?: { host: string; firestorePort: number; authPort: number };
   account: { email: string; password: string };
-  /** A places.json that replaces the names built from the rooms' plans. Usually not set. */
-  placesPath?: string;
   logPath: string;
   heartbeatMs: number;
 };
@@ -80,7 +78,6 @@ export function configFrom(env: Env): ServiceConfig {
         }
       : undefined,
     account: { email: need("GP_AI_EMAIL"), password: need("GP_AI_PASSWORD") },
-    placesPath: env.GP_AI_PLACES?.trim() || undefined,
     logPath: env.GP_AI_LOG?.trim() || "logs/ai-service.jsonl",
     heartbeatMs: Number(env.GP_AI_HEARTBEAT_MS ?? 30_000),
   };
