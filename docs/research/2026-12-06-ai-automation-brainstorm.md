@@ -152,3 +152,21 @@ says "Salem". Source: the "AI implementation" thread, 2026-12-06 (Salem and Clau
   points. If it cannot, let the detector steer (turn until the tool is centred), at a second or
   two per move (estimate).
 - First check when the camera is connected: what its motors and zoom can do from the PC.
+
+## Decisions of 2026-12-11 (Salem)
+
+- **Chatbot location answers are approximate.** "Where is the torque wrench" is answered with
+  one of a fixed set of location names that Salem will supply (for example "between receiver 4
+  and receiver 3", "the middle of the room"), never an exact position. It must not interfere
+  with the tracking or the AR; the technician then finds the tool with the AR. It helps the
+  technician, it does not replace him (Salem, 2026-12-11). The list of names is not supplied yet.
+- **Object detection finds the tool and does not rename it** (Salem, 2026-12-11). Read by Claude
+  as: the detector locates the tool, and the name shown always comes from the inventory record.
+- **The AI clears a tool as good when it sees nothing wrong** (Salem, 2026-12-11; this replaces
+  Claude's earlier proposal that the AI never clears to good). **It must not mark a tool damaged
+  just because it could not reach a verdict; an unsure case goes to the technician to confirm the
+  condition.** Salem will send several sample photos of each tool, clearly good and damaged.
+- **Workflow:** the plan is worked out and agreed between Claude and a second Fable 5.2, with
+  regression, mutation, black box and performance tests, and loggers that show the system works
+  as intended (Salem, 2026-12-11). Plan: Claude Doc "AI implementation plan".
+- Open tasks are to be handled carefully (Salem, 2026-12-11).
