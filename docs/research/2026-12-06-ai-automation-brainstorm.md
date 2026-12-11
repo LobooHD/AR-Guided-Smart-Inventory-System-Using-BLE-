@@ -168,5 +168,5 @@ says "Salem". Source: the "AI implementation" thread, 2026-12-06 (Salem and Clau
   condition.** Salem will send several sample photos of each tool, clearly good and damaged.
 - **Workflow:** the plan is worked out and agreed between Claude and a second Fable 5.2, with
   regression, mutation, black box and performance tests, and loggers that show the system works
-  as intended (Salem, 2026-12-11). Plan: Claude Doc "AI implementation plan".
+  as intended (Salem, 2026-12-11). Plan: Claude Doc "AI implementation plan" (https://claude.ai/artifact/E57FA7achTz1nenpvB77dQ), drafted and reviewed 2026-12-11, not yet approved by Salem.
 - Open tasks are to be handled carefully (Salem, 2026-12-11).
