@@ -121,6 +121,10 @@ on a tool's page the beacon's signal finishes the last metre.
   `tags/{chipId}`, the `nfcTagId` field and the dashboard's chip line.
 
 ### Fixed
+- CI: the Android plugin job could not start (`gradlew` was not marked executable), and the
+  dashboard job failed its dependency audit (`cross-spawn` and `minimatch`, development tools
+  only). `gradlew` is executable now and the dashboard's lock file is updated; no dashboard code
+  changed.
 - Phone app: the AR arrow showed pink, because the arrow material the scene points at was
   missing from the project; it is restored. "Tool close" no longer stays on screen after walking
   away from a tool tracked by its beacon.
