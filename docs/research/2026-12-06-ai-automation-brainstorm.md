@@ -170,3 +170,22 @@ says "Salem". Source: the "AI implementation" thread, 2026-12-06 (Salem and Clau
   regression, mutation, black box and performance tests, and loggers that show the system works
   as intended (Salem, 2026-12-11). Plan: Claude Doc "AI implementation plan" (https://claude.ai/artifact/E57FA7achTz1nenpvB77dQ), drafted and reviewed 2026-12-11, not yet approved by Salem.
 - Open tasks are to be handled carefully (Salem, 2026-12-11).
+
+## Three-reviewer argument on the plan, 2026-12-11
+
+- Asked by Salem (2026-12-11): three reviewers with different temperaments (Opus 5.5 as skeptic,
+  Fable 5.2 as pragmatist, Sonnet as examiner, all at high effort) read the plan, gave a verdict
+  alone, then answered each other. All three: approve with changes. The plan (Claude Doc "AI
+  implementation plan", section "Three-reviewer argument") was revised by Claude accordingly;
+  **not yet approved by Salem**.
+- Checked in `firebase/firestore.rules` by the reviewers: any technician may change damaged to
+  good (`isConditionChange`), any active account may issue a tool to itself (`isIssueToSelf`),
+  and `validUser` allows only a fixed field list, so the AI's limits need new rules and its
+  identity cannot be a profile field.
+- Main changes: a damage smoke test and a phone speed test in the bench stage; one detector
+  trained before the condition check and exported for PC and phone; the two looks differ on
+  purpose; a sealed set of at least 30 different damages with a pass mark that can fail (at most
+  1 cleared as good); 90 % mutation score on the verdict rules and role filter, 75 % elsewhere;
+  the blind spot check runs in measurement runs only; the model picks the second look from a
+  short list while code walks every slot; a fixed account id for the AI; dashboard chat before
+  phone chat; a "Confirm return?" card instead of automatic issue and return.
