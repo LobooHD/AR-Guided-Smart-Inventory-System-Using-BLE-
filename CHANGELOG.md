@@ -16,6 +16,11 @@ on a tool's page the beacon's signal finishes the last metre.
 (supersedes ADR 0002).
 
 ### Added
+- AI, stage 2 (rules): the assistant's own account in the Firestore rules. Fixed uid `ai-assistant`
+  with no profile, so it can read tools, beacons, places, positions and rooms but can't issue, return
+  or edit anything; a heartbeat document `aiStatus/assistant`; private chats
+  `aiChats/{uid}/messages` where people write questions and the assistant writes one answer per
+  question. 15 new rules tests (359 in all), including the attacks on the new account.
 - Research note `docs/research/2026-12-11-ai-bench-second-run.md`: second bench run on the PC. With a
   good reference photo the model called 0 of 73 damaged drill photos good (61 of 73 without one);
   the BCC950 turns through Windows DirectShow relative pan and tilt.

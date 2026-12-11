@@ -135,6 +135,35 @@ This is what the AR arrows point at.
 | `zone` | string | "Workshop" |
 | `position` | map `{x, y, z}` | Metres, marker space (y up), each within ±1000 |
 
+### `aiStatus/assistant`
+
+The AI assistant's heartbeat (ADR 0010). One document, written only by the assistant's own account
+(fixed uid `ai-assistant`, which has no `users` profile and so can't issue, return or edit a tool).
+
+| Field | Type | Notes |
+|---|---|---|
+| `state` | string | `ready`, `busy` or `stopping` |
+| `model` | string | model name, up to 80 characters |
+| `version` | string | service version, up to 40 characters |
+| `updatedAt` | timestamp | server time of the write |
+
+Any active user reads it. Nobody else writes it, and nobody deletes it.
+
+### `aiChats/{uid}/messages/{messageId}`
+
+One private chat per person. Only that person and the assistant read it; admins do not.
+
+| Field | Type | Notes |
+|---|---|---|
+| `role` | string | `user` for a question, `assistant` for an answer |
+| `text` | string | question up to 500 characters, answer up to 2000 |
+| `replyTo` | string | answers only: the id of the question answered |
+| `createdAt` | timestamp | server time of the write |
+
+A person creates only questions in their own chat. The assistant creates only answers, with the id
+`reply-<question id>`, so each question gets at most one answer and it must be a real question in
+that chat. Messages are never edited or removed.
+
 ### `trackingLogs/{logId}`
 Append-only history: every issue, return and condition change. Never edited or deleted.
 

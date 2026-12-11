@@ -45,6 +45,16 @@ service cloud.firestore {
       return isActive() && profile().role in ['technician', 'admin'];
     }
 
+    // The local AI assistant (ADR 0010) signs in as one fixed account. It has no users/{uid}
+    // profile, so it is never "active": every rule written for people refuses it, and it can't
+    // issue, return or edit a tool. It gets only the reads and the ai* writes named below.
+    // Keep the uid in step with firebase/seed and ai/service.
+    function aiUid() { return 'ai-assistant'; }
+
+    function isAi() {
+      return signedIn() && request.auth.uid == aiUid();
+    }
+
     // ---------- field checks ----------
 
     function isText(value, max) {
@@ -247,7 +257,7 @@ service cloud.firestore {
     }
 
     match /equipment/{equipmentId} {
-      allow read: if isActive();
+      allow read: if isActive() || isAi();
       allow create: if isAdmin() && validEquipment(request.resource.data) && isNewTool(equipmentId);
       // Pick the one transition that matches what changed, then check only that one. Trying every
       // transition in turn costs more than the rules engine's 1000-expression budget, and each
@@ -318,7 +328,7 @@ service cloud.firestore {
     }
 
     match /beacons/{beaconId} {
-      allow read: if isActive();
+      allow read: if isActive() || isAi();
       allow create: if validBeaconLink(beaconId);
       allow update: if validBeaconLink(beaconId)
         && (request.resource.data.equipmentId == resource.data.equipmentId || releasedBy(resource.data.equipmentId, beaconId));
@@ -335,7 +345,7 @@ service cloud.firestore {
     }
 
     match /locations/{locationId} {
-      allow read: if isActive();
+      allow read: if isActive() || isAi();
       allow create, update: if isAdmin() && validLocation(request.resource.data);
       allow delete: if isAdmin();
     }
@@ -346,15 +356,52 @@ service cloud.firestore {
     // Written only by the locating service with its service account, which bypasses these rules;
     // no signed-in user, admin included, may write one, so a position can't be faked from a phone.
     match /toolPositions/{beaconId} {
-      allow read: if isActive();
+      allow read: if isActive() || isAi();
       allow create, update, delete: if false;
     }
 
     // Each room's plan (its box and where the receivers are) as the service knows it, so the
     // dashboard can draw the tools on it. Same writer, same rule.
     match /rooms/{roomId} {
-      allow read: if isActive();
+      allow read: if isActive() || isAi();
       allow create, update, delete: if false;
+    }
+
+    // ---------- AI assistant (ADR 0010) ----------
+
+    // The assistant's heartbeat: one document, written only by the assistant, so the dashboard
+    // can say whether it is running. The time is the server's, so a stale one can't look fresh.
+    match /aiStatus/{statusId} {
+      allow read: if isActive();
+      allow create, update: if isAi()
+        && statusId == 'assistant'
+        && hasExactly(request.resource.data, ['state', 'model', 'version', 'updatedAt'])
+        && request.resource.data.state in ['ready', 'busy', 'stopping']
+        && isFilledText(request.resource.data.model, 80)
+        && isFilledText(request.resource.data.version, 40)
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // One private chat per person. A person writes only questions, in their own chat; the
+    // assistant writes only answers, each tied to a question that exists in that chat. Nobody
+    // edits or removes a message, and nobody reads another person's chat, admins included.
+    match /aiChats/{uid}/messages/{messageId} {
+      allow read: if (isActive() && request.auth.uid == uid) || isAi();
+      allow create: if isActive() && request.auth.uid == uid
+          && hasExactly(request.resource.data, ['role', 'text', 'createdAt'])
+          && request.resource.data.role == 'user'
+          && isFilledText(request.resource.data.text, 500)
+          && request.resource.data.createdAt == request.time
+        || isAi()
+          && hasExactly(request.resource.data, ['role', 'text', 'replyTo', 'createdAt'])
+          && request.resource.data.role == 'assistant'
+          && isFilledText(request.resource.data.text, 2000)
+          && request.resource.data.replyTo is string
+          && messageId == 'reply-' + request.resource.data.replyTo
+          && get(/databases/$(database)/documents/aiChats/$(uid)/messages/$(request.resource.data.replyTo)).data.role == 'user'
+          && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
     }
   }
 }
