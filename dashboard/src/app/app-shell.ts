@@ -1,5 +1,7 @@
 // The signed-in dashboard: the sidebar, the top bar (live counts, search, account), the banners,
 // and whichever page the address names. Owns the live data for the session; pages read from it.
+import { createAssistantPage } from "../assistant/assistant-page";
+import type { AssistantRepo } from "../assistant/assistant-repo";
 import { createOverviewPage } from "../dashboard/overview-page";
 import type { EquipmentRepo } from "../equipment/equipment-repo";
 import { createEquipmentPage } from "../equipment/equipment-page";
@@ -25,6 +27,8 @@ export interface AppContext {
   users: UsersRepo;
   /** Where the fixed receivers put the tools; absent in tests. */
   positions?: PositionsRepo;
+  /** The AI assistant's heartbeat and chat; absent in tests. */
+  assistant?: AssistantRepo;
   /** Which database this is, for the Settings page. */
   database: string;
   signOut(): Promise<void>;
@@ -43,6 +47,7 @@ const NAV: { page: Page; label: string; icon: IconName }[] = [
   { page: "equipment", label: "Equipment Management", icon: "shelf" },
   { page: "users", label: "User Management", icon: "users" },
   { page: "tracking", label: "Equipment Tracking", icon: "pin" },
+  { page: "assistant", label: "Assistant", icon: "chat" },
 ];
 
 const PILLS: { tab: StatusTab; label: string }[] = [
@@ -58,6 +63,7 @@ const SEARCH_HINT: Record<Page, string> = {
   equipment: "Search equipment, IDs, people or beacons",
   users: "Search people, emails, IDs or the tools they have",
   tracking: "Search equipment, IDs, people or beacons",
+  assistant: "Search equipment, IDs, people or beacons",
   settings: "Search equipment, IDs, people or beacons",
 };
 
@@ -193,6 +199,10 @@ export function mountApp(root: HTMLElement, ctx: AppContext): Unsubscribe {
         return createUsersPage({ live, repo: ctx.users, openTool, clearSearch });
       case "tracking":
         return createTrackingPage({ live, openTool });
+      case "assistant":
+        return ctx.assistant
+          ? createAssistantPage({ me: ctx.me, repo: ctx.assistant })
+          : { element: el("div", {}, el("h1", { tabindex: "-1" }, "Assistant"), el("p", { class: "muted" }, "The assistant is not set up here.")), update: () => undefined, destroy: () => undefined };
       case "settings":
         return createSettingsPage({ me: ctx.me, database: ctx.database, signOut: () => void ctx.signOut() });
     }

@@ -9,7 +9,7 @@ describe("routes", () => {
   });
 
   it("reads each page", () => {
-    for (const page of ["dashboard", "equipment", "users", "tracking", "settings"] as const) {
+    for (const page of ["dashboard", "equipment", "users", "tracking", "assistant", "settings"] as const) {
       expect(parseRoute(`#/${page}`).page).toBe(page);
     }
   });

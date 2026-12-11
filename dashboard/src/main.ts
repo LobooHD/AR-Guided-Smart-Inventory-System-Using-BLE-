@@ -7,6 +7,7 @@ import { startIdleTimer } from "./auth/idle-timer";
 import { mountLogin } from "./auth/login-view";
 import { ACCESS_MESSAGES, sameProfile } from "./auth/profile";
 import { watchSession } from "./auth/session";
+import { createAssistantRepo } from "./assistant/assistant-repo";
 import { resolveConfig, type DashboardConfig } from "./config";
 import { createEquipmentRepo } from "./equipment/equipment-repo";
 import { startFirebase } from "./firebase";
@@ -20,6 +21,7 @@ function start(root: HTMLElement, config: DashboardConfig): void {
   const equipment = createEquipmentRepo(db);
   const users = createUsersRepo(db);
   const positions = createPositionsRepo(db);
+  const assistant = createAssistantRepo(db);
   const database = config.emulators
     ? `Local test emulators (${config.emulators.host}:${config.emulators.firestorePort})`
     : `Firebase project “${config.firebase.projectId}”`;
@@ -48,7 +50,7 @@ function start(root: HTMLElement, config: DashboardConfig): void {
         ]);
         break;
       case "signedIn":
-        view.add(mountApp(root, { me: state.profile, equipment, users, positions, database, signOut: () => session.signOut() }));
+        view.add(mountApp(root, { me: state.profile, equipment, users, positions, assistant, database, signOut: () => session.signOut() }));
         if (!keepsSignedIn()) view.add(startIdleTimer(window, () => void session.signOut(ACCESS_MESSAGES.idle)));
         break;
     }

@@ -16,6 +16,9 @@ on a tool's page the beacon's signal finishes the last metre.
 (supersedes ADR 0002).
 
 ### Added
+- Dashboard: an Assistant page. It shows whether the AI on the PC is running (from its heartbeat;
+  "Not running" after 90 seconds of silence) and a private chat where a technician asks where a
+  tool is and reads the answer. 14 new tests (146 in all).
 - AI, stage 2 (service): `ai/service`, the assistant that runs on the PC. It signs in as its own
   account, keeps a heartbeat in `aiStatus/assistant`, and answers "where is this tool" questions
   from `aiChats` with one of the fixed place names in `places.json`, never coordinates. The model
