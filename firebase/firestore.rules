@@ -376,7 +376,7 @@ service cloud.firestore {
       allow create, update: if isAi()
         && statusId == 'assistant'
         && hasExactly(request.resource.data, ['state', 'model', 'version', 'updatedAt'])
-        && request.resource.data.state in ['ready', 'busy', 'stopping']
+        && request.resource.data.state in ['ready', 'busy', 'degraded', 'stopping']
         && isFilledText(request.resource.data.model, 80)
         && isFilledText(request.resource.data.version, 40)
         && request.resource.data.updatedAt == request.time;

@@ -150,3 +150,13 @@ export async function chatStream(config: LlmConfig, request: ChatRequest): Promi
   take(buffer);
   return { text, firstTokenMs, ms: performance.now() - started, completionTokens };
 }
+
+/** Whether the model server is up and has its model loaded (llama-server's /health). */
+export async function modelUp(config: LlmConfig): Promise<boolean> {
+  try {
+    const response = await fetch(new URL("/health", config.baseUrl), { headers: headers(config), signal: AbortSignal.timeout(3000) });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}

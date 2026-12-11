@@ -51,6 +51,8 @@ export async function connect(config: ServiceConfig): Promise<{ store: Store; li
     throw new Error(`signed in as "${signedIn.user.uid}", but the rules only know the assistant as "${AiUid}". Create the account with the seed script.`);
   }
 
+  const replyRef = (question: Question) => doc(db, "aiChats", question.uid, "messages", `reply-${question.id}`);
+
   const store: Store = {
     async tools() {
       const [equipment, positions] = await Promise.all([getDocs(collection(db, "equipment")), getDocs(collection(db, "toolPositions"))]);
@@ -60,8 +62,11 @@ export async function connect(config: ServiceConfig): Promise<{ store: Store; li
         return toolFrom(d.id, data, typeof data.beaconId === "string" ? byBeacon.get(data.beaconId) : undefined);
       });
     },
+    async answered(question) {
+      return (await getDoc(replyRef(question))).exists();
+    },
     async reply(question, text) {
-      const ref = doc(db, "aiChats", question.uid, "messages", `reply-${question.id}`);
+      const ref = replyRef(question);
       if ((await getDoc(ref)).exists()) return false;
       await setDoc(ref, { role: "assistant", text, replyTo: question.id, createdAt: serverTimestamp() });
       return true;
@@ -78,10 +83,12 @@ export async function connect(config: ServiceConfig): Promise<{ store: Store; li
       return onSnapshot(
         query(collectionGroup(db, "messages"), where("createdAt", ">", since)),
         (snapshot) => {
+          const replies = new Set(snapshot.docs.filter((d) => d.data().role === "assistant").map((d) => d.ref.path));
           for (const change of snapshot.docChanges()) {
             if (change.type !== "added") continue;
             const data = change.doc.data();
             const uid = change.doc.ref.parent.parent?.id;
+            if (replies.has(`${change.doc.ref.parent.path}/reply-${change.doc.id}`)) continue;
             if (data.role === "user" && typeof data.text === "string" && uid) onQuestion({ uid, id: change.doc.id, text: data.text });
           }
         },

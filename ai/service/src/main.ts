@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { configFrom } from "./config.ts";
 import { connect } from "./firestore-store.ts";
-import { chat } from "./llm.ts";
+import { chat, modelUp } from "./llm.ts";
 import { fileLogger } from "./log.ts";
 import { parsePlaces } from "./places.ts";
 import { createService } from "./service.ts";
@@ -15,7 +15,7 @@ async function main(): Promise<void> {
   log.event("start", { model: config.llm.model, places: places.length });
 
   const { store, listen } = await connect(config);
-  const service = createService({ store, ask: (request) => chat(config.llm, request), places, log, now: Date.now });
+  const service = createService({ store, ask: (request) => chat(config.llm, request), modelUp: () => modelUp(config.llm), places, log, now: Date.now });
   await service.beat("ready");
   const timer = setInterval(() => void service.beat("ready"), config.heartbeatMs);
   const stopListening = listen(service.submit, (error) => log.event("listen-error", { error: String(error) }));

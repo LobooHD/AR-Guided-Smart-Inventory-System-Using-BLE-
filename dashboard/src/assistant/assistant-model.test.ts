@@ -18,10 +18,12 @@ describe("toStatus", () => {
 });
 
 describe("availability", () => {
-  const status = (state: "ready" | "busy" | "stopping", updatedAt: Date | null = at(1000)) => ({ state, model: "m", updatedAt });
+  const status = (state: "ready" | "busy" | "degraded" | "stopping", updatedAt: Date | null = at(1000)) => ({ state, model: "m", updatedAt });
   it("follows a fresh heartbeat", () => {
     expect(availability(status("ready"), 1000)).toBe("ready");
     expect(availability(status("busy"), 1000)).toBe("busy");
+    expect(availability(status("degraded"), 1000)).toBe("degraded");
+    expect(toStatus({ state: "degraded" })?.state).toBe("degraded");
   });
   it("is offline without a heartbeat, when stopping, or just past the limit", () => {
     expect(availability(null, 0)).toBe("offline");
@@ -34,7 +36,7 @@ describe("availability", () => {
     expect(availability(status("ready", null), 9e12)).toBe("ready");
   });
   it("has a label for each", () => {
-    expect([availabilityLabel("ready"), availabilityLabel("busy"), availabilityLabel("offline")]).toEqual(["Ready", "Answering", "Not running"]);
+    expect((["ready", "busy", "degraded", "offline"] as const).map(availabilityLabel)).toEqual(["Ready", "Answering", "Model not responding", "Not running"]);
   });
 });
 

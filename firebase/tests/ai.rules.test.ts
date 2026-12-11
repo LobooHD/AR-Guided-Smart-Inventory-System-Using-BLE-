@@ -88,7 +88,9 @@ describe("the assistant can't act as a person", () => {
 
 describe("heartbeat", () => {
   it("lets the assistant write it and active people read it", async () => {
-    await assertSucceeds(setDoc(doc(as(AI), "aiStatus/assistant"), status({ state: "busy" })));
+    for (const state of ["ready", "busy", "degraded", "stopping"]) {
+      await assertSucceeds(setDoc(doc(as(AI), "aiStatus/assistant"), status({ state })));
+    }
     await assertSucceeds(getDoc(doc(as(UID.employee), "aiStatus/assistant")));
     await assertFails(getDoc(doc(as(UID.disabled), "aiStatus/assistant")));
     await assertFails(getDoc(doc(signedOut(), "aiStatus/assistant")));

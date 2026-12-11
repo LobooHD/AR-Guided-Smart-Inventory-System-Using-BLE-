@@ -12,15 +12,18 @@ const wrench: ToolRecord = { id: "eq-1", name: "Wrench", status: "available", ho
 const pick = (id: string): ChatAnswer => ({ text: "", toolCalls: [{ name: "where_is", arguments: JSON.stringify({ equipmentId: id }) }], finishReason: "tool_calls", promptTokens: 0, completionTokens: 0, ms: 1 });
 const q = (id: string, uid = "u1"): Question => ({ uid, id, text: "Where is the wrench?" });
 
-function setup(options: { ask?: () => Promise<ChatAnswer>; failReply?: boolean; failBeat?: boolean; failTools?: boolean } = {}) {
+function setup(options: { ask?: () => Promise<ChatAnswer>; failReply?: boolean; failBeat?: boolean; failTools?: boolean; modelUp?: () => Promise<boolean>; answered?: string[] } = {}) {
   const replies: { key: string; text: string }[] = [];
   const beats: State[] = [];
+  let asked = 0;
   let active = 0;
   let mostActive = 0;
   const log = memoryLogger();
   const service = createService({
     places, log, now: () => 0,
+    modelUp: options.modelUp ?? (async () => true),
     ask: async () => {
+      asked++;
       active++;
       mostActive = Math.max(mostActive, active);
       await new Promise((r) => setTimeout(r, 2));
@@ -29,6 +32,7 @@ function setup(options: { ask?: () => Promise<ChatAnswer>; failReply?: boolean; 
     },
     store: {
       async tools() { if (options.failTools) throw new Error("offline"); return [wrench]; },
+      async answered(question) { return (options.answered ?? []).includes(question.id); },
       async reply(question, text) {
         if (options.failReply) throw new Error("permission-denied");
         const key = `${question.uid}/${question.id}`;
@@ -39,7 +43,7 @@ function setup(options: { ask?: () => Promise<ChatAnswer>; failReply?: boolean; 
       async heartbeat(state) { if (options.failBeat) throw new Error("offline"); beats.push(state); },
     },
   });
-  return { service, replies, beats, log, mostActive: () => mostActive };
+  return { service, replies, beats, log, mostActive: () => mostActive, asked: () => asked };
 }
 
 describe("service loop", () => {
@@ -106,6 +110,35 @@ describe("service loop", () => {
     await s.service.idle();
     expect(s.replies).toHaveLength(1);
     expect(s.log.lines.some((l) => l.kind === "heartbeat-error")).toBe(true);
+  });
+  it("does not ask the model about a question that already has its answer", async () => {
+    const s = setup({ answered: ["q1"] });
+    s.service.submit(q("q1"));
+    s.service.submit(q("q2"));
+    await s.service.idle();
+    expect(s.asked()).toBe(1);
+    expect(s.replies.map((r) => r.key)).toEqual(["u1/q2"]);
+    expect(s.log.lines.filter((l) => l.kind === "already-answered")).toEqual([expect.objectContaining({ question: "q1" })]);
+  });
+  it("shows degraded instead of ready while the model is down, and logs each change once", async () => {
+    let up = false;
+    const s = setup({ modelUp: async () => up });
+    await s.service.beat("ready");
+    await s.service.beat("ready");
+    up = true;
+    await s.service.beat("ready");
+    await s.service.beat("stopping");
+    expect(s.beats).toEqual(["degraded", "degraded", "ready", "stopping"]);
+    expect(s.log.lines.map((l) => l.kind)).toEqual(["model-down", "model-up"]);
+  });
+  it("treats a failing health check as down, and does not check while busy or stopping", async () => {
+    let checks = 0;
+    const s = setup({ modelUp: async () => { checks++; throw new Error("boom"); } });
+    await s.service.beat("busy");
+    await s.service.beat("stopping");
+    expect(checks).toBe(0);
+    await s.service.beat("ready");
+    expect(s.beats).toEqual(["busy", "stopping", "degraded"]);
   });
   it("logs how long a question is, never what it says", async () => {
     const s = setup();

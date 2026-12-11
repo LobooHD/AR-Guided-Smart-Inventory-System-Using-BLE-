@@ -45,7 +45,8 @@ npm ci
 npm start
 ```
 
-It writes a heartbeat to `aiStatus/assistant` every 30 seconds and around every answer, answers
+It writes a heartbeat to `aiStatus/assistant` every 30 seconds and around every answer (it checks
+the model server's `/health` first and writes `degraded` instead of `ready` when the model is down), answers
 questions written to `aiChats/{uid}/messages` (one answer per question, id `reply-<question id>`),
 and picks up questions from the last 10 minutes when it starts. Ctrl+C stops it.
 
@@ -57,7 +58,9 @@ tool's record and its measured position, so the model can't invent a place, a ho
 - `where_is` for a tool, once per tool for up to three tools: one sentence each.
 - `which_tool` when the question fits several tools ("the wrench"): the reply asks which one, by name.
 - `not_in_inventory` when no tool matches: the reply says so.
-- No function, an unknown function, an unknown id or a mix: a fixed "ask me where a tool is" reply.
+- A real tool together with a missing one: the real tool's sentence, then a line saying another is not in the inventory.
+- More than three tools: "Ask about up to three tools at a time."
+- No function, an unknown function, an unknown id or any other mix: a fixed "ask me where a tool is" reply.
 
 The chat has no memory yet: each question is answered on its own.
 
@@ -65,4 +68,4 @@ The chat has no memory yet: each question is answered on its own.
 
 One JSON line per event in `logs/ai-service.jsonl`: `start`, `question` (its length, never its
 text), `model-choice` (what was chosen, tool ids, milliseconds), `answered`, `model-error`, `question-error`,
-`heartbeat-error`, `stop`. Fields named like keys or passwords are never written.
+`heartbeat-error`, `already-answered`, `model-down`, `model-up`, `stop`. Fields named like keys or passwords are never written.

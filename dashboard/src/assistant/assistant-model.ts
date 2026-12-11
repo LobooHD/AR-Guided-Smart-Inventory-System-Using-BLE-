@@ -10,7 +10,7 @@ export const ASSISTANT_LIMITS = { question: 500 } as const;
 export const HEARTBEAT_STALE_MS = 90_000;
 
 export interface AssistantStatus {
-  state: "ready" | "busy" | "stopping";
+  state: "ready" | "busy" | "degraded" | "stopping";
   model: string;
   updatedAt: Date | null;
 }
@@ -25,11 +25,12 @@ export interface ChatMessage {
   createdAt: Date | null;
 }
 
-export type Availability = "ready" | "busy" | "offline";
+/** "degraded": the service is running but its model is not answering. */
+export type Availability = "ready" | "busy" | "degraded" | "offline";
 
 export function toStatus(d: Data | undefined): AssistantStatus | null {
   if (!d) return null;
-  const state = d.state === "ready" || d.state === "busy" || d.state === "stopping" ? d.state : null;
+  const state = d.state === "ready" || d.state === "busy" || d.state === "degraded" || d.state === "stopping" ? d.state : null;
   if (!state) return null;
   return { state, model: typeof d.model === "string" ? d.model : "", updatedAt: toDate(d.updatedAt) };
 }
@@ -42,7 +43,7 @@ export function availability(status: AssistantStatus | null, nowMs: number): Ava
 }
 
 export function availabilityLabel(a: Availability): string {
-  return a === "ready" ? "Ready" : a === "busy" ? "Answering" : "Not running";
+  return a === "ready" ? "Ready" : a === "busy" ? "Answering" : a === "degraded" ? "Model not responding" : "Not running";
 }
 
 /** null for a document that is not a usable message. */

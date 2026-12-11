@@ -142,7 +142,7 @@ The AI assistant's heartbeat (ADR 0010). One document, written only by the assis
 
 | Field | Type | Notes |
 |---|---|---|
-| `state` | string | `ready`, `busy` or `stopping` |
+| `state` | string | `ready`, `busy`, `degraded` (the service runs but the model does not answer) or `stopping` |
 | `model` | string | model name, up to 80 characters |
 | `version` | string | service version, up to 40 characters |
 | `updatedAt` | timestamp | server time of the write |

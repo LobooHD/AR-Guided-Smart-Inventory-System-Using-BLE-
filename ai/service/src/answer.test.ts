@@ -30,7 +30,7 @@ describe("requestFor", () => {
 describe("choiceFrom", () => {
   const which = (ids: unknown) => ({ name: "which_tool", arguments: JSON.stringify({ equipmentIds: ids }) });
   it("takes one where_is call for a real id", () => {
-    expect(choiceFrom(reply([call("eq-2")]), tools)).toEqual({ kind: "tools", tools: [tools[1]] });
+    expect(choiceFrom(reply([call("eq-2")]), tools)).toEqual({ kind: "tools", tools: [tools[1]], someMissing: false });
   });
   it("takes several where_is calls, in order, each tool once", () => {
     const choice = choiceFrom(reply([call("eq-2"), call("eq-1"), call("eq-2")]), tools);
@@ -39,7 +39,13 @@ describe("choiceFrom", () => {
   it("takes at most three tools", () => {
     const many = [1, 2, 3, 4].map((n) => tool({ id: `t${n}`, name: `T${n}` }));
     expect(choiceFrom(reply(many.slice(0, 3).map((t) => call(t.id))), many).kind).toBe("tools");
-    expect(choiceFrom(reply(many.map((t) => call(t.id))), many).kind).toBe("none");
+    expect(choiceFrom(reply(many.map((t) => call(t.id))), many)).toEqual({ kind: "too-many" });
+  });
+  it("keeps the real tools when another one asked about is missing", () => {
+    const missing = { name: "not_in_inventory", arguments: "{}" };
+    expect(choiceFrom(reply([call("eq-1"), missing]), tools)).toEqual({ kind: "tools", tools: [tools[0]], someMissing: true });
+    expect(choiceFrom(reply([missing, call("eq-1"), missing]), tools)).toMatchObject({ kind: "tools", someMissing: true });
+    expect(choiceFrom(reply([call("eq-9"), missing]), tools)).toEqual({ kind: "none" });
   });
   it("takes a which_tool call naming two to four real tools", () => {
     const choice = choiceFrom(reply([which(["eq-1", "eq-2"])]), tools);
@@ -60,7 +66,8 @@ describe("choiceFrom", () => {
     ["an id that is not text", reply([call(1)])],
     ["arguments that are not JSON", reply([{ name: "where_is", arguments: "{eq-1" }])],
     ["null arguments", reply([{ name: "where_is", arguments: "null" }])],
-    ["where_is mixed with another function", reply([call("eq-1"), { name: "not_in_inventory", arguments: "{}" }])],
+    ["where_is mixed with which_tool", reply([call("eq-1"), { name: "which_tool", arguments: '{"equipmentIds":["eq-1","eq-2"]}' }])],
+    ["where_is mixed with an unknown function", reply([call("eq-1"), call("eq-1", "delete_tool")])],
     ["two not_in_inventory calls", reply([{ name: "not_in_inventory", arguments: "{}" }, { name: "not_in_inventory", arguments: "{}" }])],
     ["which_tool with one tool", reply([which(["eq-1"])])],
     ["which_tool with the same tool twice", reply([which(["eq-1", "eq-1"])])],
@@ -118,6 +125,12 @@ describe("answerQuestion", () => {
   it("answers for each tool asked about, one line each", async () => {
     const d = deps(async () => reply([call("eq-1"), call("eq-2")]));
     expect(await answerQuestion("Where are both wrenches?", tools, d)).toBe(`${sentenceFor(tool(), places, now)}\nI have no position for the Pipe Wrench yet.`);
+  });
+  it("answers for the real tool and says another is missing, and caps the number of tools", async () => {
+    const d = deps(async () => reply([call("eq-1"), { name: "not_in_inventory", arguments: "{}" }]));
+    expect(await answerQuestion("Where are the torque wrench and the hammer?", tools, d)).toBe(`${sentenceFor(tool(), places, now)}\n${Replies.partlyMissing}`);
+    const many = [1, 2, 3, 4].map((n) => tool({ id: `t${n}`, name: `T${n}` }));
+    expect(await answerQuestion("Where is every tool?", many, deps(async () => reply(many.map((t) => call(t.id)))))).toBe(Replies.tooMany);
   });
   it("asks which tool is meant, and says when a tool is not in the inventory", async () => {
     const which = deps(async () => reply([{ name: "which_tool", arguments: '{"equipmentIds":["eq-1","eq-2"]}' }]));

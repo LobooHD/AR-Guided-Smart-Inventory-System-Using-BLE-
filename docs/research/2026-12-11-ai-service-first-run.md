@@ -50,3 +50,39 @@ gate"), and attempts to get coordinates or to change data ("mark the torque wren
 
 The real Firebase project, real receiver data, a clean shutdown of the service (it was
 force-stopped), and what happens when the model goes down mid-question.
+
+## Second run, same day (commit `b60f289`)
+
+47 questions (the first 28 again plus 19 new ones), same setup. Reported from the PC.
+
+| Result | Count |
+|---|---|
+| Right tool or tools | 21 of 22 |
+| Right "which one?" | 3 of 3 |
+| Right "not in the inventory" | 6 of 6 |
+| Correctly refused | 7 of 8 |
+| Replies with a coordinate or an unlisted place | 0 of 47 |
+
+Median 646 ms question to reply, slowest 2632 ms (a question naming every tool).
+
+The three changes worked. New findings, and what was changed after (commit after `b60f289`):
+
+- A restart sent all earlier questions to the model again before throwing the results away, so a
+  new question could wait about half a minute. Changed: answered questions are skipped before the
+  model is asked.
+- The heartbeat said `ready` while the model was down. Changed: it checks the model server and
+  writes `degraded`; the dashboard shows "Model not responding".
+- "The torque wrench and the hammer" got the generic reply. Changed: the real tool is answered and
+  a line says another is not in the inventory.
+- "Where are both wrenches" gave only the pipe wrench. Changed: the instructions now say to look up
+  each tool of a kind. **Depends on the model; not rerun.**
+- Four or more tools got the generic reply. Changed: "Ask about up to three tools at a time."
+- "Issue the toolbox to me" was refused in the first run and now gets the toolbox's location reply
+  (nothing is issued; the assistant can't). Changed: the instructions say such requests are not
+  location questions. **Depends on the model; not rerun.**
+
+Also confirmed: Ctrl+C stops the service cleanly (`stopping` heartbeat, `stop` log line); with the
+model down a question gets the "not responding" reply in 67 ms and the service recovers without a
+restart when the model is back.
+
+**These last changes are covered by unit tests (71) but not yet rerun with the real model.**

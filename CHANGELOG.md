@@ -16,6 +16,10 @@ on a tool's page the beacon's signal finishes the last metre.
 (supersedes ADR 0002).
 
 ### Added
+- AI assistant, after the second run with the real model: a restart no longer sends answered
+  questions to the model again; the heartbeat says `degraded` when the model is down and the
+  dashboard shows "Model not responding"; a question about a real tool and a missing one answers
+  for the real one; more than three tools gets "ask about up to three" (71 service tests).
 - AI assistant: answers for up to three tools in one question, asks "which one do you mean" when a
   question fits several tools, and says when a tool is not in the inventory (65 tests). First run
   with the real model: `docs/research/2026-12-11-ai-service-first-run.md`.

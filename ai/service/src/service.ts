@@ -7,25 +7,44 @@ import type { Logger } from "./log.ts";
 import type { Place } from "./places.ts";
 
 export type Question = { uid: string; id: string; text: string };
-export type State = "ready" | "busy" | "stopping";
+/** "degraded": the service is running but the model is not answering. */
+export type State = "ready" | "busy" | "degraded" | "stopping";
 
 export type Store = {
   tools(): Promise<ToolRecord[]>;
+  /** Whether the question already has its answer. */
+  answered(question: Question): Promise<boolean>;
   /** Writes the one answer to a question. Resolves false if it was already answered. */
   reply(question: Question, text: string): Promise<boolean>;
   heartbeat(state: State): Promise<void>;
 };
 
-export type ServiceDeps = { store: Store; ask: Ask; places: readonly Place[]; log: Logger; now: () => number };
+export type ServiceDeps = {
+  store: Store;
+  ask: Ask;
+  /** Whether the model server answers at all. Checked for the heartbeat, so the dashboard doesn't say Ready when it is down. */
+  modelUp: () => Promise<boolean>;
+  places: readonly Place[];
+  log: Logger;
+  now: () => number;
+};
 
 export function createService(deps: ServiceDeps) {
   const queue: Question[] = [];
   const seen = new Set<string>();
   let working: Promise<void> | null = null;
 
+  let wasUp = true;
   const beat = async (state: State) => {
     try {
-      await deps.store.heartbeat(state);
+      let shown = state;
+      if (state === "ready") {
+        const up = await deps.modelUp().catch(() => false);
+        if (up !== wasUp) deps.log.event(up ? "model-up" : "model-down");
+        wasUp = up;
+        if (!up) shown = "degraded";
+      }
+      await deps.store.heartbeat(shown);
     } catch (error) {
       deps.log.event("heartbeat-error", { error: String(error) });
     }
@@ -34,6 +53,11 @@ export function createService(deps: ServiceDeps) {
   async function handle(question: Question): Promise<void> {
     const started = deps.now();
     try {
+      // After a restart the listener replays recent questions; most already have their answer.
+      if (await deps.store.answered(question)) {
+        deps.log.event("already-answered", { question: question.id });
+        return;
+      }
       const text = await answerQuestion(question.text, await deps.store.tools(), {
         ask: deps.ask, places: deps.places, nowMs: deps.now(), log: deps.log,
       });

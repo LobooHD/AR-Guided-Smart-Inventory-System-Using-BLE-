@@ -15,7 +15,7 @@ export interface AssistantPage {
   destroy(): void;
 }
 
-const TONE: Record<Availability, "green" | "amber" | "gray"> = { ready: "green", busy: "amber", offline: "gray" };
+const TONE: Record<Availability, "green" | "amber" | "red" | "gray"> = { ready: "green", busy: "amber", degraded: "red", offline: "gray" };
 
 export function createAssistantPage(ctx: { me: UserProfile; repo: AssistantRepo; now?: () => number }): AssistantPage {
   const cleanup = new Cleanup();
@@ -56,7 +56,9 @@ export function createAssistantPage(ctx: { me: UserProfile; repo: AssistantRepo;
           ? ""
           : state === "offline"
             ? "The assistant runs on the workshop PC. Questions you ask now are answered if it starts within 10 minutes."
-            : `Running on the workshop PC${status?.model ? ` (${status.model})` : ""}.`,
+            : state === "degraded"
+              ? "The assistant is running, but the model on the workshop PC is not answering. Questions get a “try again” reply until it is back."
+              : `Running on the workshop PC${status?.model ? ` (${status.model})` : ""}.`,
       ),
     );
   }

@@ -19,6 +19,8 @@ export type Ask = (request: ChatRequest) => Promise<ChatAnswer>;
 export const Replies = {
   notUnderstood: "I can tell you roughly where a tool is. Ask me, for example, \"Where is the torque wrench?\"",
   notInInventory: "That tool isn't in the inventory. Check the equipment list for the tools I can find.",
+  partlyMissing: "Another tool you asked about isn't in the inventory.",
+  tooMany: "Ask about up to three tools at a time.",
   noTools: "There are no tools in the inventory yet.",
   modelDown: "I can't answer right now because the model on the PC is not responding. Please try again in a moment.",
 } as const;
@@ -29,9 +31,10 @@ export const MaxTools = 3;
 const System = [
   "You help technicians find tools in a workshop inventory. You only choose a function; you never state a location yourself.",
   "When the user asks where a tool is, or asks to find or locate one, call where_is with that tool's id, picked from the list by its name.",
-  "If the question names several tools from the list, call where_is once for each of them.",
+  "If the question names several tools from the list, or asks for all tools of a kind (for example \"both wrenches\") or for every tool, call where_is once for each of them.",
   "If the question could mean more than one tool in the list and does not say which (for example \"the wrench\" when there are two wrenches), call which_tool with the ids it could mean.",
-  "If the user asks where a tool is but no tool in the list matches it, call not_in_inventory.",
+  "If the user asks where a tool is but no tool in the list matches it, call not_in_inventory. If some tools asked about are in the list and some are not, call where_is for the ones in the list and also call not_in_inventory once.",
+  "Requests to issue, return, mark, order or change a tool are not location questions.",
   "If the question is about anything else, call no function and answer with the single word NONE.",
 ].join(" ");
 
@@ -52,12 +55,13 @@ export function requestFor(question: string, tools: readonly ToolRecord[]): Chat
       fn("which_tool", "Ask the user which of several tools they mean.", { equipmentIds: { type: "array", items: id, minItems: 2, maxItems: 4 } }, ["equipmentIds"]),
       fn("not_in_inventory", "Tell the user the tool they asked about is not in the inventory.", {}, []),
     ],
-    maxTokens: 200,
+    maxTokens: 300,
   };
 }
 
 export type Choice =
-  | { kind: "tools"; tools: ToolRecord[] }
+  | { kind: "tools"; tools: ToolRecord[]; someMissing: boolean }
+  | { kind: "too-many" }
   | { kind: "which"; tools: ToolRecord[] }
   | { kind: "not-in-inventory" }
   | { kind: "none" };
@@ -81,14 +85,16 @@ export function choiceFrom(answer: ChatAnswer, tools: readonly ToolRecord[]): Ch
   const find = (id: unknown) => tools.find((t) => t.id === id);
   const first = calls[0];
   if (!first) return none;
-  if (calls.every((c) => c.name === "where_is")) {
+  const lookups = calls.filter((c) => c.name === "where_is");
+  const missing = calls.filter((c) => c.name === "not_in_inventory");
+  if (lookups.length > 0 && lookups.length + missing.length === calls.length) {
     const found: ToolRecord[] = [];
-    for (const call of calls) {
+    for (const call of lookups) {
       const tool = find(args(call)?.equipmentId);
       if (!tool) return none;
       if (!found.includes(tool)) found.push(tool);
     }
-    return found.length <= MaxTools ? { kind: "tools", tools: found } : none;
+    return found.length <= MaxTools ? { kind: "tools", tools: found, someMissing: missing.length > 0 } : { kind: "too-many" };
   }
   if (calls.length !== 1) return none;
   if (first.name === "not_in_inventory") return { kind: "not-in-inventory" };
@@ -144,7 +150,9 @@ export async function answerQuestion(question: string, tools: readonly ToolRecor
   });
   switch (choice.kind) {
     case "tools":
-      return choice.tools.map((t) => sentenceFor(t, deps.places, deps.nowMs)).join("\n");
+      return [...choice.tools.map((t) => sentenceFor(t, deps.places, deps.nowMs)), ...(choice.someMissing ? [Replies.partlyMissing] : [])].join("\n");
+    case "too-many":
+      return Replies.tooMany;
     case "which":
       return whichSentence(choice.tools);
     case "not-in-inventory":
