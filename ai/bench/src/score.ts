@@ -142,3 +142,22 @@ export type Gate = { name: string; value: string; bar: string; pass: boolean };
 export function passRate(passed: number, total: number): string {
   return `${passed} of ${total}`;
 }
+
+/** The group a photo belongs to: the part of its file name before the first dash ("s4-tape-001.jpg" is "s4"), or "all". */
+export function scenarioOf(path: string): string {
+  const name = path.split(/[\\/]/).pop() ?? "";
+  const cut = name.indexOf("-");
+  return cut > 0 ? name.slice(0, cut) : "all";
+}
+
+/** One line per scenario: how many photos, and how many were called good, damaged and unsure. */
+export function scenarioLines(rows: { scenario: string; truth: "good" | "damaged"; answer: Condition | null }[]): string[] {
+  const groups = new Map<string, { truth: string; total: number; good: number; damaged: number; unsure: number }>();
+  for (const row of rows) {
+    const g = groups.get(row.scenario) ?? { truth: row.truth, total: 0, good: 0, damaged: 0, unsure: 0 };
+    g.total++;
+    g[row.answer ?? "unsure"]++;
+    groups.set(row.scenario, g);
+  }
+  return [...groups].sort(([a], [b]) => a.localeCompare(b)).map(([name, g]) => `Scenario ${name} (truly ${g.truth}, ${g.total} photos): called good ${g.good}, damaged ${g.damaged}, unsure ${g.unsure}`);
+}

@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { benchDamage, benchSecondLook, benchSpeed, benchToolCalls, benchTwoImages, findPhotos, type Ask } from "./benches.ts";
+import { benchDamage, benchSecondLook, benchSpeed, benchToolCalls, benchTwoImages, damageRequest, findPhotos, type Ask } from "./benches.ts";
 import { toolCases } from "./cases.ts";
 import type { ChatAnswer, ChatRequest, ContentPart } from "./llm.ts";
 import { LlmError } from "./llm.ts";
@@ -162,6 +162,67 @@ describe("benchDamage", () => {
     let i = 0;
     const result = await benchDamage(async () => answer({ text: JSON.stringify({ verdict: ["good", "good", "damaged", "unsure"][i++], findings: [] }) }), memoryLogger(), photos);
     expect(result.gates[1]).toMatchObject({ value: "1 of 2", pass: false });
+  });
+});
+
+describe("benchDamage against a reference", () => {
+  const folder = () => {
+    const dir = mkdtempSync(join(tmpdir(), "bench-ref-"));
+    for (const [truth, names] of Object.entries({ good: ["s1-ref.png", "s1-a.png"], damaged: ["s2-a.png", "s2-b.png", "s3-a.png", "plain.png"] })) {
+      mkdirSync(join(dir, truth));
+      for (const name of names) writeFileSync(join(dir, truth, name), solidPng(2, [1, 2, 3]));
+    }
+    return dir;
+  };
+  const images = (request: ChatRequest) => (request.messages[1]!.content as ContentPart[]).filter((p) => p.type === "image_url");
+  it("sends one picture and the plain instructions without a reference", () => {
+    const dir = folder();
+    const request = damageRequest(join(dir, "good", "s1-a.png"), {});
+    expect(images(request)).toHaveLength(1);
+    expect(request.messages[0]!.content).toContain("You inspect a photo of one tool");
+    expect(request.messages[0]!.content).not.toContain("counts as damage");
+  });
+  it("sends the reference first, then the photo, with the comparing instructions", () => {
+    const dir = folder();
+    const request = damageRequest(join(dir, "damaged", "s2-a.png"), { reference: join(dir, "good", "s1-ref.png") });
+    const parts = request.messages[1]!.content as ContentPart[];
+    expect(parts.map((p) => p.type)).toEqual(["text", "image_url", "text", "image_url"]);
+    expect((parts[0] as { text: string }).text).toContain("reference");
+    expect(request.messages[0]!.content).toContain("Picture 1 is the reference");
+    expect(request.schema!.name).toBe("condition");
+  });
+  it("adds the named faults to either set of instructions, and nothing for an empty list", () => {
+    const dir = folder();
+    const photo = join(dir, "good", "s1-a.png");
+    const named = damageRequest(photo, { faults: ["tape on the tool", "no bit"] });
+    expect(named.messages[0]!.content).toContain("each of these counts as damage: tape on the tool; no bit.");
+    expect(damageRequest(photo, { reference: photo, faults: ["tape"] }).messages[0]!.content).toContain("counts as damage: tape.");
+    expect(damageRequest(photo, { faults: [] }).messages[0]!.content).not.toContain("counts as damage");
+  });
+  it("leaves the reference photo out of the test and reports each scenario", async () => {
+    const dir = folder();
+    const reference = join(dir, "good", "s1-ref.png");
+    const asked: number[] = [];
+    const verdicts = ["good", "damaged", "good", "unsure", "damaged"];
+    let i = 0;
+    const result = await benchDamage(async (request) => (asked.push(images(request).length), answer({ text: JSON.stringify({ verdict: verdicts[i++], findings: [] }) })), memoryLogger(), findPhotos(dir), { reference });
+    expect(asked).toEqual([2, 2, 2, 2, 2]);
+    expect(result.name).toBe("Damage test, against a reference photo");
+    expect(result.gates.map((g) => g.value)).toEqual(["1 of 4", "2 of 4", "1 of 1"]);
+    expect(result.notes[0]).toContain("Each photo was shown after a reference photo of the good tool.");
+    expect(result.notes.slice(3, 7)).toEqual([
+      "Scenario all (truly damaged, 1 photos): called good 0, damaged 1, unsure 0",
+      "Scenario s1 (truly good, 1 photos): called good 1, damaged 0, unsure 0",
+      "Scenario s2 (truly damaged, 2 photos): called good 1, damaged 0, unsure 1",
+      "Scenario s3 (truly damaged, 1 photos): called good 0, damaged 1, unsure 0",
+    ]);
+    expect(result.notes.filter((n) => n.startsWith("Missed: "))).toHaveLength(1);
+  });
+  it("says in the notes when faults were named and when there was no reference", async () => {
+    const dir = folder();
+    const result = await benchDamage(async () => answer({ text: '{"verdict":"unsure","findings":[]}' }), memoryLogger(), findPhotos(dir), { faults: ["tape"] });
+    expect(result.name).toBe("Damage smoke test");
+    expect(result.notes[0]).toContain("One photo at a time, with no reference photo, with the faults named (tape).");
   });
 });
 

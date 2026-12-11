@@ -72,6 +72,9 @@ def main() -> int:
 
     camera.set(cv2.CAP_PROP_FRAME_WIDTH, 1920)
     camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 1080)
+    # Measured on the BCC950 (2026-12-11): without MJPG the camera gives 1080p at 5 frames per
+    # second, and MJPG only takes effect when it is set after the resolution.
+    camera.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
     camera.set(cv2.CAP_PROP_FPS, 30)
     report: dict = {
         "camera": args.camera,

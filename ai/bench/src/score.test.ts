@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countDamage, missRateUpperBound, parseArgs, percentile, readCondition, readSecondLook, scoreToolCase } from "./score.ts";
+import { countDamage, missRateUpperBound, parseArgs, percentile, readCondition, readSecondLook, scenarioLines, scenarioOf, scoreToolCase } from "./score.ts";
 
 const call = (name: string, args: unknown) => ({ name, arguments: typeof args === "string" ? args : JSON.stringify(args) });
 const where = { call: "where_is", args: { equipmentId: "eq-pipe-wrench" } };
@@ -138,5 +138,26 @@ describe("percentile", () => {
   });
   it("has no answer for no samples", () => {
     expect(percentile([], 0.5)).toBeNaN();
+  });
+});
+
+describe("scenarios", () => {
+  it("takes the scenario from the file name, on either kind of path", () => {
+    expect(scenarioOf("C:\\photos\\damaged\\s4-tape-001.jpg")).toBe("s4");
+    expect(scenarioOf("/photos/good/s1-a.png")).toBe("s1");
+    expect(scenarioOf("/photos/good/plain.png")).toBe("all");
+    expect(scenarioOf("/photos/good/-odd.png")).toBe("all");
+    expect(scenarioOf("")).toBe("all");
+  });
+  it("counts each scenario, sorted by name, with unreadable answers as unsure", () => {
+    expect(
+      scenarioLines([
+        { scenario: "s2", truth: "damaged", answer: "good" },
+        { scenario: "s1", truth: "good", answer: "good" },
+        { scenario: "s2", truth: "damaged", answer: null },
+        { scenario: "s2", truth: "damaged", answer: "damaged" },
+      ]),
+    ).toEqual(["Scenario s1 (truly good, 1 photos): called good 1, damaged 0, unsure 0", "Scenario s2 (truly damaged, 3 photos): called good 1, damaged 1, unsure 1"]);
+    expect(scenarioLines([])).toEqual([]);
   });
 });

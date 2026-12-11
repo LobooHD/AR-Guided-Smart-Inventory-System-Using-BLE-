@@ -21,7 +21,10 @@ on a tool's page the beacon's signal finishes the last metre.
   second-look choices, two photos in one request, a damage test on our own shelf photos, and
   time to the first word. Every question and answer is logged. Plus `camera_probe.py`, which
   reports what the shelf camera's motors, zoom and focus can do from the PC. Tested against a
-  stand-in model server (76 tests, in CI); **not yet run against the real model or camera**.
+  stand-in model server (86 tests, in CI). The damage test can show each photo after a reference
+  photo of the good tool, name what counts as damage, and report per scenario. First run on the
+  PC on 2026-12-11: tool calls, second look, two photos and speed passed; the damage test did
+  not (`docs/research/2026-12-11-ai-bench-first-run.md`).
   [ADR 0010](docs/adr/0010-local-ai-on-the-pc.md) (proposed), `docs/setup/ai-bench.md`.
 - The boards measure the room themselves. Each receiver also broadcasts as a beacon (major 3,
   minor = its number), so the boards hear each other; the service calibrates the boards once in
