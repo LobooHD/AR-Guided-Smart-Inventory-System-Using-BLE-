@@ -1,0 +1,21 @@
+{
+  "name": "gp-ai-bench",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Bench tests for the local model before anything is built on it: tool calls, second-look choices, two photos, a damage smoke test and speed",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "bench": "tsx src/main.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.23.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.0.3"
+  }
+}

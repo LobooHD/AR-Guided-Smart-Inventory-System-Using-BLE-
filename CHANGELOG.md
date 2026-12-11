@@ -16,6 +16,13 @@ on a tool's page the beacon's signal finishes the last metre.
 (supersedes ADR 0002).
 
 ### Added
+- AI, stage 1: a bench test kit for the local model (`ai/bench`), to run on the PC before
+  anything is built on Qwen3.8 27B. Five tests with a go or no-go: 100 scripted tool calls, 100
+  second-look choices, two photos in one request, a damage test on our own shelf photos, and
+  time to the first word. Every question and answer is logged. Plus `camera_probe.py`, which
+  reports what the shelf camera's motors, zoom and focus can do from the PC. Tested against a
+  stand-in model server (76 tests, in CI); **not yet run against the real model or camera**.
+  [ADR 0010](docs/adr/0010-local-ai-on-the-pc.md) (proposed), `docs/setup/ai-bench.md`.
 - The boards measure the room themselves. Each receiver also broadcasts as a beacon (major 3,
   minor = its number), so the boards hear each other; the service calibrates the boards once in
   a taped room (`boards` in `rooms.json`) and then, for a room on `"layout": "auto"`, sets its

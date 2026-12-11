@@ -73,6 +73,26 @@ jobs:
       - name: Audit dependencies
         run: npm audit --audit-level=high
 
+  ai-bench:
+    name: AI bench test kit
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ai/bench
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ai/bench/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      # Against a stand-in model server; the real model only runs on the PC.
+      - run: npm test
+      - name: Audit dependencies
+        run: npm audit --audit-level=high
+
   android-plugin:
     name: Android native plugin
     runs-on: ubuntu-latest
