@@ -16,6 +16,9 @@ on a tool's page the beacon's signal finishes the last metre.
 (supersedes ADR 0002).
 
 ### Added
+- Research note `docs/research/2026-12-11-ai-bench-second-run.md`: second bench run on the PC. With a
+  good reference photo the model called 0 of 73 damaged drill photos good (61 of 73 without one);
+  the BCC950 turns through Windows DirectShow relative pan and tilt.
 - AI, stage 1: a bench test kit for the local model (`ai/bench`), to run on the PC before
   anything is built on Qwen3.8 27B. Five tests with a go or no-go: 100 scripted tool calls, 100
   second-look choices, two photos in one request, a damage test on our own shelf photos, and
