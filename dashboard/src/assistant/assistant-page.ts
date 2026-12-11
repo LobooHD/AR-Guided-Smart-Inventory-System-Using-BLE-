@@ -1,5 +1,5 @@
 // The assistant page: whether the AI on the PC is running, and a private chat with it. For now
-// it answers one kind of question, roughly where a tool is. It points at an area; the AR view on
+// it answers one kind of question, where a tool is kept (its assigned place); the AR view on
 // the phone does the exact finding.
 import { badge, emptyState, errorState, loadingState, pageHeader } from "../app/ui";
 import { Cleanup, el } from "../lib/dom";
@@ -73,7 +73,7 @@ export function createAssistantPage(ctx: { me: UserProfile; repo: AssistantRepo;
       return;
     }
     if (messages.length === 0) {
-      list.replaceChildren(emptyState("search", "Ask where a tool is", "The assistant answers with an area of the room, such as “middle of the room”. Use the AR view on the phone for the exact spot."));
+      list.replaceChildren(emptyState("search", "Ask where a tool is", "The assistant answers with the place the tool is kept in, such as “middle of the room”. Use the AR view on the phone for the exact spot."));
       return;
     }
     const waiting = new Set(unanswered(messages).map((m) => m.id));
@@ -158,7 +158,7 @@ export function createAssistantPage(ctx: { me: UserProfile; repo: AssistantRepo;
   const element = el(
     "div",
     { class: "page-assistant" },
-    pageHeader("Assistant", "Ask roughly where a tool is", statusSlot),
+    pageHeader("Assistant", "Ask where a tool is kept", statusSlot),
     el("section", { class: "panel chat-panel", "aria-label": "Chat with the assistant" }, list, form, problem, el("p", { class: "muted small" }, "Only you and the assistant can read this conversation.")),
   );
 

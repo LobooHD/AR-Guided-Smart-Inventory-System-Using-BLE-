@@ -18,7 +18,7 @@ export type ToolRecord = {
 export type Ask = (request: ChatRequest) => Promise<ChatAnswer>;
 
 export const Replies = {
-  notUnderstood: "I can tell you roughly where a tool is. Ask me, for example, \"Where is the torque wrench?\"",
+  notUnderstood: "I can tell you where a tool is kept. Ask me, for example, \"Where is the torque wrench?\"",
   notInInventory: "That tool isn't in the inventory. Check the equipment list for the tools I can find.",
   partlyMissing: "Another tool you asked about isn't in the inventory.",
   tooMany: "Ask about up to three tools at a time.",
@@ -122,7 +122,9 @@ export function whichSentence(tools: readonly ToolRecord[]): string {
 export function sentenceFor(tool: ToolRecord): string {
   const held = tool.status === "issued" ? ` It is issued to ${tool.holderName ?? "someone"} right now.` : "";
   if (!tool.place) return `The ${tool.name} has no place set yet.${held}`;
-  return `The ${tool.name} is kept here: ${tool.place}.${held} Use the AR view to find the exact spot.`;
+  // Someone has an issued tool with them, so there is no spot to walk to.
+  const hint = tool.status === "issued" ? "" : " Use the AR view to find the exact spot.";
+  return `The ${tool.name} is kept here: ${tool.place}.${held}${hint}`;
 }
 
 export type AnswerDeps = { ask: Ask; log: Logger };

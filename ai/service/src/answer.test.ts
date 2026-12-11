@@ -87,7 +87,7 @@ describe("sentenceFor", () => {
     expect(sentenceFor(tool({ place: "middle of the room" }))).toContain("is kept here: middle of the room.");
   });
   it("adds who holds an issued tool", () => {
-    expect(sentenceFor(tool({ status: "issued", holderName: "Dana" }))).toBe("The Torque Wrench is kept here: in the corner by receiver 4. It is issued to Dana right now. Use the AR view to find the exact spot.");
+    expect(sentenceFor(tool({ status: "issued", holderName: "Dana" }))).toBe("The Torque Wrench is kept here: in the corner by receiver 4. It is issued to Dana right now.");
     expect(sentenceFor(tool({ status: "issued", holderName: null }))).toContain("It is issued to someone right now.");
   });
   it("says so when no place is set", () => {
