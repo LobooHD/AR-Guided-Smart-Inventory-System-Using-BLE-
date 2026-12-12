@@ -71,6 +71,7 @@
 
 /* Scroll areas: no scroll bar, and room under the last card so it clears the tab bar. */
 .gp-scroll .unity-scroll-view__content-container { padding-bottom: var(--gp-space-lg); }
+.gp-scroll--under-title .unity-scroll-view__content-container { padding-top: var(--gp-space-md); }
 
 /* Home's top row: the greeting, and the round profile button on the right. */
 .gp-header { flex-direction: row; align-items: center; flex-shrink: 0; margin-bottom: var(--gp-space-lg); }
@@ -208,6 +209,8 @@
 /* Back: the same, with a small drawn chevron (BackChevron) in the room on the left. */
 .gp-back { padding-left: 42px; margin-bottom: var(--gp-space-xs); }
 .gp-back-chevron { position: absolute; left: 0; top: 0; bottom: 0; width: 30px; }
+/* A title above a scrolling page: it doesn't shrink, and a thin line marks where the page scrolls under it. */
+.gp-title--fixed { flex-shrink: 0; margin-bottom: 0; padding-bottom: var(--gp-space-sm); border-bottom-width: var(--gp-border-width); border-color: var(--gp-color-border); }
 
 /* A round button with one sign in it ("+"), as big as a touch target. */
 .gp-icon-button {

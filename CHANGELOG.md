@@ -8,6 +8,8 @@ Add your change under **Unreleased** in the same pull request as the code.
 
 ## [Unreleased]
 
+**Phone: page titles stay put.** On a tool's page and the check screen, the title sits above the scrolling part with a thin line under it, so it no longer half-scrolls under Back.
+
 **Login fields and tick boxes fixed, and Arabic lines no longer double spaced.** On the Windows build
 the field labels sat to the left of their boxes (the runtime theme's base field is a row, and
 `Theme.uss` never said otherwise), the password box was squeezed beside "Show", and the "Keep me signed

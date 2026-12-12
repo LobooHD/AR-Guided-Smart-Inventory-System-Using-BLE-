@@ -2,9 +2,9 @@
     <ui:Style src="../Theme/Theme.uss" />
     <ui:VisualElement name="maintenance-check" class="gp-screen">
         <ui:Button name="back" text="Back" class="gp-text-button gp-back" />
+        <ui:Label name="title" text="Check condition" class="gp-title gp-title--fixed" />
         <ui:VisualElement class="gp-dock-host">
-            <ui:ScrollView name="scroll" class="gp-grow gp-scroll" touch-scroll-type="Clamped" vertical-scroller-visibility="Hidden">
-                <ui:Label name="title" text="Check condition" class="gp-title" />
+            <ui:ScrollView name="scroll" class="gp-grow gp-scroll gp-scroll--under-title" touch-scroll-type="Clamped" vertical-scroller-visibility="Hidden">
                 <ui:Label name="tool" class="gp-label" />
                 <ui:VisualElement name="mode" class="gp-mode-switch">
                     <ui:Button name="mode-photo" text="Photo" class="gp-button gp-button--selected" />

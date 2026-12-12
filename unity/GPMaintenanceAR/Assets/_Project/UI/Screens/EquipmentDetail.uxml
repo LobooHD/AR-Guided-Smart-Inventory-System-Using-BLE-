@@ -2,10 +2,11 @@
     <ui:Style src="../Theme/Theme.uss" />
     <ui:VisualElement name="equipment-detail" class="gp-screen">
         <ui:Button name="back" text="Back" class="gp-text-button gp-back" />
+        <!-- The tool's name stays put above the page, so it never half-scrolls under Back. -->
+        <ui:Label name="name" class="gp-title gp-title--fixed" />
         <!-- The page scrolls under a bar of buttons at the foot (BottomDock keeps its end clear). -->
         <ui:VisualElement class="gp-dock-host">
-            <ui:ScrollView name="scroll" class="gp-grow gp-scroll" touch-scroll-type="Clamped" vertical-scroller-visibility="Hidden">
-                <ui:Label name="name" class="gp-title" />
+            <ui:ScrollView name="scroll" class="gp-grow gp-scroll gp-scroll--under-title" touch-scroll-type="Clamped" vertical-scroller-visibility="Hidden">
                 <ui:VisualElement class="gp-card">
                     <ui:VisualElement class="gp-row">
                         <ui:Label text="Status" class="gp-label gp-grow" />
