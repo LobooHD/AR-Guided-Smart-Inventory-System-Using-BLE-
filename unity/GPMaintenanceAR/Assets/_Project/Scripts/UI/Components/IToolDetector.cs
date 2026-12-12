@@ -24,6 +24,15 @@ namespace GP.UI.Components
         float LastMs { get; }
 
         /// <summary>
+        /// False until the model has run once: its first run builds the GPU programs, which takes
+        /// seconds. <see cref="Prepare"/> does that a little each frame, so nothing freezes.
+        /// </summary>
+        bool IsReady { get; }
+
+        /// <summary>Does the next part of the first run; call it every frame until <see cref="IsReady"/>.</summary>
+        void Prepare();
+
+        /// <summary>
         /// Starts one detection on the camera's current frame. done gets the boxes in upright-frame
         /// pixels, best first, and the upright frame's width and height. Called on the main thread;
         /// does nothing while <see cref="Busy"/>.
@@ -52,6 +61,8 @@ namespace GP.UI.Components
         public string Unavailable { get; }
         public bool Busy => false;
         public float LastMs => 0;
+        public bool IsReady => false;
+        public void Prepare() { }
 
         public void Detect(WebCamTexture camera, Action<IReadOnlyList<DetectedBox>, int, int> done) { }
 

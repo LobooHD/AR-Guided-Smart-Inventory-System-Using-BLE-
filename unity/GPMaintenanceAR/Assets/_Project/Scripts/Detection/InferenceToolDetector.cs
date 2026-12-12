@@ -47,6 +47,9 @@ namespace GP.Detection
         private readonly int _size;
         private readonly System.Diagnostics.Stopwatch _clock = new System.Diagnostics.Stopwatch();
         private int[] _shape;
+        private System.Collections.IEnumerator _warming;
+        private readonly System.Diagnostics.Stopwatch _warmClock = new System.Diagnostics.Stopwatch();
+        private bool _ready;
         private bool _disposed;
         private bool _released;
         private bool _dumped;
@@ -55,9 +58,12 @@ namespace GP.Detection
         {
             try
             {
+                var clock = System.Diagnostics.Stopwatch.StartNew();
                 var asset = Resources.Load<ModelAsset>(ResourcePath);
                 if (asset == null) return new NullToolDetector("The tool detector isn't in this build of the app.");
-                return new InferenceToolDetector(asset);
+                var detector = new InferenceToolDetector(asset);
+                Debug.Log($"[live-perf] detector loaded in {clock.ElapsedMilliseconds} ms ({detector._size} px, {detector._backend})");
+                return detector;
             }
             catch (Exception e)
             {
@@ -71,13 +77,38 @@ namespace GP.Detection
             var model = ModelLoader.Load(asset);
             // The GPU when the phone has compute shaders (every Vulkan/GLES 3.1 phone); the CPU only as a last resort.
             _size = InputSideOf(model);
-            _worker = new Worker(model, Backend ?? (SystemInfo.supportsComputeShaders ? BackendType.GPUCompute : BackendType.CPU));
+            _backend = Backend ?? (SystemInfo.supportsComputeShaders ? BackendType.GPUCompute : BackendType.CPU);
+            _worker = new Worker(model, _backend);
             _input = new Tensor<float>(new TensorShape(1, 3, _size, _size));
             _square = new RenderTexture(_size, _size, 0, RenderTextureFormat.ARGB32);
             _square.Create();
-            // One run on an empty picture now, so the GPU programs are built and the buffers made while
-            // the live view opens, not during the first frames the person sees. Its output is never read.
-            _worker.Schedule(_input);
+        }
+
+        private BackendType _backend;
+
+        public bool IsReady => _ready;
+
+        // The first run on an empty picture builds the GPU programs and the buffers. Done layer by
+        // layer, a few each frame, so the screen never freezes for it (it froze for seconds, 2026-12-12).
+        // Its output is never read.
+        public void Prepare()
+        {
+            if (_ready || _disposed) return;
+            if (_warming == null)
+            {
+                _warmClock.Restart();
+                _warming = _worker.ScheduleIterable(_input);
+            }
+            var frame = System.Diagnostics.Stopwatch.StartNew();
+            // About 8 ms of work a frame at most, then the screen gets its turn.
+            while (frame.Elapsed.TotalMilliseconds < 8)
+            {
+                if (_warming.MoveNext()) continue;
+                _warming = null;
+                _ready = true;
+                Debug.Log($"[live-perf] detector ready after {_warmClock.ElapsedMilliseconds} ms of warm-up");
+                return;
+            }
         }
 
         // The model file's own input side, so a model exported at another size needs no code change.
@@ -109,7 +140,7 @@ namespace GP.Detection
 
         public async void Detect(WebCamTexture camera, Action<IReadOnlyList<DetectedBox>, int, int> done)
         {
-            if (Busy || _disposed || camera == null || !camera.isPlaying || camera.width < 32 || camera.height < 32) return;
+            if (Busy || _disposed || !_ready || camera == null || !camera.isPlaying || camera.width < 32 || camera.height < 32) return;
             Busy = true;
             _clock.Restart();
             try

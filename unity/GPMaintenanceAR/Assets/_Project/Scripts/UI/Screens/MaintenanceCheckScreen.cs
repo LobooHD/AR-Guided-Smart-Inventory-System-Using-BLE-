@@ -31,7 +31,9 @@ namespace GP.UI.Screens
 
         // The screen is redrawn this often while the live camera runs. Android's default is 30, and a
         // detector result is only picked up on a redraw, so 60 halves that wait. Put back on leaving.
-        private const int LiveFrameRate = 60;
+        // 30, not 60: the detector runs at most 15 times a second anyway, and 60 drained the battery
+        // (Salem, 2026-12-12: 8% to 3% in one short session).
+        private const int LiveFrameRate = 30;
 
         private readonly ScreenServices _services;
         private Label _tool, _hint, _verdict, _explanation, _note, _instructions, _error, _speed;
@@ -48,6 +50,11 @@ namespace GP.UI.Screens
         private bool _sending;
         private bool _live;
         private readonly LiveCheckGate _gate = new LiveCheckGate();
+        private readonly BoxSmoother _smoother = new BoxSmoother();
+        private readonly LivePerf _perf = new LivePerf();
+        private IVisualElementScheduledItem _preparing;
+        private bool _visible, _pausedByFocus, _firstBox;
+        private float _liveSince;
         private float _lastDetectAt, _toolSeenAt, _speedShownAt, _rateSince;
         private int _results;
         private int? _frameRateBefore;
@@ -106,13 +113,53 @@ namespace GP.UI.Screens
             _again.clicked += CheckAgain;
             _photoMode.clicked += () => SetMode(false);
             _liveMode.clicked += () => SetMode(true);
+            // Leaving the app stops the camera and the detector; coming back starts them again.
+            Application.focusChanged += OnFocus;
+        }
+
+        private void OnFocus(bool focused)
+        {
+            if (!_visible) return;
+            if (!focused)
+            {
+                if (_camera == null) return;
+                _pausedByFocus = true;
+                _run++;
+                _send++;
+                StopCamera();
+            }
+            else if (_pausedByFocus)
+            {
+                _pausedByFocus = false;
+                StartOver();
+            }
+        }
+
+        // The detector's first run builds its GPU programs, a little each frame, from the moment the
+        // screen opens, so Live is ready by the time it is tapped.
+        private void StartPreparing()
+        {
+            _preparing?.Pause();
+            _preparing = _image.schedule.Execute(() =>
+            {
+                var detector = _services.ToolDetector;
+                if (!_visible || !detector.IsAvailable || detector.IsReady)
+                {
+                    _preparing?.Pause();
+                    _preparing = null;
+                    return;
+                }
+                detector.Prepare();
+            }).StartingIn(400).Every(0);
         }
 
         public override async void OnShow(object argument)
         {
             var token = ++_token;
             _run++;
+            _visible = true;
             _equipmentId = argument as string;
+            StartPreparing();
             // Live is kept from the last visit, unless the detector can't run.
             if (_live && !_services.ToolDetector.IsAvailable) _live = false;
             Reset();
@@ -152,6 +199,10 @@ namespace GP.UI.Screens
 
         public override void OnHide()
         {
+            _visible = false;
+            _pausedByFocus = false;
+            _preparing?.Pause();
+            _preparing = null;
             _token++;
             _run++;
             _send++;
@@ -168,9 +219,39 @@ namespace GP.UI.Screens
             }
             _live = live;
             ShowMode();
+            // The camera is already running: keep it, and only start or stop the detector. Closing and
+            // opening the camera again took half a second.
+            if (_camera != null && _camera.isPlaying && _still == null && !_sending)
+            {
+                SwitchInPlace();
+                return;
+            }
             // Before the tool has loaded, OnShow starts the camera itself, in the new mode.
             if (!string.IsNullOrEmpty(_equipmentId) && _tool.text != "Loading...") StartOver();
         }
+
+        private void SwitchInPlace()
+        {
+            _send++;
+            _watch?.Dispose();
+            _watch = null;
+            _gate.Reset();
+            _smoother.Reset();
+            ClearBoxes();
+            ShowError(null);
+            SetVisible(_result, false);
+            SetVisible(_again, false);
+            SetVisible(_shoot, !_live);
+            _shoot.SetEnabled(!_live);
+            SetVisible(_hint, true);
+            _hint.text = ModeHint();
+            StopLiveLoop();
+            if (_live) StartLiveLoop(_run);
+        }
+
+        private string ModeHint() => _live
+            ? LiveCheckGate.Hint(LiveCheckState.NoTool)
+            : "Hold the phone so the whole tool is in view, on a plain surface with good light.";
 
         private void ShowMode()
         {
@@ -188,15 +269,14 @@ namespace GP.UI.Screens
             _image.image = null;
             _sending = false;
             _gate.Reset();
+            _smoother.Reset();
             ClearBoxes();
             ShowError(null);
             SetVisible(_result, false);
             SetVisible(_again, false);
             SetVisible(_shoot, !_live);
             SetVisible(_hint, true);
-            _hint.text = _live
-                ? LiveCheckGate.Hint(LiveCheckState.NoTool)
-                : "Hold the phone so the whole tool is in view, on a plain surface with good light.";
+            _hint.text = ModeHint();
             _shoot.SetEnabled(false);
         }
 
@@ -246,26 +326,35 @@ namespace GP.UI.Screens
                 _image.style.rotate = new Rotate(new Angle(angle, AngleUnit.Degree));
                 _image.style.scale = new Scale(new Vector3(1, _camera.videoVerticallyMirrored ? -1 : 1, 1));
             }).Every(200);
-            if (_live)
-            {
-                _frameRateBefore = Application.targetFrameRate;
-                Application.targetFrameRate = LiveFrameRate;
-                _toolSeenAt = _rateSince = Time.realtimeSinceStartup;
-                _results = 0;
-                // Looked at on every redraw; a detection starts only on a new camera picture (30 a second)
-                // and only when the detector is free.
-                _liveLoop = _image.schedule.Execute(() => LiveTick(token)).Every(0);
-            }
+            if (_live) StartLiveLoop(token);
+        }
+
+        private void StartLiveLoop(int token)
+        {
+            StopLiveLoop();
+            _frameRateBefore = Application.targetFrameRate;
+            Application.targetFrameRate = LiveFrameRate;
+            _toolSeenAt = _rateSince = _liveSince = Time.realtimeSinceStartup;
+            _results = 0;
+            _firstBox = false;
+            // Looked at on every redraw; a detection starts only on a new camera picture, at most 15
+            // times a second (LiveCadence), and only when the detector is free.
+            _liveLoop = _image.schedule.Execute(() => LiveTick(token)).Every(0);
+        }
+
+        private void StopLiveLoop()
+        {
+            _liveLoop?.Pause();
+            _liveLoop = null;
+            if (_frameRateBefore.HasValue) Application.targetFrameRate = _frameRateBefore.Value;
+            _frameRateBefore = null;
         }
 
         private void StopCamera()
         {
             _turner?.Pause();
             _turner = null;
-            _liveLoop?.Pause();
-            _liveLoop = null;
-            if (_frameRateBefore.HasValue) Application.targetFrameRate = _frameRateBefore.Value;
-            _frameRateBefore = null;
+            StopLiveLoop();
             if (_camera != null)
             {
                 _camera.Stop();
@@ -282,6 +371,13 @@ namespace GP.UI.Screens
         {
             var detector = _services.ToolDetector;
             if (token != _run || !_live || _camera == null || !_camera.isPlaying || detector.Busy) return;
+            if (!detector.IsReady)
+            {
+                // Tapped before the warm-up finished: finish it here, a little each frame.
+                detector.Prepare();
+                SetHint("Getting the live view ready...");
+                return;
+            }
             // The same camera picture twice would be the same boxes for twice the GPU work.
             if (!_camera.didUpdateThisFrame) return;
             var now = Time.realtimeSinceStartup;
@@ -293,11 +389,14 @@ namespace GP.UI.Screens
         private void OnBoxes(int token, IReadOnlyList<DetectedBox> boxes, int frameWidth, int frameHeight)
         {
             if (token != _run || !_live || _camera == null) return;
-            DrawBoxes(boxes, frameWidth, frameHeight);
             var now = Time.realtimeSinceStartup;
-            ShowSpeed(now);
-
             DetectedBox? best = boxes.Count > 0 ? boxes[0] : (DetectedBox?)null;
+            // The box drawn is smoothed; the check below still uses the detector's own box.
+            var drawn = _smoother.Update(best, now);
+            DrawBoxes(drawn.HasValue ? new[] { drawn.Value } : Array.Empty<DetectedBox>(), frameWidth, frameHeight);
+            ShowSpeed(now);
+            LogPerf(now, best.HasValue);
+
             if (best.HasValue) _toolSeenAt = now;
             var state = _gate.Update(best, frameWidth, frameHeight, now);
             if (!_sending) SetHint(LiveCheckGate.Hint(state));
@@ -317,6 +416,23 @@ namespace GP.UI.Screens
                 : $"{Mathf.RoundToInt(detector.LastMs)} ms · {Mathf.RoundToInt(rate)}/s";
             _speedShownAt = _rateSince = now;
             _results = 0;
+        }
+
+        // A line in the phone's log every 5 seconds (adb logcat -s Unity), to see speed and battery
+        // over a session; and when the first box came after Live started.
+        private void LogPerf(float now, bool seen)
+        {
+            var detector = _services.ToolDetector;
+            var timings = detector as IToolDetectorTimings;
+            if (seen && !_firstBox)
+            {
+                _firstBox = true;
+                Debug.Log($"[live-perf] first box {(now - _liveSince) * 1000f:0} ms after Live started");
+            }
+            _perf.Add(detector.LastMs, timings?.MainThreadMs ?? 0, now);
+            var battery = SystemInfo.batteryLevel >= 0 ? $", battery {SystemInfo.batteryLevel * 100:0}%" : "";
+            var line = _perf.Report(now, 5f, $", {timings?.InputSide ?? 0} px{battery}");
+            if (line != null) Debug.Log(line);
         }
 
         private void SetHint(string text)

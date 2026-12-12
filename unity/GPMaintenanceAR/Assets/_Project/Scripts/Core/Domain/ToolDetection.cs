@@ -257,18 +257,153 @@ namespace GP.Core.Domain
     /// </summary>
     public static class LiveCadence
     {
-        /// <summary>The slow rate: 10 detections a second.</summary>
-        public const float IdleGap = 0.1f;
+        /// <summary>While a tool is in view: 15 detections a second. The box is smoothed between them,
+        /// and running flat out only heats the phone and drains its battery (Salem, 2026-12-12).</summary>
+        public const float ActiveGap = 1f / 15f;
+
+        /// <summary>Nothing in view for a while: 4 a second, enough to notice a tool coming in.</summary>
+        public const float IdleGap = 0.25f;
+
+        /// <summary>A photo was sent for the tool in view: 5 a second, to notice it leave.</summary>
+        public const float SentGap = 0.2f;
 
         /// <summary>Seconds without a tool before the detector slows down.</summary>
         public const float IdleAfter = 2f;
 
-        /// <summary>The least time between two detections, in seconds; 0 means every camera frame.</summary>
+        /// <summary>The least time between two detections, in seconds.</summary>
         public static float Gap(LiveCheckState state, float secondsSinceTool)
         {
-            if (state == LiveCheckState.Sent) return IdleGap;
+            if (state == LiveCheckState.Sent) return SentGap;
             if (state == LiveCheckState.NoTool && secondsSinceTool >= IdleAfter) return IdleGap;
-            return 0f;
+            return ActiveGap;
+        }
+    }
+
+    /// <summary>
+    /// Smooths the box drawn on the live view (a One-Euro filter on each corner): still when the
+    /// tool is still, quick to follow when it moves. A tool missed for a frame or two keeps its box
+    /// for <see cref="HoldSeconds"/> instead of blinking. A box far from the last one starts afresh.
+    /// Only for drawing: the check itself uses the detector's own boxes.
+    /// </summary>
+    public sealed class BoxSmoother
+    {
+        /// <summary>How smooth a still box is (Hz): lower is smoother but lags more.</summary>
+        public float MinCutoff { get; set; } = 1.5f;
+
+        /// <summary>How fast the smoothing lets go as the box moves (per pixel a second).</summary>
+        public float Beta { get; set; } = 0.01f;
+
+        public float HoldSeconds { get; set; } = 0.3f;
+
+        /// <summary>Below this overlap with the last box, the new box is another place, not a move.</summary>
+        public float SameBox { get; set; } = 0.2f;
+
+        private readonly OneEuro[] _corners = { new OneEuro(), new OneEuro(), new OneEuro(), new OneEuro() };
+        private DetectedBox? _last;
+        private float _lastSeen;
+        private float _score;
+
+        /// <summary>One detector result (best box in frame pixels, or null) at time now (seconds); the box to draw, or null.</summary>
+        public DetectedBox? Update(DetectedBox? best, float now)
+        {
+            if (!best.HasValue)
+            {
+                if (_last.HasValue && now - _lastSeen <= HoldSeconds) return _last;
+                Reset();
+                return null;
+            }
+            var box = best.Value;
+            var fresh = !_last.HasValue || box.IoU(_last.Value) < SameBox;
+            float[] raw = { box.X1, box.Y1, box.X2, box.Y2 };
+            var smooth = new float[4];
+            for (var i = 0; i < 4; i++)
+            {
+                if (fresh) _corners[i].Reset(raw[i], now);
+                smooth[i] = _corners[i].Filter(raw[i], now, MinCutoff, Beta);
+            }
+            _score = fresh ? box.Score : _score + (box.Score - _score) * 0.5f;
+            _last = new DetectedBox(smooth[0], smooth[1], smooth[2], smooth[3], _score, box.ClassId);
+            _lastSeen = now;
+            return _last;
+        }
+
+        public void Reset()
+        {
+            _last = null;
+            foreach (var c in _corners) c.Clear();
+        }
+
+        // https://gery.casiez.net/1euro/ : a low-pass filter whose cut-off rises with speed.
+        private sealed class OneEuro
+        {
+            private const float DerivativeCutoff = 1f;
+            private float? _x, _dx;
+            private float _t;
+
+            public void Clear() => _x = _dx = null;
+
+            public void Reset(float x, float t)
+            {
+                _x = x;
+                _dx = 0;
+                _t = t;
+            }
+
+            public float Filter(float x, float t, float minCutoff, float beta)
+            {
+                if (!_x.HasValue || !_dx.HasValue)
+                {
+                    Reset(x, t);
+                    return x;
+                }
+                var dt = Math.Max(1e-3f, t - _t);
+                _t = t;
+                var dx = (x - _x.Value) / dt;
+                var edx = _dx.Value + Alpha(DerivativeCutoff, dt) * (dx - _dx.Value);
+                _dx = edx;
+                var cutoff = minCutoff + beta * Math.Abs(edx);
+                _x = _x.Value + Alpha(cutoff, dt) * (x - _x.Value);
+                return _x.Value;
+            }
+
+            private static float Alpha(float cutoff, float dt)
+            {
+                var tau = 1f / (2f * (float)Math.PI * cutoff);
+                return 1f / (1f + tau / dt);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The live view's speed over the last few seconds, for the phone's log: results a second, the
+    /// median and 95th percentile of the detector's time, the main thread's part.
+    /// </summary>
+    public sealed class LivePerf
+    {
+        private readonly List<float> _ms = new List<float>();
+        private float _mainMs;
+        private float _since = -1;
+
+        public void Add(float ms, float mainMs, float now)
+        {
+            if (_since < 0) _since = now;
+            _ms.Add(ms);
+            _mainMs += mainMs;
+        }
+
+        /// <summary>The summary once at least `every` seconds have passed (then it starts again), else null.</summary>
+        public string Report(float now, float every, string extra = "")
+        {
+            if (_since < 0 || now - _since < every || _ms.Count == 0) return null;
+            _ms.Sort();
+            var rate = _ms.Count / (now - _since);
+            var p50 = _ms[_ms.Count / 2];
+            var p95 = _ms[Math.Min(_ms.Count - 1, (int)Math.Ceiling(_ms.Count * 0.95) - 1)];
+            var line = $"[live-perf] {rate:0.0}/s, detector p50 {p50:0} ms p95 {p95:0} ms, main {_mainMs / _ms.Count:0.0} ms{extra}";
+            _ms.Clear();
+            _mainMs = 0;
+            _since = now;
+            return line;
         }
     }
 

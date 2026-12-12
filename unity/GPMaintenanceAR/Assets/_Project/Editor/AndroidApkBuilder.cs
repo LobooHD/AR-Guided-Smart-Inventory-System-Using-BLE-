@@ -17,7 +17,13 @@ namespace GP.Editor
         public const string OutputPath = "Builds/Shelfinder-test.apk";
 
         [MenuItem("GP/Build Test APK")]
-        public static void Build()
+        public static void Build() => Build(Environment.GetCommandLineArgs().Contains("-release"));
+
+        /// <summary>A release build: faster and lighter on the battery, with fewer logs. In batch mode, pass -release.</summary>
+        [MenuItem("GP/Build Release APK")]
+        public static void BuildRelease() => Build(true);
+
+        private static void Build(bool release)
         {
             AndroidBuildSettings.Apply();
             ResolveAndroidLibraries();
@@ -32,12 +38,13 @@ namespace GP.Editor
                 target = BuildTarget.Android,
                 // A development build keeps the logs readable while we test on the phone. Pass
                 // -cleanBuild on the command line to rebuild everything instead of reusing the cache.
-                options = BuildOptions.Development
+                // A release build drops the development overhead (and the on-screen dev console).
+                options = (release ? BuildOptions.None : BuildOptions.Development)
                           | (Environment.GetCommandLineArgs().Contains("-cleanBuild") ? BuildOptions.CleanBuildCache : BuildOptions.None),
             });
 
             var summary = report.summary;
-            Debug.Log($"GP: build {summary.result}, {summary.totalErrors} errors, {summary.totalSize / (1024 * 1024)} MB at {OutputPath}");
+            Debug.Log($"GP: {(release ? "release" : "development")} build {summary.result}, {summary.totalErrors} errors, {summary.totalSize / (1024 * 1024)} MB at {OutputPath}");
             if (Application.isBatchMode && summary.result != BuildResult.Succeeded) EditorApplication.Exit(1);
         }
 

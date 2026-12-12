@@ -30,6 +30,14 @@ Fixes from the code review: a mode switch or Check again can no longer start a s
 older send's answer overwrite the screen; a failed live send says so instead of "Checked"; the caption
 moves inside the box near the top of the preview; holding still is measured from where the box settled,
 so a slow drift no longer counts as still; the detector is freed only after a frame on the GPU finishes.
+After Salem's first phone test (accurate from the side, less so from behind, above and below; a
+jumpy box; a 1-5 s freeze when switching to Live; heavy battery use): the drawn box is smoothed
+(One-Euro filter, held through a missed frame or two); the detector runs at most 15 times a second
+(4 when nothing is in view, 5 after a send) and the screen redraws at 30, not 60; switching Photo/Live
+keeps the camera running; the detector's first run (which builds its GPU programs) is done a little
+each frame from the moment the check screen opens instead of all at once; leaving the app stops the
+camera and detector; the phone logs `[live-perf]` lines (load and warm-up time, first box, results a
+second, p50/p95 ms, battery) every 5 s; and `GP > Build Release APK` (or `-release`) makes a release build.
 
 **Bluetooth beacons replace the RFID chips.** Each tool carries one DFRobot beacon
 broadcasting iBeacon (project UUID, major 1, a minor per tool), set up with "Run in RAM" and

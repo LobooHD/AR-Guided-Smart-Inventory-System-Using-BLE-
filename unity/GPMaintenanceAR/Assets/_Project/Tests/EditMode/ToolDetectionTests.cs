@@ -254,11 +254,13 @@ namespace GP.Core.Tests
         [Test]
         public void TheDetectorRestsWhenThereIsNothingToFollow()
         {
-            Assert.AreEqual(0f, LiveCadence.Gap(LiveCheckState.HoldStill, 0f));
-            Assert.AreEqual(0f, LiveCadence.Gap(LiveCheckState.MoveBack, 0f));
-            Assert.AreEqual(0f, LiveCadence.Gap(LiveCheckState.NoTool, 1.9f));
+            Assert.AreEqual(LiveCadence.ActiveGap, LiveCadence.Gap(LiveCheckState.HoldStill, 0f));
+            Assert.AreEqual(LiveCadence.ActiveGap, LiveCadence.Gap(LiveCheckState.MoveBack, 0f));
+            Assert.AreEqual(LiveCadence.ActiveGap, LiveCadence.Gap(LiveCheckState.NoTool, 1.9f));
             Assert.AreEqual(LiveCadence.IdleGap, LiveCadence.Gap(LiveCheckState.NoTool, 2f));
-            Assert.AreEqual(LiveCadence.IdleGap, LiveCadence.Gap(LiveCheckState.Sent, 0f));
+            Assert.AreEqual(LiveCadence.SentGap, LiveCadence.Gap(LiveCheckState.Sent, 0f));
+            // Never flat out: at most 15 a second, which saves the battery.
+            Assert.GreaterOrEqual(LiveCadence.Gap(LiveCheckState.Ready, 0f), 1f / 15f - 1e-6f);
         }
 
         [Test]
@@ -266,6 +268,74 @@ namespace GP.Core.Tests
         {
             Assert.AreEqual("Move back so the whole tool is in view.", LiveCheckGate.Hint(LiveCheckState.MoveBack));
             Assert.AreEqual("Hold still...", LiveCheckGate.Hint(LiveCheckState.HoldStill));
+        }
+    }
+
+    public class BoxSmootherTests
+    {
+        [Test]
+        public void AStillToolKeepsAStillBoxDespiteJitter()
+        {
+            var smoother = new BoxSmoother();
+            var rnd = new System.Random(1);
+            DetectedBox? shown = null;
+            for (var i = 0; i < 30; i++)
+            {
+                var j = (float)(rnd.NextDouble() * 16 - 8);
+                shown = smoother.Update(new DetectedBox(300 + j, 400 - j, 700 + j, 900 + j, 0.9f, 0), i / 15f);
+            }
+            Assert.IsTrue(shown.HasValue);
+            Assert.AreEqual(300, shown.Value.X1, 4f);
+            Assert.AreEqual(700, shown.Value.X2, 4f);
+        }
+
+        [Test]
+        public void FollowsAMovingTool()
+        {
+            var smoother = new BoxSmoother();
+            DetectedBox? shown = null;
+            for (var i = 0; i <= 15; i++)
+            {
+                var x = 200 + 20 * i;
+                shown = smoother.Update(new DetectedBox(x, 400, x + 400, 900, 0.9f, 0), i / 15f);
+            }
+            // 300 px a second: the box is close behind, not stuck where it started.
+            Assert.Greater(shown.Value.X1, 440f);
+            Assert.LessOrEqual(shown.Value.X1, 500.01f);
+        }
+
+        [Test]
+        public void HoldsTheBoxThroughAShortMissThenLetsGo()
+        {
+            var smoother = new BoxSmoother();
+            var box = new DetectedBox(300, 400, 700, 900, 0.9f, 0);
+            smoother.Update(box, 0f);
+            Assert.IsTrue(smoother.Update(null, 0.2f).HasValue);
+            Assert.IsFalse(smoother.Update(null, 0.5f).HasValue);
+        }
+
+        [Test]
+        public void JumpsToABoxSomewhereElse()
+        {
+            var smoother = new BoxSmoother();
+            for (var i = 0; i < 10; i++) smoother.Update(new DetectedBox(0, 0, 200, 200, 0.9f, 0), i / 15f);
+            var moved = smoother.Update(new DetectedBox(800, 800, 1000, 1000, 0.9f, 0), 11 / 15f);
+            Assert.AreEqual(800, moved.Value.X1, 0.01f);
+        }
+    }
+
+    public class LivePerfTests
+    {
+        [Test]
+        public void ReportsRateAndPercentilesEverySoOften()
+        {
+            var perf = new LivePerf();
+            for (var i = 0; i < 20; i++) perf.Add(20 + i, 5, i * 0.25f);
+            Assert.IsNull(perf.Report(4f, 5f));
+            var line = perf.Report(5f, 5f, ", battery 50%");
+            StringAssert.StartsWith("[live-perf] 4.0/s, detector p50 30 ms p95 38 ms, main 5.0 ms", line);
+            StringAssert.EndsWith("battery 50%", line);
+            Assert.IsNull(perf.Report(6f, 5f));
         }
     }
 }
