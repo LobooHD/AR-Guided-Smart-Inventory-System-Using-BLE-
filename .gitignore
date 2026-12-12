@@ -22,6 +22,9 @@ unity/GPMaintenanceAR/[Ll]ogs/
 unity/GPMaintenanceAR/[Uu]ser[Ss]ettings/
 unity/GPMaintenanceAR/[Mm]emoryCaptures/
 unity/GPMaintenanceAR/*.csproj
+# The drill detector model (trained on our own photos) is copied in on the build PC, not kept in git.
+unity/GPMaintenanceAR/Assets/_Project/Resources/Detector/
+unity/GPMaintenanceAR/Assets/_Project/Resources/Detector.meta
 unity/GPMaintenanceAR/*.sln
 unity/GPMaintenanceAR/*.slnx
 *.apk

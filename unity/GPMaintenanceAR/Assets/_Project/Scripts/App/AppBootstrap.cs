@@ -53,7 +53,7 @@ namespace GP.App
                 var phoneBeaconId = BeaconId.ForPhone(_phoneMinor);
                 services = new ScreenServices(session, equipment, positions, _beacons, nearby, phoneBeaconId,
                     CameraView(positions, nearby, phoneBeaconId),
-                    checks, AndroidPermissionGate.RequestCamera);
+                    checks, AndroidPermissionGate.RequestCamera, ToolDetector);
                 _services = services;
                 router = BuildRouter(services);
                 router.Navigated += OnNavigated;
@@ -100,6 +100,16 @@ namespace GP.App
             }
             arFinder.Init(positions, nearby, phoneBeaconId, () => _beacons.CanAdvertise, AndroidPermissionGate.RequestCamera);
             return arFinder;
+        }
+
+        // The live camera check's detector, when the Inference Engine package is in the project.
+        private static GP.UI.Components.IToolDetector ToolDetector()
+        {
+#if GP_INFERENCE
+            return GP.Detection.InferenceToolDetector.Create();
+#else
+            return new GP.UI.Components.NullToolDetector("The live view isn't in this build of the app.");
+#endif
         }
 
         private ScreenRouter BuildRouter(ScreenServices services)
@@ -222,6 +232,7 @@ namespace GP.App
         private void OnDestroy()
         {
             _beaconCoordinator?.Dispose();
+            _services?.ReleaseToolDetector();
             (_beacons as IDisposable)?.Dispose();
         }
     }

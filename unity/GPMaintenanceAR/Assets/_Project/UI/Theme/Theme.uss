@@ -341,3 +341,27 @@
 .gp-button--large { min-height: 120px; font-size: 38px; }
 .gp-room-plan { margin-top: var(--gp-space-sm); height: 400px; }
 .gp-room-plan-label { position: absolute; translate: -50% -50%; font-size: var(--gp-font-xs); color: var(--gp-color-text-muted); -unity-text-align: middle-center; }
+
+/* ---------- maintenance check: photo / live switch and the live boxes ---------- */
+
+.gp-mode-switch { flex-direction: row; margin-top: var(--gp-space-sm); margin-bottom: var(--gp-space-sm); }
+.gp-mode-switch > .gp-button { flex-grow: 1; flex-basis: 0; margin-left: 0; margin-right: var(--gp-space-sm); }
+.gp-mode-switch > .gp-button:last-child { margin-right: 0; }
+.gp-button--selected { background-color: var(--gp-color-selected); border-color: var(--gp-color-selected); color: var(--gp-color-selected-ink); -unity-font-style: bold; }
+.gp-live-layer { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.gp-live-box { position: absolute; border-width: 6px; border-color: var(--gp-color-success); border-radius: 12px; }
+.gp-live-box--weak { border-color: var(--gp-color-warning); }
+.gp-live-caption {
+    position: absolute;
+    left: -6px;
+    bottom: 100%;
+    padding: 4px 14px;
+    font-size: var(--gp-font-sm);
+    -unity-font-style: bold;
+    color: var(--gp-color-selected-ink);
+    background-color: var(--gp-color-success);
+    border-radius: 10px;
+    white-space: nowrap;
+}
+.gp-live-box--weak > .gp-live-caption { background-color: var(--gp-color-warning); }
+.gp-live-speed { position: absolute; right: 16px; bottom: 12px; font-size: var(--gp-font-xs); color: var(--gp-color-text); background-color: rgba(0, 0, 0, 0.55); padding: 4px 12px; border-radius: 10px; }

@@ -1,0 +1,10 @@
+{
+  "name": "GP.Detection",
+  "rootNamespace": "GP.Detection",
+  "references": ["GP.Core", "GP.UI", "Unity.InferenceEngine"],
+  "autoReferenced": false,
+  "defineConstraints": ["GP_INFERENCE"],
+  "versionDefines": [
+    { "name": "com.unity.ai.inference", "expression": "2.0.0", "define": "GP_INFERENCE" }
+  ]
+}

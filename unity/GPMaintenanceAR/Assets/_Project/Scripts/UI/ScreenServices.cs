@@ -1,6 +1,7 @@
 using System;
 using GP.Core.Domain;
 using GP.Core.Services;
+using GP.UI.Components;
 
 namespace GP.UI
 {
@@ -12,8 +13,11 @@ namespace GP.UI
     {
         public ScreenServices(SessionStartup session, IEquipmentRepository equipment, IPositionsRepository positions,
             IBeaconScanner beacons, NearbyBeacons nearby, string phoneBeaconId, IArFinder arFinder,
-            IChecksRepository checks, Action<Action<bool>> requestCamera)
+            IChecksRepository checks, Action<Action<bool>> requestCamera, Func<IToolDetector> toolDetector = null)
         {
+            // Loaded the first time the live view is opened, not at start-up: the model is a few MB on the GPU.
+            _toolDetector = new Lazy<IToolDetector>(() =>
+                toolDetector?.Invoke() ?? new NullToolDetector("The live view isn't in this build of the app."));
             Checks = checks;
             RequestCamera = requestCamera;
             Session = session;
@@ -51,6 +55,17 @@ namespace GP.UI
 
         /// <summary>The camera view for finding a tool (ADR 0008). Never null; says itself when it can't be used.</summary>
         public IArFinder ArFinder { get; }
+
+        private readonly Lazy<IToolDetector> _toolDetector;
+
+        /// <summary>The drill detector for the live camera check. Never null; says itself when it can't run.</summary>
+        public IToolDetector ToolDetector => _toolDetector.Value;
+
+        /// <summary>Frees the detector's GPU memory, if it was ever loaded. For the app's shutdown.</summary>
+        public void ReleaseToolDetector()
+        {
+            if (_toolDetector.IsValueCreated) _toolDetector.Value.Dispose();
+        }
 
         /// <summary>Set after sign-in, cleared on sign-out.</summary>
         public UserProfile CurrentUser { get; set; }

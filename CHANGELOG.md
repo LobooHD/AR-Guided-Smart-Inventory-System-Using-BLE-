@@ -8,6 +8,17 @@ Add your change under **Unreleased** in the same pull request as the code.
 
 ## [Unreleased]
 
+**Live camera check in the phone app.** The maintenance check screen has a Photo / Live switch.
+In Live, the drill detector (YOLO26 nano, our own ONNX) runs on the phone's GPU through Unity's
+Inference Engine and draws a box with its score ("Drill 94%") around the tool on every frame it can.
+Once the whole tool is in view and held still for 1.2 s, the app sends one photo for the damage check
+by itself, and sends no other until the tool leaves the view or the person taps Check again. The
+detector only says where the tool is; the condition still comes from the workshop PC. The model file
+is copied in on the build PC (`Assets/_Project/Resources/Detector/drill.onnx`, git-ignored). Without the
+package or the model the Live button says why and the photo check works as before.
+New: `ToolDetection` / `LiveCheckGate` (Core, unit tested), `IToolDetector`, `GP.Detection` assembly.
+Not yet built or run in Unity: the box orientation on the phone is **unverified**.
+
 **Bluetooth beacons replace the RFID chips.** Each tool carries one DFRobot beacon
 broadcasting iBeacon (project UUID, major 1, a minor per tool), set up with "Run in RAM" and
 never burned. Holding the phone next to a tool opens its page, Home lists "Tools near you", and

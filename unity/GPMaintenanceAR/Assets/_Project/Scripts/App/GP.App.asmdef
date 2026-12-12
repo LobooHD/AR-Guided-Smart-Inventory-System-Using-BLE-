@@ -6,7 +6,8 @@
     "GP.AR",
     "GP.Infrastructure",
     "GP.UI",
-    "GP.Firebase"
+    "GP.Firebase",
+    "GP.Detection"
   ],
   "autoReferenced": false,
   "versionDefines": [
@@ -14,6 +15,11 @@
       "name": "com.google.firebase.firestore",
       "expression": "13.0.0",
       "define": "GP_FIREBASE"
+    },
+    {
+      "name": "com.unity.ai.inference",
+      "expression": "2.0.0",
+      "define": "GP_INFERENCE"
     }
   ]
 }
