@@ -1,22 +1,23 @@
-// Side panel for one tool: what it is, who has it and for how long, its condition and beacon, the
-// maintenance notes, the history, and the actions this person may take. It updates in place when
+// Side panel for one tool: what it is, who has it and for how long, its condition, the maintenance
+// notes, the history, and the actions this person may take. It updates in place when
 // the tool changes, so an open form, a typed note or a message is not wiped every time any tool in
 // the list changes. Notes and history are live.
 import type { LiveData } from "../app/live-data";
-import { chip, facts, iconTile } from "../app/ui";
+import { facts, iconTile, personName } from "../app/ui";
 import { liveTimer } from "../lib/clock";
 import { el } from "../lib/dom";
 import { friendlyError, friendlyLoadError } from "../lib/errors";
 import { icon } from "../lib/icons";
 import { actionLabel, conditionLabel, formatWhen } from "../lib/format";
+import { detailFacts } from "./detail-facts";
 import { PAGE_SIZES } from "../lib/schema";
 import type { ConditionNote, Equipment, TrackingLog, Unsubscribe } from "../lib/types";
 import { createActionForm, type ActionForm } from "./action-form";
-import { allBadges } from "./equipment-badges";
 import { availableActions, isStillAvailable, type ActionId } from "./equipment-policy";
 import type { EquipmentRepo } from "./equipment-repo";
 import { isInUse } from "./equipment-status";
 import { NOTE_KIND_LABELS, classifyNotes, type NoteKind } from "./maintenance";
+import { placeChoices } from "./places";
 
 export interface DetailPanel {
   element: HTMLElement;
@@ -29,10 +30,10 @@ export interface DetailPanel {
 }
 
 const DONE: Record<ActionId, (item: Equipment) => string> = {
-  forceReturn: (item) => `${item.name} is back in storage.`,
-  markDamaged: () => "Damage reported. The tool is in Maintenance and can't be borrowed until it's marked repaired.",
-  markGood: () => "Marked repaired. The tool is out of Maintenance; the damage report stays in the history.",
-  addNote: () => "Note saved. The tool's condition didn't change.",
+  forceReturn: () => "Returned.",
+  markDamaged: () => "Marked damaged.",
+  markGood: () => "Marked repaired.",
+  addNote: () => "Note saved.",
 };
 
 const KIND_CLASS: Record<NoteKind, string> = { note: "tone-gray", damage: "tone-red", repair: "tone-green" };
@@ -43,12 +44,49 @@ export function createDetailPanel(ctx: { live: LiveData; repo: EquipmentRepo; on
   const me = ctx.live.me;
   const element = el("section", { class: "panel detail", "aria-label": "Tool details" });
   const title = el("h2", { tabindex: "-1", dir: "auto" });
-  const idChip = el("span");
   const close = el("button", { type: "button", class: "icon-button", "aria-label": "Close tool details", title: "Close" }, icon("close"));
-  const badges = el("div", { class: "badges" });
   const borrowing = el("div", { class: "borrowing" });
   const details = el("div");
+  // Admins assign the place a tool is kept in; the assistant repeats it when asked.
+  const placeSelect = el("select", { id: "tool-place" });
+  const placePicker = el("div", { class: "place-picker" }, el("label", { for: "tool-place" }, "Storage place"), placeSelect);
+  placePicker.hidden = me.role !== "admin";
+  placeSelect.addEventListener("change", () => {
+    const target = item;
+    const choice = placeChoices(ctx.live.locations() ?? new Map()).find((p) => p.id === placeSelect.value);
+    if (!target || !choice || busy) return;
+    clearMessages();
+    placeSelect.disabled = true;
+    ctx.repo
+      .setPlace(me, target.id, choice)
+      .then(() => {
+        if (item?.id === target.id) status.textContent = "Storage place saved.";
+      })
+      .catch((e: unknown) => {
+        if (item?.id === target.id) {
+          error.textContent = friendlyError(e);
+          renderPlacePicker(item);
+        }
+      })
+      .finally(() => {
+        placeSelect.disabled = false;
+      });
+  });
+
+  function renderPlacePicker(current: Equipment): void {
+    if (placePicker.hidden || document.activeElement === placeSelect) return;
+    const choices = placeChoices(ctx.live.locations() ?? new Map());
+    const known = choices.some((p) => p.id === current.locationId);
+    placeSelect.replaceChildren(
+      ...(known ? [] : [el("option", { value: "" }, "Not set")]),
+      // The room too ("Shelf A, row 1 · Workshop"): with the table row gone, the select is where an admin reads it.
+      ...choices.map((p) => el("option", { value: p.id }, ctx.live.locations()?.has(p.id) ? placeName(p.id) : p.name)),
+    );
+    placeSelect.value = known ? current.locationId : "";
+  }
+
   const actions = el("div", { class: "actions" });
+  const maintenanceTitle = el("h3", {}, "Maintenance");
   const formHost = el("div");
   const status = el("p", { class: "notice", role: "status" });
   const error = el("p", { class: "error", role: "alert" });
@@ -90,7 +128,8 @@ export function createDetailPanel(ctx: { live: LiveData; repo: EquipmentRepo; on
         return button;
       }),
     );
-    if (specs.length === 0) actions.replaceChildren(el("p", { class: "muted small" }, "Only technicians and admins can write maintenance notes or change a tool's condition."));
+    // Nothing this person may do: no row at all, rather than a sentence saying so.
+    actions.hidden = specs.length === 0;
     if (focused) actions.querySelector<HTMLButtonElement>(`[data-action="${focused}"]`)?.focus();
   }
 
@@ -156,57 +195,38 @@ export function createDetailPanel(ctx: { live: LiveData; repo: EquipmentRepo; on
 
   const placeName = (id: string) => {
     const place = ctx.live.locations()?.get(id);
-    return place ? [place.name, place.zone].filter(Boolean).join(" · ") : id || "Not set";
-  };
-
-  /** The person's badge number next to their name, when we can see their profile. */
-  const who = (uid: string, name: string) => {
-    const profile = uid ? ctx.live.userByUid(uid) : undefined;
-    return profile?.employeeId ? `${name} (${profile.employeeId})` : name;
+    return place ? [place.name, place.zone].filter(Boolean).join(" · ") : "No storage place";
   };
 
   function renderBorrowing(current: Equipment): void {
     if (!isInUse(current)) {
       borrowing.replaceChildren(
-        el("p", { class: "borrowing-title" }, icon("shelf", "icon icon-sm"), "In storage"),
+        el("p", { class: "borrowing-title" }, icon("shelf", "icon icon-sm"), current.condition === "damaged" ? "Repair" : "Available"),
         el("p", { class: "muted" }, placeName(current.locationId)),
-        el("p", { class: "muted small" }, current.lastUserName ? `Last used by ${current.lastUserName}` : "Nobody has borrowed it yet"),
+        ...(current.lastUserName ? [el("p", { class: "muted small" }, "Last used by ", personName(current.lastUserName))] : []),
       );
       return;
     }
+    // The timer only when the start is known; a failed lookup is a small icon, not a paragraph.
     const start = ctx.live.sessionStart(current);
     const timer =
       start.state === "done" && start.value
         ? el("p", { class: "borrowing-timer" }, liveTimer(start.value, "timer timer-lg"), el("span", { class: "muted small" }, `since ${formatWhen(start.value)}`))
-        : el(
-            "p",
-            { class: "muted small" },
-            start.state === "loading" ? "Finding when the session started..." : start.state === "error" ? `Couldn't load the session start. ${friendlyLoadError(start.error)}` : "The session's start isn't in the recent history, so no timer.",
-          );
+        : start.state === "error"
+          ? el("p", { class: "muted small", title: friendlyLoadError(start.error) }, icon("alert", "icon icon-xs"), " Time unavailable")
+          : null;
+    // The words are one flex child, so the flex gap doesn't add to the space after "With".
     borrowing.replaceChildren(
-      el("p", { class: "borrowing-title" }, icon("user", "icon icon-sm"), `Borrowed by ${who(current.holderUid ?? "", current.holderName ?? "Unknown person")}`),
-      timer,
+      el("p", { class: "borrowing-title" }, icon("user", "icon icon-sm"), el("span", { dir: "auto" }, "With ", personName(current.holderName ?? "Someone"))),
+      ...(timer ? [timer] : []),
     );
   }
 
   function renderItem(current: Equipment): void {
     title.textContent = current.name;
-    idChip.replaceChildren(chip(current.id, "Equipment ID"));
-    badges.replaceChildren(...allBadges(current));
     renderBorrowing(current);
-    details.replaceChildren(
-      facts(
-        ["Type", current.category || "Not set"],
-        ["Serial number", current.serialNumber || "Not set"],
-        ["Storage place", placeName(current.locationId)],
-        ["Condition", conditionLabel(current.condition)],
-        ["Assigned to", current.holderName ?? "Nobody (in storage)"],
-        ["Beacon ID", current.beaconId ? el("code", { class: "mono" }, current.beaconId) : "No beacon linked yet"],
-        ["Last beacon detection", "Not recorded. The phone app reads beacons on the spot and doesn't store sightings."],
-        ["Signal strength", "Not recorded (see the phone app's Tracking screen)"],
-        ["Last change", formatWhen(current.updatedAt)],
-      ),
-    );
+    details.replaceChildren(facts(...detailFacts(current, placeName(current.locationId), { isAdmin: me.role === "admin" })));
+    renderPlacePicker(current);
     renderActions();
   }
 
@@ -229,22 +249,20 @@ export function createDetailPanel(ctx: { live: LiveData; repo: EquipmentRepo; on
                 el("span", { class: "muted small" }, formatWhen(n.createdAt)),
               ),
               el("p", { class: "message", dir: "auto" }, n.message),
-              el("p", { class: "muted small" }, `${who(n.authorUid, n.authorName)} · condition after: ${conditionLabel(n.condition)}`),
+              el("p", { class: "muted small" }, personName(n.authorName), ` · ${conditionLabel(n.condition)}`),
             );
           })),
     );
-    notesFoot.textContent = complete
-      ? "Notes are a permanent record: they can't be edited or deleted. Add a new note to correct one."
-      : `Showing the latest ${PAGE_SIZES.notes} notes. Notes can't be edited or deleted.`;
+    notesFoot.textContent = complete ? "" : `Latest ${PAGE_SIZES.notes} notes`;
   }
 
   function renderHistory(logs: TrackingLog[]): void {
     history.replaceChildren(
       ...(logs.length === 0
         ? [entry(el("span", { class: "muted" }, "No history yet."))]
-        : logs.map((l) => entry(el("span", { class: "muted small" }, formatWhen(l.at)), " ", `${actionLabel(l.action)} by ${who(l.userUid, l.userName)}`))),
+        : logs.map((l) => entry(el("span", { class: "muted small" }, formatWhen(l.at)), ` ${actionLabel(l.action)} by `, personName(l.userName)))),
     );
-    historyNote.textContent = logs.length >= PAGE_SIZES.history ? `Showing the latest ${PAGE_SIZES.history} changes.` : "";
+    historyNote.textContent = logs.length >= PAGE_SIZES.history ? `Latest ${PAGE_SIZES.history} changes` : "";
   }
 
   // A failed listener never restarts by itself, so a failed list offers "Try again", which starts
@@ -258,7 +276,7 @@ export function createDetailPanel(ctx: { live: LiveData; repo: EquipmentRepo; on
       history.replaceChildren(entry(el("span", { class: "muted" }, "Loading...")));
       stopLive = subscribe(item.id);
     });
-    return entry(el("span", { class: "error" }, `Couldn't load ${what}. ${friendlyLoadError(e)} `), retry);
+    return entry(el("span", { class: "error", title: friendlyLoadError(e) }, `Couldn't load ${what}. `), retry);
   }
 
   function subscribe(id: string): Unsubscribe {
@@ -292,7 +310,7 @@ export function createDetailPanel(ctx: { live: LiveData; repo: EquipmentRepo; on
     element,
     show(next, missing = false) {
       if (!next) {
-        showMessage(missing ? "This tool was removed from the inventory." : "Pick a tool to see its details, maintenance notes and history.");
+        showMessage(missing ? "This tool was removed." : "Select a tool");
         return;
       }
       if (next.id !== item?.id) {
@@ -312,13 +330,14 @@ export function createDetailPanel(ctx: { live: LiveData; repo: EquipmentRepo; on
             "div",
             { class: "detail-header" },
             iconTile("tool", "icon-tile-lg"),
-            el("div", { class: "detail-title" }, title, idChip),
+            // No status badge: the box under the header already says In use, Available or Repair.
+            el("div", { class: "detail-title" }, title),
             close,
           ),
-          badges,
           borrowing,
           details,
-          el("h3", {}, "Maintenance"),
+          placePicker,
+          maintenanceTitle,
           actions,
           formHost,
           status,
@@ -340,12 +359,13 @@ export function createDetailPanel(ctx: { live: LiveData; repo: EquipmentRepo; on
       // Someone else changed the tool while a form was open (our own change arrives while busy).
       if (openForm && !busy && !isStillAvailable(openForm.id, next, me)) {
         closeForm(false);
-        status.textContent = "This tool just changed, so that action isn't possible any more.";
+        status.textContent = "This tool just changed. Try again.";
       }
     },
     refresh() {
       if (!item) return;
       renderBorrowing(item);
+      renderPlacePicker(item);
       if (lastNotes) renderNotes(lastNotes.list, lastNotes.complete);
     },
     focusTitle: () => title.focus(),

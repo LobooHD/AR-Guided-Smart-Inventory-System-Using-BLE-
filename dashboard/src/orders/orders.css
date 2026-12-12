@@ -1,0 +1,123 @@
+/*
+ * Part orders: a compact card under a check, and the list of orders. Uses the theme's variables
+ * (styles/theme.css) and the spacing scale 4 / 8 / 12 / 16 / 24 / 32 / 48 px. The card narrows
+ * by its own width (a container query), so it stacks the same in a narrow column as on a phone.
+ */
+
+.order-card {
+  container-type: inline-size;
+  display: flex; flex-direction: column; gap: 12px;
+  padding: var(--space-md);
+  background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+  min-width: 0;
+}
+.order-card[aria-busy="true"] { cursor: progress; }
+
+/* ---------- header ---------- */
+
+.order-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-sm) 12px; }
+.order-title { margin: 0; font-size: 0.95rem; font-weight: 600; letter-spacing: -0.01em; text-transform: none; color: var(--text); }
+.order-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.order-state {
+  display: inline-flex; align-items: center; padding: 2px var(--space-sm); border-radius: 999px;
+  font-size: 0.76rem; font-weight: 500; color: var(--text-2); border: 1px solid var(--border-strong);
+  overflow-wrap: anywhere;
+}
+.order-state.is-approved { color: var(--green); border-color: color-mix(in srgb, var(--green) 30%, transparent); }
+.order-when { color: var(--text-2); font-size: 0.8rem; }
+
+.order-tool { font-weight: 600; overflow-wrap: anywhere; }
+.order-reason {
+  color: var(--text-2); font-size: 0.85rem;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.order-conflict {
+  padding: var(--space-sm) 12px; border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--amber) 10%, var(--card)); border: 1px solid color-mix(in srgb, var(--amber) 30%, transparent);
+  color: var(--amber); font-size: 0.85rem;
+}
+
+/* ---------- parts ---------- */
+
+.order-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-sm); }
+.order-item {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: start; gap: var(--space-sm) 12px;
+  padding: var(--space-sm); border-radius: var(--radius-sm); background: var(--raised);
+}
+.order-item.is-read { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; padding: var(--space-sm) 12px; }
+.order-item-text { display: flex; flex-direction: column; gap: var(--space-xs); min-width: 0; }
+.order-item-note { color: var(--text-2); font-size: 0.8rem; overflow-wrap: anywhere; }
+.order-name-read { overflow-wrap: anywhere; }
+.order-qty-read { color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.order-empty { color: var(--text-2); font-size: 0.85rem; }
+
+.order-card input.order-name { min-height: var(--touch-min); background: var(--surface); }
+
+/* The stepper is one control: two buttons and the number inside one outline. */
+.order-qty {
+  display: inline-flex; align-items: center;
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface);
+}
+.order-qty:focus-within { border-color: var(--accent); }
+.order-card .order-step {
+  width: var(--touch-min); height: var(--touch-min); min-height: var(--touch-min); padding: 0;
+  border: 0; border-radius: var(--radius-sm); background: transparent; font-size: 1.15rem; line-height: 1;
+}
+.order-card .order-step:focus-visible { outline-offset: -2px; }
+.order-card input.order-qty-input {
+  width: 48px; min-height: var(--touch-min); padding: 0; border: 0; background: transparent;
+  text-align: center; font-variant-numeric: tabular-nums; -moz-appearance: textfield; appearance: textfield;
+}
+.order-card input.order-qty-input:focus { box-shadow: none; }
+.order-card input.order-qty-input:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 4px; }
+.order-qty-input::-webkit-outer-spin-button, .order-qty-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+.order-card .order-remove { width: var(--touch-min); height: var(--touch-min); min-height: var(--touch-min); padding: 0; border-color: transparent; color: var(--text-2); }
+@media (hover: hover) and (pointer: fine) {
+  .order-card .order-remove:hover:not([aria-disabled="true"]) { color: var(--red); }
+}
+
+/* ---------- adding a part, the note, the decision ---------- */
+
+.order-edit { display: flex; flex-direction: column; gap: 12px; }
+.order-add { display: flex; gap: var(--space-sm); }
+.order-add .order-add-input { flex: 1; min-width: 0; min-height: var(--touch-min); }
+.order-card .order-add-button { min-height: var(--touch-min); white-space: nowrap; border-style: dashed; }
+.order-full { color: var(--text-2); font-size: 0.85rem; }
+
+.order-note { display: flex; flex-direction: column; gap: var(--space-xs); }
+.order-note label { margin: 0; }
+.order-optional { color: var(--text-2); font-weight: 400; }
+.order-card textarea.order-note-input { min-height: 64px; }
+.order-decision-note { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.9rem; padding-inline-start: 12px; border-inline-start: 2px solid var(--border-strong); }
+
+.order-actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+.order-actions button { min-height: var(--touch-min); padding-inline: var(--space-md); }
+
+/* Buttons stay focusable while a decision is saving; they only look and act switched off. */
+.order-card button[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
+.order-card button[aria-disabled="true"]:active { transform: none; }
+.order-card [aria-invalid="true"] { border-color: var(--red); }
+
+/* ---------- narrow: stack each part ---------- */
+
+@container (max-width: 400px) {
+  .order-item:not(.is-read) { grid-template-columns: minmax(0, 1fr) auto; }
+  .order-item:not(.is-read) .order-item-text { grid-column: 1 / -1; }
+  .order-qty { justify-self: start; }
+  .order-add { flex-direction: column; }
+  .order-actions { flex-direction: column; }
+  .order-actions button, .order-card .order-add-button { width: 100%; }
+}
+
+/* ---------- the list of orders ---------- */
+
+.orders > h2 { margin: 0 0 var(--space-md); }
+.order-groups { display: flex; flex-direction: column; gap: var(--space-lg); }
+.order-group { display: flex; flex-direction: column; gap: 12px; }
+.order-group-title { color: var(--text-2); font-size: 0.85rem; font-weight: 600; }
+.order-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: var(--space-md); align-items: start; }
+
+@media (prefers-reduced-motion: reduce) {
+  .order-card button:active:not([aria-disabled="true"]) { transform: none; }
+}

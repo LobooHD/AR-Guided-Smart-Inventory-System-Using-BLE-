@@ -6,7 +6,7 @@ export function createOfflineBanner(cleanup: Cleanup): HTMLElement {
   const banner = el(
     "p",
     { class: "banner warning", role: "status" },
-    "You're offline. The list shows the last data received; changes can't be saved until the connection is back.",
+    "You're offline. Changes won't save until you reconnect.",
   );
   const sync = () => setHidden(banner, navigator.onLine);
   cleanup.listen(window, "online", sync);
@@ -64,17 +64,18 @@ export interface ShellHealth {
  */
 export function shellProblem(h: ShellHealth): { message: string; retry: boolean } | null {
   if (h.equipmentError && h.equipmentLoaded) {
-    return { message: "The equipment list stopped updating, so what you see may be out of date.", retry: true };
+    return { message: "Tools stopped updating.", retry: true };
   }
   if (h.usersError && h.usersLoaded) {
-    return { message: "The list of accounts stopped updating, so names and who has what may be out of date.", retry: true };
+    return { message: "People stopped updating.", retry: true };
   }
   if (h.lookupsFailed && !h.connectionLost) {
-    return { message: "Some borrowing times or damage reports couldn't be loaded.", retry: true };
+    return { message: "Some details couldn't load.", retry: true };
   }
   // Offline, the offline banner already says this. Firestore reconnects by itself, so no retry button.
+  // The browser thinks it is online but the server can't be reached: to the person, that is offline.
   if (h.connectionLost && h.browserOnline) {
-    return { message: "Can't reach the database. You're seeing the last data received; changes can't be saved until the connection is back.", retry: false };
+    return { message: "You're offline. Changes won't save until you reconnect.", retry: false };
   }
   return null;
 }

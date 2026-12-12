@@ -81,6 +81,7 @@ namespace GP.Editor
             layouts.equipmentDetail = Uxml("EquipmentDetail");
             layouts.tracking = Uxml("Tracking");
             layouts.equipmentRow = Uxml("EquipmentRow");
+            layouts.maintenanceCheck = Uxml("MaintenanceCheck");
             EditorUtility.SetDirty(layouts);
             AssetDatabase.SaveAssets();
             return layouts;

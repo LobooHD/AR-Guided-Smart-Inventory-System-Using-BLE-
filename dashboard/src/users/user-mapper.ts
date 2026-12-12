@@ -16,10 +16,13 @@ export interface UserRow {
 
 const str = (value: unknown): string => (typeof value === "string" ? value : "");
 
+/** Shown (muted) for an account with no name; its avatar shows the person icon instead of letters. */
+export const NO_NAME = "No name";
+
 export function toUserRow(uid: string, d: Record<string, unknown>): UserRow {
   return {
     uid,
-    displayName: str(d.displayName).trim() || "(no name)",
+    displayName: str(d.displayName).trim() || NO_NAME,
     email: str(d.email),
     employeeId: str(d.employeeId),
     role: isOneOf(ROLES, d.role) ? d.role : null,
@@ -37,9 +40,9 @@ export const sortUsers = (rows: readonly UserRow[]): UserRow[] =>
 
 export type ColumnId = "employee" | "technician" | "admin";
 
-/** The board's columns, always in this order: Users (employees) → Technicians → Admins. */
+/** The board's columns, always in this order: Employees → Technicians → Admins. */
 export const COLUMNS: readonly { id: ColumnId; title: string }[] = [
-  { id: "employee", title: "Users" },
+  { id: "employee", title: "Employees" },
   { id: "technician", title: "Technicians" },
   { id: "admin", title: "Admins" },
 ];
@@ -96,9 +99,23 @@ export function telHref(phone: string): string | null {
   return `tel:${dial}`;
 }
 
-/** Up to two initials for the avatar. */
+// Grapheme clusters, so an accented letter, an emoji or an Arabic letter with its marks stays whole.
+const segmenter = typeof Intl.Segmenter === "function" ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null;
+const firstGrapheme = (word: string): string => {
+  if (!segmenter) return [...word][0] ?? "";
+  for (const { segment } of segmenter.segment(word)) return segment;
+  return "";
+};
+// Arabic (and other scripts without capitals) joins letters, so two initials read as a word: one is clearer.
+const ARABIC = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/;
+
+/** Up to two initials for the avatar; "" for no name, so the avatar shows the person icon. */
 export function initials(name: string): string {
+  if (name === NO_NAME) return "";
   const parts = name.replace(/[()]/g, "").trim().split(/\s+/).filter(Boolean);
-  const letters = parts.length > 1 ? [parts[0], parts[parts.length - 1]] : parts;
-  return letters.map((p) => [...(p ?? "")][0] ?? "").join("").toUpperCase() || "?";
+  if (parts.length === 0) return "";
+  const first = parts[0] ?? "";
+  if (ARABIC.test(first)) return firstGrapheme(first);
+  const words = parts.length > 1 ? [first, parts[parts.length - 1] ?? ""] : [first];
+  return words.map(firstGrapheme).join("").toUpperCase();
 }

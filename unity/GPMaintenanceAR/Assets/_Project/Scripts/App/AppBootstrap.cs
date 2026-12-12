@@ -36,7 +36,7 @@ namespace GP.App
             ScreenServices services;
             try
             {
-                var (auth, equipment, positions) = await BackendFactory.CreateAsync();
+                var (auth, equipment, positions, checks) = await BackendFactory.CreateAsync();
                 if (auth == null)
                 {
                     ShowFatal("GP couldn't start. Please reinstall or contact your admin.");
@@ -47,7 +47,8 @@ namespace GP.App
                 var nearby = new NearbyBeacons();
                 var session = new SessionStartup(auth, new PlayerPrefsSessionPreferences());
                 _phoneMinor = new PhoneBeaconNumber().Minor;
-                services = new ScreenServices(session, equipment, positions, _beacons, nearby, BeaconId.ForPhone(_phoneMinor));
+                services = new ScreenServices(session, equipment, positions, _beacons, nearby, BeaconId.ForPhone(_phoneMinor),
+                    checks, AndroidPermissionGate.RequestCamera);
                 _services = services;
                 router = BuildRouter(services);
                 router.Navigated += OnNavigated;
@@ -98,6 +99,7 @@ namespace GP.App
             router.Register(ScreenId.EquipmentList, layouts.equipmentList, new EquipmentListScreen(services, layouts.equipmentRow));
             router.Register(ScreenId.EquipmentDetail, layouts.equipmentDetail, new EquipmentDetailScreen(services));
             router.Register(ScreenId.Tracking, layouts.tracking, tracking);
+            router.Register(ScreenId.MaintenanceCheck, layouts.maintenanceCheck, new MaintenanceCheckScreen(services));
             return router;
         }
 

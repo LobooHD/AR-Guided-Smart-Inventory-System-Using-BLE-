@@ -11,6 +11,22 @@ export const COLLECTIONS = {
   locations: "locations",
   toolPositions: "toolPositions",
   rooms: "rooms",
+  aiStatus: "aiStatus",
+  aiChats: "aiChats",
+  /** Subcollection of aiChats/{uid}. */
+  aiMessages: "messages",
+  /** Subcollection of aiChats/{uid}: one document per chat (title, createdAt, updatedAt). */
+  aiConversations: "conversations",
+  /** Subcollection of aiChats/{uid}: one "now" document saying what the assistant is doing. */
+  aiLive: "live",
+  /** A person's assistant settings, by uid (ADR 0011). */
+  aiProfiles: "aiProfiles",
+  /** aiMemory/{uid}/facts and aiMemory/{uid}/episodes: what the assistant remembers (ADR 0011). */
+  aiMemory: "aiMemory",
+  aiReferences: "aiReferences",
+  aiInspections: "aiInspections",
+  /** Parts a fix would need, drafted by the assistant after a check; a technician decides. */
+  partOrders: "partOrders",
 } as const;
 
 export const ROLES = ["admin", "technician", "employee"] as const;

@@ -35,5 +35,6 @@
         <ui:Button name="issue" text="Issue to me" class="gp-button gp-button--primary gp-hidden" />
         <ui:Button name="return" text="Return tool" class="gp-button gp-hidden" />
         <ui:Button name="track" text="Find" class="gp-button" />
+        <ui:Button name="check" text="Check condition" class="gp-button" />
     </ui:VisualElement>
 </ui:UXML>

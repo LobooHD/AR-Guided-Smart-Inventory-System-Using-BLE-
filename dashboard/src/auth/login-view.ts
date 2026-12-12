@@ -26,8 +26,7 @@ export function mountLogin(root: HTMLElement, options: LoginOptions): () => void
   const form = el(
     "form",
     { class: "card login stack", novalidate: "" },
-    el("h1", {}, "Login"),
-    el("p", { class: "muted" }, "Admins and technicians only. Employees use the phone app."),
+    el("h1", {}, "Sign in to Shelfinder"),
     el("label", { for: "email" }, "Email"),
     email,
     el("label", { for: "password" }, "Password"),
@@ -36,8 +35,8 @@ export function mountLogin(root: HTMLElement, options: LoginOptions): () => void
       "label",
       { class: "checkbox", for: "keep-signed-in" },
       keep,
-      " Keep me signed in on this computer",
-      el("span", { class: "muted block small" }, "Leave this off on shared computers: you'll be signed out when the browser closes or after 30 idle minutes."),
+      " Keep me signed in",
+      el("span", { class: "muted block small" }, "Not on shared computers."),
     ),
     message,
     submit,
@@ -70,7 +69,7 @@ export function mountLogin(root: HTMLElement, options: LoginOptions): () => void
     }
   });
 
-  root.replaceChildren(form);
+  root.replaceChildren(el("main", {}, form));
   email.focus();
   return () => {
     // Don't leave a typed password in a detached form.

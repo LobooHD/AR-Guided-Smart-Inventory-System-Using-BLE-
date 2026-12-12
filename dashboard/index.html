@@ -2,17 +2,19 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
     <!-- An internal admin tool: keep it out of search engines. -->
     <meta name="robots" content="noindex, nofollow" />
     <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#09090a" />
     <title>Shelfinder Dashboard</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/src/styles/theme.css" />
   </head>
   <body>
-    <main id="app"></main>
+    <!-- The signed-in shell puts its own <main> inside; login and problem screens bring theirs. -->
+    <div id="app"></div>
     <noscript>The Shelfinder dashboard needs JavaScript turned on.</noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>

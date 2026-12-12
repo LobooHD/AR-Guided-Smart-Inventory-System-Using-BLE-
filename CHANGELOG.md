@@ -16,6 +16,199 @@ on a tool's page the beacon's signal finishes the last metre.
 (supersedes ADR 0002).
 
 ### Added
+- Phone alerts for checks (Salem, 2026-12-12; he chose real push notifications): when a check is
+  labelled "needs a look" or "not sure", the phones of signed-in technicians and admins get an alert
+  with the tool and what was seen; tapping it opens the check in the phone app. Sent by the AI
+  service through Firebase Cloud Messaging (`ai/service/src/push.ts`, no new package) with a
+  service-account key kept outside the repo (`GP_FCM_KEY_FILE`). New `pushTokens` rules with 5 tests
+  (422 rules tests), 351 service tests. Setup: [docs/setup/ai-service.md](docs/setup/ai-service.md#phone-alerts).
+  Not deployed; no key yet.
+- Part orders (Salem, 2026-12-12: "the technician approves part orders"): after a check the
+  assistant labels "needs a look", it drafts the parts a fix would need (`ai/service/src/orders.ts`,
+  up to 6 parts, generic names, no brands or prices; none when no part is needed) into
+  `partOrders/order-<checkId>`. A technician or admin edits the parts and approves or rejects it,
+  once; employees never see orders; nothing goes to a supplier and nobody deletes an order. New
+  rules with 7 tests (417 rules tests), 335 service tests. Not deployed.
+- Part-order card for the dashboard (`dashboard/src/orders/`): the parts with − / + quantity, remove
+  and add (whole numbers 1 to 20, at most 6 parts, no duplicate names), an optional note, Approve
+  order and Reject. Once decided it is read only and shows who decided; if someone else decided first
+  it says so. Also a list of drafts first, then decided orders. 37 new tests (270 dashboard tests).
+  On the Checks page: under each check that needs a look, and a Part orders tab with every recent order.
+- The assistant knows the app and who it is talking to (Salem, 2026-12-12): the person's name and
+  role (from `users/{uid}`), what the dashboard and the phone app can do for that role
+  (`ai/service/src/app-guide.ts`; employees are never sent to the dashboard), and what it is (fact
+  checked, private memory per person). A new `overview` function lists what needs attention:
+  checks waiting for a review, damaged tools and tools never checked for technicians and admins;
+  damaged tools and their own tools for employees. It still changes nothing itself (329 service
+  tests).
+- Assistant page redesigned like a desktop chat app (Salem, 2026-12-12): a list of chats (New chat,
+  rename, delete, grouped by day), replies as prose in a serif face with formatting (lists, bold,
+  code), Copy and Retry, a reply that types out once it has been checked, a rounded message box
+  (Enter sends), a greeting and suggestions for a new chat, and "Your assistant" in a side panel.
+  Free fonts (Inter, Source Serif 4, Noto Naskh Arabic, IBM Plex Sans Arabic, OFL) are self-hosted.
+  New rules: `aiChats/{uid}/conversations` (owner only), questions and answers carry a
+  `conversationId` (the answer must match its question), a person may delete their own messages,
+  questions up to 2000 characters and answers up to 4000; one new index (messages by
+  `conversationId`, `createdAt`). The PC service reads only the question's own conversation as
+  history. 233 dashboard tests, 410 rules tests. Not deployed yet.
+- AI assistant reply check rebuilt after a code review, adversarial review and mutation testing
+  (Salem, 2026-12-12: "Do we do like mutations? Do we do any kinds of tests that pass QA?"). The
+  reply is checked clause by clause and per tool: place, holder, available or issued, condition,
+  last check result and time, quoted notes, negations, and Arabic replies
+  (`ai/service/src/claims.ts`). "Saved"/"forgotten" count only after it worked. Failed questions
+  and checks are retried (3 tries), then an apology or "Not sure". Check details go only to
+  technicians, admins and the person who asked (needs the new rule: the AI may `get` `users/{uid}`;
+  user messages may not use `reply-*` ids). Dashboard: reference photo saved under the tool chosen
+  at Save, unreviewed checks never drop off, chat reads the latest 200, settings save only after
+  they load. Mutation-killing tests kept as regression tests (281 service, 185 dashboard, 406
+  rules tests). Rules not deployed yet. The real-model run (63 messages, 8 Arabic) had 0 wrong
+  facts but found five false refusals or slips, now fixed: "the AI saw nothing wrong" no longer
+  reads as a saw, Arabic "not checked yet" is no check claim, with language auto the reply must be
+  in the question's language, a recap may not repeat what the user asked to forget, and an unsure
+  check can't be called "nothing flagged" (297 service tests;
+  [seventh run](docs/research/2026-12-12-conversational-assistant-seventh-run.md)). Eighth run: still
+  0 wrong facts; fixed afterwards: a tool's name read as a holder, "no technician has reviewed it",
+  recaps (now fall back to the stored summary, never a tool's place), how-to answers sent back
+  without a lookup, "remember that I…" needs a remember call, Latin names in Arabic replies, and a
+  fact about the previous clause's tool needs that tool looked up (316 service tests;
+  [eighth run](docs/research/2026-12-12-conversational-assistant-eighth-run.md)). Ninth run: everything
+  above fixed, but "which tools need maintenance?" lost the damaged tool; now "never been checked"
+  and "the other tools" are read right, a fallback puts a dropped tool back with a code-written
+  condition line, and lists keep their numbering (322 service tests;
+  [ninth run](docs/research/2026-12-12-conversational-assistant-ninth-run.md)). Note:
+  [2026-12-12-code-review-and-mutation.md](docs/research/2026-12-12-code-review-and-mutation.md).
+- AI assistant is now a conversational assistant with memory (Salem, 2026-12-12: "I want the
+  features of the frontier models inside of the assistant"),
+  [ADR 0011](docs/adr/0011-conversational-assistant-with-memory.md). It answers in its own words,
+  looks facts up with functions (`tool_info`, `past_checks`) and every reply is checked in code
+  against what it looked up, with the old template sentences as the fallback. It keeps the last 20
+  messages, remembers facts about each person (`remember`/`forget`, plus up to three picked when a
+  conversation ends) and a summary of each conversation after a 30-minute pause. Each person sets
+  what it calls them, its name, style, answer length, language, what it should know, and memory on
+  or off, and sees, adds and deletes every memory on the dashboard's Assistant page ("Your
+  assistant"). The chat shows what it is doing ("Looking up the Portable Power Drill").
+  New rules for `aiProfiles`, `aiMemory` and `aiChats/{uid}/live`, one index on `aiInspections`.
+  `GP_AI_CHAT_MODE=strict` keeps the old behaviour. 115 service tests, 168 dashboard tests,
+  memory rules tests; emulator run with a stand-in model passed. The first real-model test (40
+  messages) gave 5 wrong places or holders from the chat history, so it was not switched on; now a
+  named tool (or the tool of a follow-up) is looked up in code before the model answers, place
+  codes and "issued to" names must match what was looked up, a reply about a tool it didn't look
+  up gets that tool looked up and is asked again, and "noted" without saving, the wrong language
+  and duplicate facts are caught. Second run: 0 wrong tool facts in 49 messages, but "forget" was
+  claimed without forgetting and a recap fell back to a list of places; now a false "forgotten" is
+  sent back, `forget` removes every copy, summaries keep no places or conditions, a failing recap
+  keeps its safe sentences, check questions get the latest checks handed over with "N hours ago"
+  (128 service tests). Third run clean (0 wrong facts, no false save/forget claims), so it went
+  live on the real project on 2026-12-12 (Salem's approval). Polish afterwards: no lookups for
+  "thanks"/"bye", "no, it's on Shelf A" allowed for a place the user asked about, a full tool name
+  looks up only that tool, summaries keep no places or conditions; then a made-up technician's
+  note is sent back, how-to questions and memory requests get no tool facts ahead, the set name is
+  enforced, and near-duplicate facts are merged (138 service tests). After the first live message
+  (a greeting that pulled in the torque wrench), the old strict-mode help lines are left out of the
+  history the model sees (139).
+  Notes: docs/research/2026-12-12-conversational-assistant-*-run.md.
+- AI assistant: a tool with no reference photo on the dashboard can use one kept on the PC
+  (`ai/service/references/<tool id>.jpg`, git-ignored), so the drill check works without setup.
+  A dashboard photo always wins (75 service tests).
+- AI assistant chat feels like a conversation (Salem, 2026-12-12: "this is not a real convo"): the
+  last six messages of the chat go with each question, so "the drill" after "which one do you
+  mean?" works; thanks, greetings and "what can you do" get a short reply in the model's own words,
+  used only if it names no tool, place or location word (otherwise the old help line); "which one"
+  lists up to eight tools; the "Use the AR view" hint is gone while the receivers are off. Tool
+  answers still come only from the templates (74 service tests).
+- `npm run add-tool:signed-in -- eq-power-drill` (in `firebase/`): adds one tool from the data file
+  to a real project by signing in as an admin (email and password typed in the terminal, nothing
+  stored), for a PC with no service account. The rules check the write; a tool or place that exists
+  is left alone. Tried on the emulators: admin adds, second run changes nothing, technician refused.
+- Research note `docs/research/2026-12-12-maintenance-check-first-run.md`: the maintenance check
+  with the real model on the emulators labelled all 30 drill photos right (10 good as good, 20
+  damaged as needs a look), median 1.8 s per check. Same desk and camera as the reference, so an
+  easy test. The assistant's findings no longer read ".;" when joined (72 service tests).
+- Research note `docs/research/2026-12-12-drill-detector-v2.md`: with the more varied photos the
+  small model (v2s) finds all 92 drills in places it never saw (v1: 72), no false box, about 5 ms
+  per photo on the PC; the nano v2 misses 3 and is the phone candidate. Small test, one house.
+- Phone app: "Check condition" on every tool's page opens a camera screen. The person takes a
+  photo (shrunk on the GPU to at most 1600 px, sent as JPEG under 700 KB), and the screen follows
+  the assistant's label live: Looks good, Needs a look (with what it saw) or Not sure, plus the
+  tool's maintenance instructions and, once written, the technician's note. The Editor demo labels
+  every check "Not sure" (no assistant there). Not yet built or tried on a phone; 141 core tests.
+  The camera (WebCamTexture) and JPEG encoding need Unity's built-in Audio and Image Conversion
+  modules, which are now switched on.
+- Dashboard: Maintenance checks page. Checks that need a technician ("Needs a look" or "Not sure")
+  with the photo, the assistant's label and what it saw, the tool's maintenance instructions, and
+  a note the technician writes and can edit. Technicians set each tool's reference photo and
+  instructions there, and can send a check from the dashboard until the phone app has its screen
+  (photos are shrunk to JPEG under 700 KB in the browser). The sidebar shows how many checks wait,
+  a notice appears when a new one needs review, and a desktop notification too once the browser
+  allows it. Hosting CSP now allows `blob:` images for the photos. 163 dashboard tests; run end to
+  end on the emulators with the service and a stand-in model.
+- AI assistant: labels maintenance checks. It compares the person's photo with the tool's
+  reference photo using the bench's measured instructions; the code maps the answer to good,
+  attention or unsure, and anything unclear (no reference, unreadable answer, model down) is
+  unsure, never good. Checks share the one-at-a-time queue with questions (71 service tests; run
+  end to end on the emulators with a stand-in model).
+- Maintenance checks, database part (the HoD's workflow, relayed by Salem 2026-12-12): rules and
+  tests for `aiReferences` (a tool's good-condition photo and maintenance instructions) and
+  `aiInspections` (a person's photo, the assistant's label good / attention / unsure, the
+  technician's note). The label never changes a tool's condition and checks cannot be deleted.
+- Research note `docs/research/2026-12-12-drill-detector-v1.md`: first drill detector (YOLO26n).
+  In places it never saw it finds 72 of 92 drills at confidence 0.25, all misses in one cluttered
+  place; no false box on no-drill photos; 5 ms per image on the PC. Not yet exported for the phone.
+- Research note `docs/research/2026-12-12-drill-photos-and-damage-check.md`: the two drill photo
+  batches (779 photos) and the damage check on the first: 271 of 273 damaged flagged with a
+  reference photo, no good photo flagged; naming the faults made it worse.
+- The Portable Power Drill, the one real tool so far (Salem, 2026-12-11), is in the sample data
+  (`eq-power-drill`, in storage, good, kept in "middle of the room", no beacon linked yet) and in
+  the phone app's demo data.
+- `npm run add-tool -- eq-power-drill` (in `firebase/`): adds one tool from the data file to a
+  database that already has data. It never changes a tool or place that exists, and running it
+  twice changes nothing. Emulators by default; a real project needs the same switches as the seed.
+- AI assistant: answers "where is this tool" with the place assigned to the tool, not a tracked
+  position (Salem's decision, 2026-12-11). It no longer reads the receivers' positions, room plans
+  or beacon links, and the rules no longer let it. This replaces the place names built from room
+  plans and the `places.json` file, both removed before release.
+- Dashboard: admins assign a tool to a place from the tool's panel ("Kept in"). The list offers the
+  nine fixed places and creates one the first time it is used.
+- AI assistant: Salem's nine place names (middle of the room, four walls, four corners) are built
+  from each room's plan in the database, so no places file is needed and the names follow the
+  receivers if they move. `GP_AI_PLACES` still overrides them (79 service tests).
+- AI assistant, after the second run with the real model: a restart no longer sends answered
+  questions to the model again; the heartbeat says `degraded` when the model is down and the
+  dashboard shows "Model not responding"; a question about a real tool and a missing one answers
+  for the real one; more than three tools gets "ask about up to three" (71 service tests).
+- AI assistant: answers for up to three tools in one question, asks "which one do you mean" when a
+  question fits several tools, and says when a tool is not in the inventory (65 tests). First run
+  with the real model: `docs/research/2026-12-11-ai-service-first-run.md`.
+- Dashboard: an Assistant page. It shows whether the AI on the PC is running (from its heartbeat;
+  "Not running" after 90 seconds of silence) and a private chat where a technician asks where a
+  tool is and reads the answer. 14 new tests (146 in all).
+- AI, stage 2 (service): `ai/service`, the assistant that runs on the PC. It signs in as its own
+  account, keeps a heartbeat in `aiStatus/assistant`, and answers "where is this tool" questions
+  from `aiChats` with one of the fixed place names in `places.json`, never coordinates. The model
+  only picks the tool; code writes the sentence. JSON-lines log. 52 tests with a stand-in model,
+  and one end-to-end run against the emulators. Run guide: `docs/setup/ai-service.md`.
+- The seed creates the assistant's sign-in (`ai-assistant`, no profile); set `SEED_AI_PASSWORD` on
+  a real project.
+- CI: jobs for `ai/service` and `receivers/service` (the receivers service had none).
+- AI, stage 2 (rules): the assistant's own account in the Firestore rules. Fixed uid `ai-assistant`
+  with no profile, so it can read tools, beacons, places, positions and rooms but can't issue, return
+  or edit anything; a heartbeat document `aiStatus/assistant`; private chats
+  `aiChats/{uid}/messages` where people write questions and the assistant writes one answer per
+  question. A collection-group rule and index let the assistant, and nobody else, watch all chats
+  for new questions. 17 new rules and seed tests (361 in all), including the attacks on the new account.
+- Research note `docs/research/2026-12-11-ai-bench-second-run.md`: second bench run on the PC. With a
+  good reference photo the model called 0 of 73 damaged drill photos good (61 of 73 without one);
+  the BCC950 turns through Windows DirectShow relative pan and tilt.
+- AI, stage 1: a bench test kit for the local model (`ai/bench`), to run on the PC before
+  anything is built on Qwen3.8 27B. Five tests with a go or no-go: 100 scripted tool calls, 100
+  second-look choices, two photos in one request, a damage test on our own shelf photos, and
+  time to the first word. Every question and answer is logged. Plus `camera_probe.py`, which
+  reports what the shelf camera's motors, zoom and focus can do from the PC. Tested against a
+  stand-in model server (83 tests, in CI). The damage test can show each photo after a reference
+  photo of the good tool, name what counts as damage, and report per scenario. First run on the
+  PC on 2026-12-11: tool calls, second look, two photos and speed passed; the damage test did
+  not (`docs/research/2026-12-11-ai-bench-first-run.md`).
+  [ADR 0010](docs/adr/0010-local-ai-on-the-pc.md) (proposed), `docs/setup/ai-bench.md`.
 - The boards measure the room themselves. Each receiver also broadcasts as a beacon (major 3,
   minor = its number), so the boards hear each other; the service calibrates the boards once in
   a taped room (`boards` in `rooms.json`) and then, for a room on `"layout": "auto"`, sets its
@@ -114,6 +307,42 @@ on a tool's page the beacon's signal finishes the last metre.
   `tags/{chipId}`, the `nfcTagId` field and the dashboard's chip line.
 
 ### Fixed
+- Assistant, from Salem's first live chats (2026-12-12): "how many tools are available?" looked up
+  five of the six tools and said it had no info on the Torque Wrench; a new `inventory` function
+  covers every tool (asked for ahead of such questions), a `tool_info` call for more than five tools
+  now looks them all up, and a damaged tool nobody has is "not ready to use", not "available".
+  "Name the users" got a refusal: a new `people` function lists names, roles and the tools each
+  person has out (no emails or ids). Technicians and admins see every account; an employee sees the
+  active employees and technicians, like the users rules. The rules now let the assistant account
+  list `users` (needs a rules deploy). The assistant no longer says an admin set its name: staff
+  set it under Assistant > Your assistant on the dashboard; an employee is told the phone app has
+  no rename setting yet. Each person in the people list now says what they can use (phone app and
+  dashboard, phone app only, or nothing when turned off): the model had put admins and technicians
+  under "phone app only (employees)" (live chat 21:20Z) (real-model run on 2efeb60: 39 replies, all correct, 1 harmless fallback); the fallback came from "1 is out on loan" after a list being read as about the last tool, now fixed).
+- Dashboard hosting deploy (found while going live, 2026-12-12): `firebase deploy --only hosting`
+  from `firebase/` failed with "../dashboard/dist is outside of project directory". Hosting now
+  serves `firebase/hosting-dist/` (git-ignored), and `npm run deploy:hosting -- --project <id>` in
+  `firebase/` copies `dashboard/dist` there first (`scripts/copy-dashboard.mjs`, refuses when no
+  build exists). Headers are unchanged; checked on the hosting emulator (200, full CSP).
+- Real-model run 12: more right replies kept (controls like "the Damaged switch", Gulf "ما خربان",
+  "four tools have never been checked", tab names, "needs your review" for an unsure check, a how-to's
+  "in its place"); "what needs my attention?" falls back to the tools that need someone; questions
+  about parts get the waiting part orders; no duplicate facts under the person's own name.
+  [Notes](docs/research/2026-12-12-conversational-assistant-twelfth-run.md)
+- Real-model run 11: nine right replies were refused by the fact check and replaced (actions like
+  "mark it damaged", Gulf Arabic "ما تم فحصه", list headings, "Employee One" vs "Employee Two",
+  the person who ran a check, "what can you do?"); a fallback never drops that a tool is damaged or
+  cuts a how-to step. The assistant knows the current dashboard pages, part orders and alerts, and
+  lists part orders waiting in its overview. A missing part now gets a replacement in the draft
+  order. [Notes](docs/research/2026-12-12-conversational-assistant-eleventh-run.md)
+- An Arabic question whose draft answer is sent back by the fact check is asked again for an
+  Arabic answer (real-model run 10, #21: an Arabic how-to got an English reply).
+- CI: the Android plugin job could not start (`gradlew` was not marked executable), and the
+  dashboard job failed its dependency audit (`cross-spawn` and `minimatch`, development tools
+  only). `gradlew` is executable now and the dashboard's lock file is updated; no dashboard code
+  changed.
+- Receivers service: lock file updated so its dependency audit passes (`cross-spawn`, a
+  development tool); no service code changed.
 - Phone app: the AR arrow showed pink, because the arrow material the scene points at was
   missing from the project; it is restored. "Tool close" no longer stays on screen after walking
   away from a tool tracked by its beacon.

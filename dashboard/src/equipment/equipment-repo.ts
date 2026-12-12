@@ -46,6 +46,11 @@ export interface EquipmentRepo {
   forceReturn(actor: UserProfile, equipmentId: string): Promise<void>;
   /** Technicians and admins: changes the condition and writes the note that explains why, together. */
   changeCondition(actor: UserProfile, equipmentId: string, condition: Condition, message: string): Promise<void>;
+  /**
+   * Admin only: assigns the tool to a place. A standard place that has never been used is created
+   * in the same write. This is where the tool is kept, so it is not a tracking event and writes no log.
+   */
+  setPlace(actor: UserProfile, equipmentId: string, place: { id: string; name: string }): Promise<void>;
   /** Technicians and admins: a note about the tool as it is now. */
   addNote(actor: UserProfile, equipmentId: string, message: string): Promise<void>;
 }
@@ -143,6 +148,18 @@ export function createEquipmentRepo(db: Firestore): EquipmentRepo {
         }
         tx.set(doc(notesOf(equipmentId)), noteData(actor, condition, text));
         logAndStamp(tx, actor, ref, raw, "condition", { condition });
+      });
+    },
+
+    setPlace(actor, equipmentId, place) {
+      const ref = itemRef(equipmentId);
+      const placeRef = doc(db, COLLECTIONS.locations, place.id);
+      return runTransaction(db, async (tx) => {
+        const { item } = await readCurrent(tx, ref);
+        if (item.locationId === place.id) return;
+        // A place has no measured position: the assistant only repeats its name.
+        if (!(await tx.get(placeRef)).exists()) tx.set(placeRef, { name: place.name, zone: "", position: { x: 0, y: 0, z: 0 } });
+        tx.update(ref, { locationId: place.id, updatedAt: serverTimestamp(), updatedBy: actor.uid });
       });
     },
 

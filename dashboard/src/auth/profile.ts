@@ -2,13 +2,14 @@
 // case is unit tested. The rules make the same decision on the server; this only picks the words.
 import { DASHBOARD_ROLES, ROLES, isOneOf } from "../lib/schema";
 import type { UserProfile } from "../lib/types";
+import { NO_NAME } from "../users/user-mapper";
 
 export type ProfileCheck = { ok: true; profile: UserProfile } | { ok: false; reason: string };
 
 export const ACCESS_MESSAGES = {
   noProfile: "This account isn't set up in Shelfinder yet. Ask an admin to add you.",
   disabled: "This account is turned off. Ask an admin to turn it back on.",
-  wrongRole: "This account can't use the dashboard. Employees use the Shelfinder phone app.",
+  wrongRole: "Use the Shelfinder phone app to sign in.",
   idle: "You were signed out after 30 minutes without activity.",
 } as const;
 
@@ -25,7 +26,7 @@ export function checkProfile(uid: string, data: Record<string, unknown> | undefi
       uid,
       // Kept exactly as stored (not trimmed): notes and logs sign with it, and firestore.rules
       // compare it with the stored name character for character.
-      displayName: str(data.displayName).trim() === "" ? "(no name)" : str(data.displayName),
+      displayName: str(data.displayName).trim() === "" ? NO_NAME : str(data.displayName),
       email: str(data.email),
       employeeId: str(data.employeeId),
       role: data.role,

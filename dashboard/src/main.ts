@@ -7,8 +7,11 @@ import { startIdleTimer } from "./auth/idle-timer";
 import { mountLogin } from "./auth/login-view";
 import { ACCESS_MESSAGES, sameProfile } from "./auth/profile";
 import { watchSession } from "./auth/session";
+import { createAssistantRepo } from "./assistant/assistant-repo";
+import { createChecksRepo } from "./checks/checks-repo";
 import { resolveConfig, type DashboardConfig } from "./config";
 import { createEquipmentRepo } from "./equipment/equipment-repo";
+import { createOrdersRepo } from "./orders/orders-repo";
 import { startFirebase } from "./firebase";
 import { Cleanup } from "./lib/dom";
 import type { UserProfile } from "./lib/types";
@@ -20,9 +23,9 @@ function start(root: HTMLElement, config: DashboardConfig): void {
   const equipment = createEquipmentRepo(db);
   const users = createUsersRepo(db);
   const positions = createPositionsRepo(db);
-  const database = config.emulators
-    ? `Local test emulators (${config.emulators.host}:${config.emulators.firestorePort})`
-    : `Firebase project “${config.firebase.projectId}”`;
+  const assistant = createAssistantRepo(db);
+  const checks = createChecksRepo(db);
+  const orders = createOrdersRepo(db);
   let view = new Cleanup();
   let shown: UserProfile | null = null;
 
@@ -48,7 +51,7 @@ function start(root: HTMLElement, config: DashboardConfig): void {
         ]);
         break;
       case "signedIn":
-        view.add(mountApp(root, { me: state.profile, equipment, users, positions, database, signOut: () => session.signOut() }));
+        view.add(mountApp(root, { me: state.profile, equipment, users, positions, assistant, checks, orders, signOut: () => session.signOut() }));
         if (!keepsSignedIn()) view.add(startIdleTimer(window, () => void session.signOut(ACCESS_MESSAGES.idle)));
         break;
     }
@@ -60,4 +63,9 @@ if (!root) throw new Error("index.html is missing #app");
 
 const result = resolveConfig(import.meta.env, location.hostname);
 if (result.ok) start(root, result.config);
-else renderProblem(root, "The dashboard can't start", result.problem);
+else {
+  // The setup detail (which variable, which file) is for whoever deploys the dashboard, not for the
+  // person looking at it: it goes to the console only.
+  console.error(`Shelfinder setup: ${result.problem}`);
+  renderProblem(root, "Shelfinder isn't available right now", "Contact your administrator.");
+}

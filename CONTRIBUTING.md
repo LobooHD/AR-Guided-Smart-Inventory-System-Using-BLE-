@@ -32,6 +32,9 @@ Use [Conventional Commits](https://www.conventionalcommits.org/):
 | Firestore rules and seed | `cd firebase && npm ci && npm run typecheck && npm test` (needs Java 21; runs on its own ports, so the dev emulators can stay open) |
 | Dashboard | `cd dashboard && npm ci && npm run lint && npm run typecheck && npm test && npm run build` |
 | Android plugin | `cd android/gp-native && ./gradlew :nativebridge:testDebugUnitTest` |
+| AI bench test kit | `cd ai/bench && npm ci && npm run typecheck && npm test` (a stand-in model server; the real model runs only on the PC, see `docs/setup/ai-bench.md`) |
+| AI assistant service | `cd ai/service && npm ci && npm run typecheck && npm test` (a stand-in model and store; see `docs/setup/ai-service.md`) |
+| Receivers locating service | `cd receivers/service && npm ci && npm run typecheck && npm test` |
 
 Logic goes in pure modules with unit tests (`GP.Core` in Unity, `*-policy.ts`, `*-filter.ts`,
 `*-mapper.ts`, `config.ts`, `session.ts` in the dashboard). Views only draw and wire events.

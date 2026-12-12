@@ -31,7 +31,7 @@ const MESSAGES: Record<string, string> = {
   "not-found": "This tool no longer exists.",
   aborted: "Someone changed this tool at the same moment. Check it and try again.",
   "failed-precondition": "Someone changed this tool at the same moment. Check it and try again.",
-  "resource-exhausted": "The database is busy. Try again in a minute.",
+  "resource-exhausted": "Too busy right now. Try again in a minute.",
 };
 
 export function friendlyError(error: unknown): string {
@@ -48,8 +48,9 @@ export const isAccessRevoked = (error: unknown): boolean => {
 
 // A live list that fails to load is a different story from a write that failed: failed-precondition
 // means the query's composite index isn't deployed (or is still building), not "someone else changed it".
+// The person can't fix that, so the words only say it should pass.
 const LOAD_MESSAGES: Record<string, string> = {
-  "failed-precondition": "The database is missing an index this list needs (a new one takes a few minutes to build). Ask an admin to deploy firestore.indexes.json, then try again.",
+  "failed-precondition": "This list can't load right now. Try again in a few minutes.",
   aborted: "The connection was interrupted. Try again.",
 };
 

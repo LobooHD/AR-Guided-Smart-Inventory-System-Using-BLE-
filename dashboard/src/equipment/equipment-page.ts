@@ -1,14 +1,17 @@
-// Equipment Management: the status tabs (All | Active | Idle | Maintenance | Offline) with live
-// counts, the tool cards for the chosen tab and search, and the selected tool's detail panel.
+// Tools: the status tabs (All | In use | Available | Repair) with live counts, the tool cards for
+// the chosen tab and search, and the selected tool's detail panel. Below 1100px the detail is a
+// sheet over the page, with a scrim; Escape or the scrim closes it.
 import type { LiveData } from "../app/live-data";
 import type { Route } from "../app/router";
-import { chip, emptyState, errorState, iconTile, loadingState, pageHeader, today } from "../app/ui";
+import { emptyState, errorState, iconTile, loadingState, pageHeader, personName } from "../app/ui";
 import { el } from "../lib/dom";
 import { icon } from "../lib/icons";
 import { plural } from "../lib/format";
+import { nextLimit, page } from "../lib/paging";
 import type { Equipment } from "../lib/types";
+import { cardKey } from "./card-key";
 import { createDetailPanel } from "./detail-panel";
-import { damageReportText, primaryBadge, sessionSince, sessionTimer } from "./equipment-badges";
+import { damageReportText, primaryBadge, sessionTimer, withSinceTitle } from "./equipment-badges";
 import type { EquipmentRepo } from "./equipment-repo";
 import { STATUS_TABS, countTabs, filterEquipment, isDamaged, isInUse, type StatusTab } from "./equipment-status";
 
@@ -20,13 +23,8 @@ export interface EquipmentPage {
   destroy(): void;
 }
 
-const TAB_HELP: Record<StatusTab, string> = {
-  all: "Every tool in the inventory, whatever its state.",
-  active: "Tools someone has borrowed right now, with how long they've had them.",
-  idle: "Tools in storage and in working order: ready to borrow.",
-  maintenance: "Tools a technician reported damaged. They can't be borrowed until marked repaired.",
-  offline: "Tools whose beacon was last reported offline.",
-};
+/** Cards drawn at first, and added by each "Show more". */
+export const CARDS_PER_PAGE = 60;
 
 const isNarrowScreen = () => window.matchMedia("(max-width: 1099px)").matches;
 
@@ -40,14 +38,17 @@ export function createEquipmentPage(ctx: {
   let tab: StatusTab = ctx.initial.tab;
   let selectedId: string | null = ctx.initial.tool;
   let text = "";
+  let limit = CARDS_PER_PAGE;
   // Whether the selected tool has been in the list since it was picked. If it then disappears it
   // was removed; if it never appeared (an old link), the selection is quietly dropped.
   let selectedSeen = false;
+  // Cards kept by tool id, rebuilt only when what they show changed.
+  const cards = new Map<string, { key: string; element: HTMLButtonElement }>();
 
   const tabButtons = new Map<StatusTab, { button: HTMLButtonElement; count: HTMLSpanElement }>();
   const tabBar = el(
     "div",
-    { class: "segmented", role: "tablist", "aria-label": "Equipment status" },
+    { class: "segmented", role: "tablist", "aria-label": "Tool status" },
     ...STATUS_TABS.map((t) => {
       const count = el("span", { class: "segmented-count" }, "–");
       const button = el("button", { type: "button", role: "tab", id: `tab-${t.id}`, "aria-controls": "equipment-list" }, t.label, count);
@@ -67,31 +68,44 @@ export function createEquipmentPage(ctx: {
     tabButtons.get(next.id)?.button.focus();
   });
 
-  const help = el("p", { class: "muted small tab-help" });
   const summary = el("p", { class: "muted small", role: "status" });
   const list = el("div", { class: "eq-list", id: "equipment-list", role: "tabpanel" });
-  const panel = createDetailPanel({
-    live: ctx.live,
-    repo: ctx.repo,
-    onClose: () => {
-      const id = selectedId;
-      ctx.navigate({ tool: null }, { replace: true });
-      if (id) list.querySelector<HTMLButtonElement>(`[data-id="${CSS.escape(id)}"]`)?.focus();
-    },
+  const more = el("button", { type: "button", class: "show-more" }, "Show more");
+  more.hidden = true;
+  more.addEventListener("click", () => {
+    const items = ctx.live.equipment() ?? [];
+    limit = nextLimit(limit, CARDS_PER_PAGE, items.length);
+    render();
   });
+
+  const closeDetail = () => {
+    const id = selectedId;
+    ctx.navigate({ tool: null }, { replace: true });
+    if (id) list.querySelector<HTMLButtonElement>(`[data-id="${CSS.escape(id)}"]`)?.focus();
+  };
+  const panel = createDetailPanel({ live: ctx.live, repo: ctx.repo, onClose: closeDetail });
+  // Below 1100px the detail is a sheet; the scrim behind it closes it.
+  const scrim = el("div", { class: "detail-scrim", "aria-hidden": "true" });
+  scrim.addEventListener("click", closeDetail);
+  const onKey = (event: KeyboardEvent) => {
+    // An open action form or the search box handles its own Escape first.
+    if (event.key !== "Escape" || event.defaultPrevented || !selectedId || !isNarrowScreen()) return;
+    event.preventDefault();
+    closeDetail();
+  };
+  window.addEventListener("keydown", onKey);
 
   const element = el(
     "div",
     { class: "page-equipment" },
-    pageHeader("Equipment Management", `${today()} · live inventory`),
+    pageHeader("Tools"),
     el("div", { class: "toolbar-row" }, tabBar, summary),
-    help,
-    el("div", { class: "equipment-layout" }, el("section", { class: "panel list-panel", "aria-label": "Tools" }, list), panel.element),
+    el("div", { class: "equipment-layout" }, el("section", { class: "list-panel", "aria-label": "Tools" }, list, more), scrim, panel.element),
   );
 
   const placeName = (item: Equipment) => {
     const place = ctx.live.locations()?.get(item.locationId);
-    return place ? [place.name, place.zone].filter(Boolean).join(" · ") : item.locationId || "No storage place set";
+    return place ? [place.name, place.zone].filter(Boolean).join(" · ") : "No storage place";
   };
 
   /** What the reporter's name adds to search, so "field tech" finds the tools they reported. */
@@ -102,7 +116,7 @@ export function createEquipmentPage(ctx: {
   };
 
   // Spans, not paragraphs: these sit inside the card's button.
-  function cardLine(item: Equipment): HTMLElement[] {
+  function cardLines(item: Equipment): HTMLElement[] {
     const lines: HTMLElement[] = [];
     if (isInUse(item)) {
       const start = ctx.live.sessionStart(item);
@@ -111,51 +125,75 @@ export function createEquipmentPage(ctx: {
           "span",
           { class: "eq-line" },
           icon("user", "icon icon-sm"),
-          el("span", { class: "eq-line-text" }, item.holderName ?? "Unknown person", " ", sessionSince(start)),
-          sessionTimer(start, true),
+          // The timer already says how long; the start time is its tooltip and is in the detail panel.
+          el("span", { class: "eq-line-text" }, "With ", personName(item.holderName ?? "Someone")),
+          withSinceTitle(sessionTimer(start, true), start),
         ),
       );
     }
     if (isDamaged(item)) {
-      lines.push(
-        el("span", { class: "eq-line is-danger" }, icon("alert", "icon icon-sm"), el("span", { class: "eq-line-text clamp" }, damageReportText(ctx.live.damageReport(item), true))),
-      );
+      lines.push(el("span", { class: "eq-line is-danger" }, icon("alert", "icon icon-sm"), el("span", { class: "eq-line-text" }, ...damageReportText(ctx.live.damageReport(item), true))));
     }
     if (!isInUse(item)) lines.push(el("span", { class: "eq-line" }, icon("pin", "icon icon-sm"), el("span", { class: "eq-line-text" }, placeName(item))));
     return lines;
   }
 
-  function card(item: Equipment): HTMLElement {
+  function card(item: Equipment): HTMLButtonElement {
+    const key = cardKey(item, placeName(item), ctx.live.sessionStart(item), ctx.live.damageReport(item));
+    const kept = cards.get(item.id);
+    const button =
+      kept && kept.key === key
+        ? kept.element
+        : (() => {
+            const fresh = el(
+              "button",
+              { type: "button", class: "eq-card", "data-id": item.id },
+              el("span", { class: "eq-card-head" }, iconTile("tool"), el("span", { class: "eq-card-title" }, el("span", { class: "eq-name", dir: "auto" }, item.name)), primaryBadge(item)),
+              ...cardLines(item),
+              item.category || (isInUse(item) && isDamaged(item))
+                ? el(
+                    "span",
+                    { class: "eq-card-foot" },
+                    item.category ? el("span", { class: "tag" }, item.category) : null,
+                    isInUse(item) && isDamaged(item) ? el("span", { class: "tag tone-red" }, "Needs repair") : null,
+                  )
+                : null,
+            );
+            fresh.addEventListener("click", () => select(fresh.dataset.id === selectedId ? null : (fresh.dataset.id ?? null)));
+            cards.set(item.id, { key, element: fresh });
+            return fresh;
+          })();
     const selected = item.id === selectedId;
-    const button = el(
-      "button",
-      { type: "button", class: `eq-card${selected ? " is-selected" : ""}`, "data-id": item.id, "aria-pressed": String(selected) },
-      el(
-        "span",
-        { class: "eq-card-head" },
-        iconTile("tool"),
-        el("span", { class: "eq-card-title" }, el("span", { class: "eq-name", dir: "auto" }, item.name), chip(item.id)),
-        primaryBadge(item),
-      ),
-      ...cardLine(item),
-      el(
-        "span",
-        { class: "eq-card-foot" },
-        item.category ? el("span", { class: "tag" }, item.category) : null,
-        el("span", { class: "tag" }, icon("beacon", "icon icon-xs"), item.beaconId ? "Beacon linked" : "No beacon"),
-        isInUse(item) && isDamaged(item) ? el("span", { class: "tag tone-red" }, "Damaged while out") : null,
-      ),
-    );
-    button.addEventListener("click", () => select(item.id === selectedId ? null : item.id));
+    button.classList.toggle("is-selected", selected);
+    button.setAttribute("aria-pressed", String(selected));
     return button;
   }
 
   function select(id: string | null): void {
     ctx.navigate({ tool: id }, { replace: true });
-    if (id && isNarrowScreen()) {
-      panel.element.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-      panel.focusTitle();
-    }
+    if (id && isNarrowScreen()) panel.focusTitle();
+  }
+
+  /** Puts the cards in place, moving only the ones that changed, so focus and timers survive. */
+  function placeCards(shown: Equipment[]): void {
+    const focused = document.activeElement instanceof HTMLElement && list.contains(document.activeElement) ? document.activeElement : null;
+    const wanted = shown.map(card);
+    const keep = new Set(shown.map((i) => i.id));
+    for (const id of cards.keys()) if (!keep.has(id)) cards.delete(id);
+    // Anything that isn't one of the wanted cards (an empty state, a loading line) goes.
+    for (const child of [...list.children]) if (!wanted.includes(child as HTMLButtonElement)) child.remove();
+    wanted.forEach((node, index) => {
+      if (list.children[index] !== node) list.insertBefore(node, list.children[index] ?? null);
+    });
+    // A card that moved, or was rebuilt, takes keyboard focus back.
+    const id = focused?.dataset.id;
+    if (focused && document.activeElement !== focused && id) list.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+  }
+
+  function showOnly(node: HTMLElement): void {
+    cards.clear();
+    list.replaceChildren(node);
+    more.hidden = true;
   }
 
   function render(): void {
@@ -166,52 +204,41 @@ export function createEquipmentPage(ctx: {
       button.tabIndex = id === tab ? 0 : -1;
     }
     list.setAttribute("aria-labelledby", `tab-${tab}`);
-    help.textContent = TAB_HELP[tab];
+    element.classList.toggle("has-selection", selectedId !== null);
 
     if (error && !items) {
       summary.textContent = "";
-      list.replaceChildren(errorState("the equipment list", error, () => ctx.live.retry()));
+      showOnly(errorState("the tools", error, () => ctx.live.retry()));
       panel.show(null);
       return;
     }
     if (!items) {
-      list.replaceChildren(loadingState("Loading the inventory..."));
+      showOnly(loadingState("Loading…"));
       summary.textContent = "";
       return;
     }
 
     const counts = countTabs(items);
     for (const [id, { count, button }] of tabButtons) {
-      const value = counts[id];
-      count.textContent = value === null ? "N/A" : String(value);
-      button.setAttribute("aria-label", `${STATUS_TABS.find((t) => t.id === id)?.label}: ${value === null ? "not available" : value}`);
+      count.textContent = String(counts[id]);
+      button.setAttribute("aria-label", `${STATUS_TABS.find((t) => t.id === id)?.label}: ${counts[id]}`);
     }
 
-    const shown = filterEquipment(items, tab, text, reporterText);
+    const matching = filterEquipment(items, tab, text, reporterText);
     const searching = text.trim() !== "";
-    summary.textContent = searching ? `${plural(shown.length, "match", "matches")} for “${text.trim()}”` : plural(shown.length, "tool");
+    summary.textContent = searching ? `${plural(matching.length, "match", "matches")} for “${text.trim()}”` : "";
 
-    const focusedId = document.activeElement instanceof HTMLElement && list.contains(document.activeElement) ? document.activeElement.dataset.id : undefined;
-    if (shown.length > 0) {
-      list.replaceChildren(...shown.map(card));
-    } else if (tab === "offline" && counts.offline === null) {
-      list.replaceChildren(
-        emptyState(
-          "beacon",
-          "Beacon status isn't recorded",
-          "The phone app detects beacons on the spot while someone is tracking a tool, and doesn't save sightings to the database. With nothing recorded, the dashboard can't say a beacon is offline, so it doesn't guess.",
-        ),
-      );
+    if (matching.length > 0) {
+      const { shown, hidden } = page(matching, limit);
+      placeCards(shown);
+      more.hidden = hidden === 0;
     } else if (searching) {
       const clear = el("button", { type: "button" }, "Clear search");
       clear.addEventListener("click", () => ctx.clearSearch());
-      list.replaceChildren(emptyState("search", "No tools match", `Nothing in ${STATUS_TABS.find((t) => t.id === tab)?.label} matches “${text.trim()}”.`, clear));
+      showOnly(emptyState("search", "No tools match", `Nothing matches “${text.trim()}”.`, clear));
     } else {
-      list.replaceChildren(
-        emptyState("shelf", items.length === 0 ? "No tools in the inventory yet" : "Nothing here right now", items.length === 0 ? "Tools added to the database show up here." : TAB_HELP[tab]),
-      );
+      showOnly(emptyState("shelf", STATUS_TABS.find((t) => t.id === tab)?.empty ?? "No tools yet."));
     }
-    if (focusedId) list.querySelector<HTMLButtonElement>(`[data-id="${CSS.escape(focusedId)}"]`)?.focus();
 
     // The detail panel follows the selection, even if the tool is outside the current tab or search.
     const selected = selectedId ? items.find((i) => i.id === selectedId) ?? null : null;
@@ -224,7 +251,6 @@ export function createEquipmentPage(ctx: {
     }
     panel.show(selected, selectedId !== null && selected === null);
     panel.refresh();
-    element.classList.toggle("has-selection", selectedId !== null);
   }
 
   panel.show(null);
@@ -235,14 +261,19 @@ export function createEquipmentPage(ctx: {
     update: render,
     route(next) {
       if (next.tool !== selectedId) selectedSeen = false;
+      if (next.tab !== tab) limit = CARDS_PER_PAGE;
       tab = next.tab;
       selectedId = next.tool;
       render();
     },
     search(next) {
+      if (next !== text) limit = CARDS_PER_PAGE;
       text = next;
       render();
     },
-    destroy: () => panel.destroy(),
+    destroy: () => {
+      window.removeEventListener("keydown", onKey);
+      panel.destroy();
+    },
   };
 }

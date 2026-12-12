@@ -1,0 +1,12 @@
+{
+  "baseUrl": "http://127.0.0.1:8080",
+  "model": "qwen3.8-27b",
+  "apiKeyEnv": "LLAMA_API_KEY",
+  "temperature": 0,
+  "seed": 7,
+  "maxTokens": 400,
+  "timeoutMs": 60000,
+  "extraBody": {
+    "chat_template_kwargs": { "enable_thinking": false }
+  }
+}

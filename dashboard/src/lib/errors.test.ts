@@ -11,6 +11,10 @@ describe("friendlyError", () => {
     expect(new Set(messages)).toEqual(new Set(["That email and password don't match."]));
   });
 
+  it("says the server is busy in plain words", () => {
+    expect(friendlyError(firebaseError("resource-exhausted"))).toBe("Too busy right now. Try again in a minute.");
+  });
+
   it("says what to do for lockouts and lost connections", () => {
     expect(friendlyError(firebaseError("auth/too-many-requests"))).toContain("Wait a few minutes");
     expect(friendlyError(firebaseError("auth/network-request-failed"))).toContain("Check your connection");
@@ -39,7 +43,9 @@ describe("friendlyLoadError", () => {
     // same moment", so the notes and history said that forever.
     const message = friendlyLoadError(firebaseError("failed-precondition"));
     expect(message).not.toContain("same moment");
-    expect(message).toContain("index");
+    expect(message).toBe("This list can't load right now. Try again in a few minutes.");
+    // No setup words: the person reading it can't deploy anything.
+    expect(message).not.toMatch(/index|firestore|admin/i);
   });
 
   it("uses the usual words for everything else", () => {

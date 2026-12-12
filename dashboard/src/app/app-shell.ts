@@ -1,11 +1,16 @@
-// The signed-in dashboard: the sidebar, the top bar (live counts, search, account), the banners,
+// The signed-in dashboard: the sidebar, the top bar (search, account), the banners,
 // and whichever page the address names. Owns the live data for the session; pages read from it.
+import { createAssistantPage } from "../assistant/assistant-page";
+import type { AssistantRepo } from "../assistant/assistant-repo";
+import { createChecksPage } from "../checks/checks-page";
+import { needsReview, newlyNeedingReview } from "../checks/checks-model";
+import type { ChecksRepo } from "../checks/checks-repo";
+import type { OrdersRepo } from "../orders/orders-repo";
 import { createOverviewPage } from "../dashboard/overview-page";
 import type { EquipmentRepo } from "../equipment/equipment-repo";
 import { createEquipmentPage } from "../equipment/equipment-page";
-import { countTabs, type StatusTab } from "../equipment/equipment-status";
 import { Cleanup, el } from "../lib/dom";
-import { icon, type IconName } from "../lib/icons";
+import { icon } from "../lib/icons";
 import { LIMITS } from "../lib/schema";
 import type { Unsubscribe, UserProfile } from "../lib/types";
 import { createSettingsPage } from "../settings/settings-page";
@@ -15,8 +20,9 @@ import type { UsersRepo } from "../users/users-repo";
 import { createUsersPage } from "../users/users-page";
 import { createErrorBanner, createOfflineBanner, shellProblem } from "./banners";
 import { createLiveData } from "./live-data";
+import { NAV, SETTINGS_NAV, checksLinkLabel, newChecksText, searchPlaceholder, type NavEntry } from "./nav";
 import { formatRoute, parseRoute, type Page, type Route } from "./router";
-import { avatar } from "./ui";
+import { avatar, personName } from "./ui";
 import { roleLabel } from "../lib/format";
 
 export interface AppContext {
@@ -25,8 +31,12 @@ export interface AppContext {
   users: UsersRepo;
   /** Where the fixed receivers put the tools; absent in tests. */
   positions?: PositionsRepo;
-  /** Which database this is, for the Settings page. */
-  database: string;
+  /** The AI assistant's heartbeat and chat; absent in tests. */
+  assistant?: AssistantRepo;
+  /** Maintenance checks; absent in tests. */
+  checks?: ChecksRepo;
+  /** Part orders drafted after checks; absent in tests. */
+  orders?: OrdersRepo;
   signOut(): Promise<void>;
 }
 
@@ -37,29 +47,6 @@ interface PageView {
   route?(route: Route): void;
   search?(text: string): void;
 }
-
-const NAV: { page: Page; label: string; icon: IconName }[] = [
-  { page: "dashboard", label: "Dashboard", icon: "grid" },
-  { page: "equipment", label: "Equipment Management", icon: "shelf" },
-  { page: "users", label: "User Management", icon: "users" },
-  { page: "tracking", label: "Equipment Tracking", icon: "pin" },
-];
-
-const PILLS: { tab: StatusTab; label: string }[] = [
-  { tab: "all", label: "All" },
-  { tab: "active", label: "Active" },
-  { tab: "idle", label: "Idle" },
-  { tab: "maintenance", label: "Maintenance" },
-  { tab: "offline", label: "Offline" },
-];
-
-const SEARCH_HINT: Record<Page, string> = {
-  dashboard: "Search equipment, IDs, people or beacons",
-  equipment: "Search equipment, IDs, people or beacons",
-  users: "Search people, emails, IDs or the tools they have",
-  tracking: "Search equipment, IDs, people or beacons",
-  settings: "Search equipment, IDs, people or beacons",
-};
 
 export function mountApp(root: HTMLElement, ctx: AppContext): Unsubscribe {
   const cleanup = new Cleanup();
@@ -88,8 +75,9 @@ export function mountApp(root: HTMLElement, ctx: AppContext): Unsubscribe {
   // ---------- sidebar ----------
 
   const navLinks = new Map<Page, HTMLAnchorElement>();
-  const navItem = (page: Page, label: string, iconName: IconName) => {
-    const link = el("a", { href: formatRoute({ page, tool: null, tab: "all" }), class: "nav-item", "aria-label": label }, icon(iconName), el("span", { class: "nav-label", "aria-hidden": "true" }, label));
+  const navItem = ({ page, label, short, icon: iconName }: NavEntry) => {
+    const text = el("span", { class: "nav-label", "aria-hidden": "true" }, el("span", { class: "nav-full" }, label), el("span", { class: "nav-short" }, short));
+    const link = el("a", { href: formatRoute({ page, tool: null, tab: "all" }), class: "nav-item", "aria-label": label }, icon(iconName), text);
     navLinks.set(page, link);
     return el("li", {}, link);
   };
@@ -97,26 +85,13 @@ export function mountApp(root: HTMLElement, ctx: AppContext): Unsubscribe {
     "nav",
     { class: "sidebar", "aria-label": "Main" },
     el("a", { href: "#/dashboard", class: "brand", "aria-label": "Shelfinder dashboard home" }, el("span", { class: "brand-mark", "aria-hidden": "true" })),
-    el("ul", { class: "nav" }, ...NAV.map((n) => navItem(n.page, n.label, n.icon))),
-    el("ul", { class: "nav nav-bottom" }, navItem("settings", "Settings", "gear")),
+    el("ul", { class: "nav" }, ...NAV.map(navItem)),
+    el("ul", { class: "nav nav-bottom" }, navItem(SETTINGS_NAV)),
   );
 
   // ---------- top bar ----------
 
-  const pills = new Map<StatusTab, HTMLSpanElement>();
-  const pillBar = el(
-    "div",
-    { class: "kpis", role: "group", "aria-label": "Inventory at a glance" },
-    ...PILLS.map((p) => {
-      const value = el("span", { class: "kpi-value" }, "–");
-      pills.set(p.tab, value);
-      const button = el("button", { type: "button", class: `kpi kpi-${p.tab}` }, el("span", { class: "kpi-dot", "aria-hidden": "true" }), `${p.label} `, value);
-      button.addEventListener("click", () => navigate({ page: "equipment", tab: p.tab, tool: null }));
-      return button;
-    }),
-  );
-
-  const search = el("input", { id: "global-search", type: "search", autocomplete: "off", spellcheck: "false", maxlength: String(LIMITS.search) });
+  const search = el("input", { id: "global-search", type: "search", autocomplete: "off", spellcheck: "false", dir: "auto", maxlength: String(LIMITS.search) });
   const searchBox = el(
     "div",
     { class: "search", role: "search" },
@@ -158,22 +133,32 @@ export function mountApp(root: HTMLElement, ctx: AppContext): Unsubscribe {
     signOutButton.disabled = true;
     void ctx.signOut();
   });
+  // The avatar opens Settings, which is how phones reach it (the tab bar has no room for it).
   const account = el(
     "div",
     { class: "account" },
-    avatar(ctx.me.displayName, ctx.me.role, "sm"),
-    el("span", { class: "account-text" }, el("span", { class: "account-name" }, ctx.me.displayName), el("span", { class: "account-role" }, roleLabel(ctx.me.role))),
+    el("a", { href: formatRoute({ page: "settings", tool: null, tab: "all" }), class: "account-link", "aria-label": "Settings and account", title: "Settings" }, avatar(ctx.me.displayName, ctx.me.role, "sm")),
+    el("span", { class: "account-text" }, el("span", { class: "account-name" }, personName(ctx.me.displayName)), el("span", { class: "account-role" }, roleLabel(ctx.me.role))),
     signOutButton,
   );
 
-  const topbar = el("header", { class: "topbar" }, pillBar, searchBox, account);
+  const topbar = el("header", { class: "topbar" }, searchBox, account);
   const errorBanner = createErrorBanner();
-  const pageHost = el("div", { class: "page-host" });
+  const pageHost = el("main", { id: "main", class: "page-host", tabindex: "-1" });
+
+  // First stop for keyboard users. It focuses the page without touching the address: the app uses
+  // a hash router, so following "#main" would be read as an unknown page.
+  const skipLink = el("a", { href: "#main", class: "skip-link" }, "Skip to content");
+  skipLink.addEventListener("click", (event) => {
+    event.preventDefault();
+    pageHost.focus();
+  });
 
   root.replaceChildren(
     el(
       "div",
       { class: "shell" },
+      skipLink,
       sidebar,
       el("div", { class: "workspace" }, topbar, createOfflineBanner(cleanup), errorBanner.element, pageHost),
     ),
@@ -193,8 +178,16 @@ export function mountApp(root: HTMLElement, ctx: AppContext): Unsubscribe {
         return createUsersPage({ live, repo: ctx.users, openTool, clearSearch });
       case "tracking":
         return createTrackingPage({ live, openTool });
+      case "checks":
+        return ctx.checks
+          ? createChecksPage({ me: ctx.me, repo: ctx.checks, live, orders: ctx.orders })
+          : { element: el("div", {}, el("h1", { tabindex: "-1" }, "Checks"), el("p", { class: "muted" }, "Checks aren't available.")), update: () => undefined, destroy: () => undefined };
+      case "assistant":
+        return ctx.assistant
+          ? createAssistantPage({ me: ctx.me, repo: ctx.assistant })
+          : { element: el("div", {}, el("h1", { tabindex: "-1" }, "Assistant"), el("p", { class: "muted" }, "The assistant isn't available.")), update: () => undefined, destroy: () => undefined };
       case "settings":
-        return createSettingsPage({ me: ctx.me, database: ctx.database, signOut: () => void ctx.signOut() });
+        return createSettingsPage({ me: ctx.me, signOut: () => void ctx.signOut() });
     }
   }
 
@@ -205,7 +198,7 @@ export function mountApp(root: HTMLElement, ctx: AppContext): Unsubscribe {
       else link.removeAttribute("aria-current");
     }
     const key = route.page === "users" ? "users" : "equipment";
-    search.placeholder = SEARCH_HINT[route.page];
+    search.placeholder = searchPlaceholder(route.page);
     if (search.value !== searchText[key]) search.value = searchText[key];
 
     if (route.page === pageName && page) {
@@ -227,12 +220,6 @@ export function mountApp(root: HTMLElement, ctx: AppContext): Unsubscribe {
 
   function renderShell(): void {
     const items = live.equipment();
-    const counts = items ? countTabs(items) : null;
-    for (const [tab, value] of pills) {
-      // "–" while loading; "N/A" when a count can't be known (Offline), the same words as the pages.
-      const n = counts?.[tab];
-      value.textContent = n === undefined ? "–" : n === null ? "N/A" : String(n);
-    }
     const problem = shellProblem({
       equipmentLoaded: items !== null,
       equipmentError: live.equipmentError(),
@@ -252,6 +239,50 @@ export function mountApp(root: HTMLElement, ctx: AppContext): Unsubscribe {
       page?.update();
     }),
   );
+  // ---------- alerts for maintenance checks ----------
+  // The nav shows how many checks wait for a technician, and a check that newly needs one raises
+  // a notice here and, if the browser allows it, a desktop notification.
+  if (ctx.checks) {
+    const count = el("span", { class: "nav-count", "aria-hidden": "true" });
+    count.hidden = true;
+    const checksLink = navLinks.get("checks");
+    checksLink?.append(count);
+    const toast = el("div", { class: "toast", role: "status" });
+    toast.hidden = true;
+    root.querySelector(".workspace")?.prepend(toast);
+    let seen: Set<string> | null = null;
+    let toastTimer: ReturnType<typeof setTimeout> | undefined;
+    cleanup.add(() => clearTimeout(toastTimer));
+    cleanup.add(
+      ctx.checks.watchChecks(
+        (checks) => {
+          const waiting = checks.filter(needsReview);
+          count.textContent = String(waiting.length);
+          count.hidden = waiting.length === 0;
+          checksLink?.setAttribute("aria-label", checksLinkLabel(waiting.length));
+          const fresh = seen ? newlyNeedingReview(seen, checks) : [];
+          seen = new Set(waiting.map((c) => c.id));
+          if (fresh.length === 0) return;
+          const [first] = fresh;
+          const text = newChecksText(fresh.length, first ? live.equipment()?.find((t) => t.id === first.equipmentId)?.name : undefined);
+          const open = el("a", { href: formatRoute({ page: "checks", tool: null, tab: "all" }) }, "Open");
+          toast.replaceChildren(icon("alert", "icon icon-sm"), el("span", {}, text), open);
+          toast.hidden = false;
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => (toast.hidden = true), 20_000);
+          if (typeof Notification !== "undefined" && Notification.permission === "granted" && document.visibilityState !== "visible") {
+            const note = new Notification("Shelfinder", { body: text, tag: "gp-checks" });
+            note.onclick = () => {
+              window.focus();
+              navigate({ page: "checks" });
+            };
+          }
+        },
+        () => undefined,
+      ),
+    );
+  }
+
   cleanup.listen(window, "hashchange", applyRoute);
   cleanup.add(() => page?.destroy());
 

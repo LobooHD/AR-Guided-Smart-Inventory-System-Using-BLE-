@@ -81,3 +81,6 @@ skills-lock.json
 # Unity XR Simulation per-machine settings
 unity/GPMaintenanceAR/Assets/XR/Temp/
 unity/GPMaintenanceAR/Assets/XR/Temp.meta
+
+# Dashboard build copied in by firebase/scripts/copy-dashboard.mjs before a hosting deploy
+firebase/hosting-dist/

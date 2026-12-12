@@ -23,6 +23,7 @@ function fakeRepos() {
     },
     watchNotes: none,
     forceReturn: async () => undefined,
+    setPlace: async () => undefined,
     changeCondition: async () => undefined,
     addNote: async () => undefined,
   };
@@ -59,6 +60,19 @@ describe("createLiveData", () => {
     const live = createLiveData(person(), repos);
     repos.push([], false);
     expect(live.equipment()).toEqual([]);
+    live.destroy();
+  });
+
+  it("tells the pages once for a burst of answers, not once per answer", async () => {
+    const repos = fakeRepos();
+    const live = createLiveData(person(), repos);
+    let calls = 0;
+    live.subscribe(() => calls++);
+    repos.push([tool({ id: "a" })], false);
+    repos.push([tool({ id: "a" }), tool({ id: "b" })], false);
+    repos.push([tool({ id: "b" })], false);
+    await Promise.resolve();
+    expect(calls).toBe(1);
     live.destroy();
   });
 
