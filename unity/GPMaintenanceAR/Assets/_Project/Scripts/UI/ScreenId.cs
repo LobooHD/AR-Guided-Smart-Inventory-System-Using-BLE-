@@ -8,5 +8,6 @@ namespace GP.UI
         EquipmentDetail,
         Tracking,
         ArFinder,
+        MaintenanceCheck,
     }
 }

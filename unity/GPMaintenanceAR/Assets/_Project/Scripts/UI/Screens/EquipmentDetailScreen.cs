@@ -37,7 +37,7 @@ namespace GP.UI.Screens
 
         private Label _name, _status, _condition, _holder, _lastUser, _location, _serial, _noNotes, _error;
         private VisualElement _notes, _noteEditor;
-        private Button _issue, _return, _track, _saveNote;
+        private Button _issue, _return, _track, _saveNote, _check;
         private Toggle _noteDamaged;
         private TextField _noteMessage;
 
@@ -62,6 +62,7 @@ namespace GP.UI.Screens
             _return = Q<Button>("return");
             _track = Q<Button>("track");
             _saveNote = Q<Button>("note-save");
+            _check = Q<Button>("check");
 
             Q<Button>("back").clicked += () =>
             {
@@ -70,6 +71,11 @@ namespace GP.UI.Screens
             _issue.clicked += () => RunAction(() => _services.Equipment.IssueAsync(_item.Id, _services.CurrentUser));
             _return.clicked += () => RunAction(() => _services.Equipment.ReturnAsync(_item.Id, _services.CurrentUser));
             _saveNote.clicked += SaveNote;
+            // Anyone may send a photo for a maintenance check; a technician reviews it on the dashboard.
+            _check.clicked += () =>
+            {
+                if (_item != null) Router.Navigate(ScreenId.MaintenanceCheck, _item.Id);
+            };
             _track.clicked += () =>
             {
                 if (EquipmentPolicy.CanTrack(_item)) Router.Navigate(ScreenId.Tracking, _item.Id);
@@ -155,6 +161,7 @@ namespace GP.UI.Screens
             SetVisible(_issue, false);
             SetVisible(_return, false);
             SetVisible(_noteEditor, false);
+            SetVisible(_check, false);
         }
 
         private async Task LoadSafely(string equipmentId, int token, string failureMessage)
@@ -195,6 +202,7 @@ namespace GP.UI.Screens
             SetVisible(_issue, EquipmentPolicy.CanIssue(item, user));
             SetVisible(_return, EquipmentPolicy.CanReturn(item, user));
             SetVisible(_noteEditor, EquipmentPolicy.CanWriteConditionNote(user));
+            SetVisible(_check, true);
             // A redraw for someone else's change keeps a "damaged" box the technician just ticked.
             if (previous == null || previous.Id != item.Id || previous.Condition != item.Condition)
                 _noteDamaged.value = item.Condition == EquipmentCondition.Damaged;
@@ -295,6 +303,7 @@ namespace GP.UI.Screens
             _issue.SetEnabled(enabled);
             _return.SetEnabled(enabled);
             _track.SetEnabled(enabled);
+            _check.SetEnabled(enabled);
             _noteEditor.SetEnabled(enabled);
         }
 

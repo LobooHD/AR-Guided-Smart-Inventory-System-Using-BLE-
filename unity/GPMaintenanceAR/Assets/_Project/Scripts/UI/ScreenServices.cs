@@ -1,3 +1,4 @@
+using System;
 using GP.Core.Domain;
 using GP.Core.Services;
 
@@ -10,8 +11,11 @@ namespace GP.UI
     public sealed class ScreenServices
     {
         public ScreenServices(SessionStartup session, IEquipmentRepository equipment, IPositionsRepository positions,
-            IBeaconScanner beacons, NearbyBeacons nearby, string phoneBeaconId, IArFinder arFinder)
+            IBeaconScanner beacons, NearbyBeacons nearby, string phoneBeaconId, IArFinder arFinder,
+            IChecksRepository checks, Action<Action<bool>> requestCamera)
         {
+            Checks = checks;
+            RequestCamera = requestCamera;
             Session = session;
             Equipment = equipment;
             Positions = positions;
@@ -23,6 +27,12 @@ namespace GP.UI
 
         public SessionStartup Session { get; }
         public IEquipmentRepository Equipment { get; }
+
+        /// <summary>Maintenance checks: send a photo of a tool and follow the assistant's label.</summary>
+        public IChecksRepository Checks { get; }
+
+        /// <summary>Asks for the camera when it is needed and answers true once it may be used.</summary>
+        public Action<Action<bool>> RequestCamera { get; }
 
         /// <summary>Where the room's receivers place each tool (ADR 0006).</summary>
         public IPositionsRepository Positions { get; }
