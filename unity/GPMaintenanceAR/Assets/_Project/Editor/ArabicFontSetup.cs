@@ -153,10 +153,10 @@ namespace GP.Editor
             var icu = so.FindProperty("m_ICUDataAsset");
             if (icu != null && icu.objectReferenceValue == null)
             {
-                TextAsset data = null;
+                UnityEngine.TextAsset data = null;
                 try
                 {
-                    data = AssetDatabase.GetBuiltinExtraResource<TextAsset>(IcuDataName);
+                    data = AssetDatabase.GetBuiltinExtraResource<UnityEngine.TextAsset>(IcuDataName);
                 }
                 catch (Exception)
                 {
