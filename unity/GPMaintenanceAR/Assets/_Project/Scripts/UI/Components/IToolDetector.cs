@@ -29,8 +29,9 @@ namespace GP.UI.Components
         /// </summary>
         bool IsReady { get; }
 
-        /// <summary>Does the next part of the first run; call it every frame until <see cref="IsReady"/>.</summary>
-        void Prepare();
+        /// <summary>Does the next part of the first run; call it once a frame until <see cref="IsReady"/>.
+        /// urgent: the person is waiting for the live view, so do more each frame.</summary>
+        void Prepare(bool urgent = false);
 
         /// <summary>
         /// Starts one detection on the camera's current frame. done gets the boxes in upright-frame
@@ -62,7 +63,7 @@ namespace GP.UI.Components
         public bool Busy => false;
         public float LastMs => 0;
         public bool IsReady => false;
-        public void Prepare() { }
+        public void Prepare(bool urgent = false) { }
 
         public void Detect(WebCamTexture camera, Action<IReadOnlyList<DetectedBox>, int, int> done) { }
 

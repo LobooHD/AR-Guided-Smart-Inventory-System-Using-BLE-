@@ -137,6 +137,13 @@ namespace GP.App
         // asked again every time Home opens). The login screen stops it.
         private void OnNavigated(ScreenId screen)
         {
+            _screen = screen;
+            // Signed in and on Home: get the live view's detector ready shortly, in the background.
+            if (screen == ScreenId.Home && _warmStage == 0 && _services.CurrentUser != null)
+            {
+                _warmStage = 1;
+                _warmAt = Time.realtimeSinceStartup + WarmDelay;
+            }
             if (screen == ScreenId.Login)
             {
                 StopBeacons();
@@ -225,8 +232,61 @@ namespace GP.App
         // Back did nothing anywhere.
         private void Update()
         {
+            WarmDetector();
             if (_router == null || !Input.GetKeyDown(KeyCode.Escape)) return;
             if (!_router.GoBack()) AndroidApp.MoveToBackground();
+        }
+
+        /// <summary>Gets the live view's detector ready in the background after sign-in, so the first
+        /// tap on Live finds it ready. False: it is loaded when the maintenance check opens, as before.</summary>
+        public static bool WarmDetectorAfterSignIn = true;
+
+        private const float WarmDelay = 2f;
+        private ScreenId _screen;
+        private int _warmStage;
+        private float _warmAt;
+
+        // One small step a frame: read the model file in the background, make the detector, then run
+        // its first pass a few layers at a time (that pass builds the GPU programs, which froze the
+        // screen for seconds when it ran in one go). Waits while the camera view or the check screen is
+        // open: the camera view needs the GPU for itself, and the check screen does its own warm-up.
+        private void WarmDetector()
+        {
+            if (!WarmDetectorAfterSignIn || _warmStage == 0 || _warmStage == 4 || _services == null) return;
+            if (_services.CurrentUser == null || _screen == ScreenId.Login || _screen == ScreenId.ArFinder || _screen == ScreenId.MaintenanceCheck) return;
+            if (Time.realtimeSinceStartup < _warmAt) return;
+            try
+            {
+                if (_warmStage == 1)
+                {
+#if GP_INFERENCE
+                    GP.Detection.InferenceToolDetector.Preload();
+#endif
+                    _warmStage = 2;
+                    return;
+                }
+                if (_warmStage == 2)
+                {
+#if GP_INFERENCE
+                    if (!GP.Detection.InferenceToolDetector.Preloaded) return;
+#endif
+                    // Makes the detector (ScreenServices keeps it for the check screen).
+                    _warmStage = _services.ToolDetector.IsAvailable ? 3 : 4;
+                    return;
+                }
+                var detector = _services.ToolDetector;
+                if (!detector.IsAvailable || detector.IsReady)
+                {
+                    _warmStage = 4;
+                    return;
+                }
+                detector.Prepare();
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+                _warmStage = 4;
+            }
         }
 
         private void OnDestroy()

@@ -391,10 +391,14 @@ namespace GP.Core.Domain
             _mainMs += mainMs;
         }
 
+        /// <summary>True when <see cref="Report"/> would give a line now, so the caller builds its
+        /// extra text only then and not on every result.</summary>
+        public bool Due(float now, float every) => _since >= 0 && now - _since >= every && _ms.Count > 0;
+
         /// <summary>The summary once at least `every` seconds have passed (then it starts again), else null.</summary>
         public string Report(float now, float every, string extra = "")
         {
-            if (_since < 0 || now - _since < every || _ms.Count == 0) return null;
+            if (!Due(now, every)) return null;
             _ms.Sort();
             var rate = _ms.Count / (now - _since);
             var p50 = _ms[_ms.Count / 2];

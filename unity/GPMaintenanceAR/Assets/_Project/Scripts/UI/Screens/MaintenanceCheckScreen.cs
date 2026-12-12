@@ -35,6 +35,10 @@ namespace GP.UI.Screens
         // (Salem, 2026-12-12: 8% to 3% in one short session).
         private const int LiveFrameRate = 30;
 
+        /// <summary>Stops the camera when the live view has had nothing to do for a minute and a half
+        /// (the phone left on the bench); a tap on the picture starts it again. False keeps it running.</summary>
+        public static bool PauseWhenIdle = false;
+
         private readonly ScreenServices _services;
         private Label _tool, _hint, _verdict, _explanation, _note, _instructions, _error, _speed;
         private VisualElement _preview, _result, _instructionsCard, _layer;
@@ -52,6 +56,10 @@ namespace GP.UI.Screens
         private readonly LiveCheckGate _gate = new LiveCheckGate();
         private readonly BoxSmoother _smoother = new BoxSmoother();
         private readonly LivePerf _perf = new LivePerf();
+        private readonly FrameStats _frames = new FrameStats();
+        private readonly LiveIdle _idle = new LiveIdle();
+        private Action<IReadOnlyList<DetectedBox>, int, int> _onBoxes;
+        private bool _idlePaused;
         private IVisualElementScheduledItem _preparing;
         private bool _visible, _pausedByFocus, _firstBox;
         private float _liveSince;
@@ -105,6 +113,9 @@ namespace GP.UI.Screens
                 if (side > 0 && Mathf.Abs(_preview.resolvedStyle.height - side) > 1) _preview.style.height = side;
             });
 
+            // A touch on the picture counts as someone being there, and wakes a paused live view.
+            _preview.RegisterCallback<PointerDownEvent>(_ => OnPreviewTouched());
+
             Q<Button>("back").clicked += () =>
             {
                 if (!Router.Back()) Router.Navigate(ScreenId.Home, clearHistory: true);
@@ -149,6 +160,8 @@ namespace GP.UI.Screens
                     _preparing = null;
                     return;
                 }
+                // While Live runs, its own loop does the warm-up (faster: someone is waiting); never both in one frame.
+                if (_liveLoop != null) return;
                 detector.Prepare();
             }).StartingIn(400).Every(0);
         }
@@ -171,6 +184,9 @@ namespace GP.UI.Screens
             }
 
             _tool.text = "Loading...";
+            // The camera starts now, not after the tool's name and instructions have come from the
+            // server: those two waits were added to the time before the picture showed.
+            StartOver();
             try
             {
                 var item = await _services.Equipment.GetAsync(_equipmentId);
@@ -193,8 +209,6 @@ namespace GP.UI.Screens
             {
                 // The instructions are extra; the check works without them.
             }
-
-            if (token == _token) StartOver();
         }
 
         public override void OnHide()
@@ -226,7 +240,8 @@ namespace GP.UI.Screens
                 SwitchInPlace();
                 return;
             }
-            // Before the tool has loaded, OnShow starts the camera itself, in the new mode.
+            // Before the tool has loaded, OnShow has already asked for the camera; it starts in the mode
+            // chosen by then (StartCamera looks at _live).
             if (!string.IsNullOrEmpty(_equipmentId) && _tool.text != "Loading...") StartOver();
         }
 
@@ -268,6 +283,8 @@ namespace GP.UI.Screens
             _still = null;
             _image.image = null;
             _sending = false;
+            _idlePaused = false;
+            _idle.Reset();
             _gate.Reset();
             _smoother.Reset();
             ClearBoxes();
@@ -337,6 +354,10 @@ namespace GP.UI.Screens
             _toolSeenAt = _rateSince = _liveSince = Time.realtimeSinceStartup;
             _results = 0;
             _firstBox = false;
+            _idle.Reset();
+            _idle.Touch(_liveSince);
+            // One callback for the whole run, not a new one for every detection.
+            _onBoxes = (boxes, width, height) => OnBoxes(token, boxes, width, height);
             // Looked at on every redraw; a detection starts only on a new camera picture, at most 15
             // times a second (LiveCadence), and only when the detector is free.
             _liveLoop = _image.schedule.Execute(() => LiveTick(token)).Every(0);
@@ -370,20 +391,53 @@ namespace GP.UI.Screens
         private void LiveTick(int token)
         {
             var detector = _services.ToolDetector;
-            if (token != _run || !_live || _camera == null || !_camera.isPlaying || detector.Busy) return;
+            if (token != _run || !_live || _camera == null || !_camera.isPlaying) return;
+            // Every redraw's length, for the log: this is what "smooth" means in numbers.
+            _frames.Add(Time.unscaledDeltaTime);
+            var now = Time.realtimeSinceStartup;
+            if (PauseWhenIdle && !_sending && _idle.ShouldPause(now))
+            {
+                PauseForIdle();
+                return;
+            }
+            if (detector.Busy) return;
             if (!detector.IsReady)
             {
-                // Tapped before the warm-up finished: finish it here, a little each frame.
-                detector.Prepare();
+                // Tapped before the warm-up finished: finish it here, as fast as the frames allow.
+                detector.Prepare(urgent: true);
                 SetHint("Getting the live view ready...");
                 return;
             }
             // The same camera picture twice would be the same boxes for twice the GPU work.
             if (!_camera.didUpdateThisFrame) return;
-            var now = Time.realtimeSinceStartup;
-            if (now - _lastDetectAt < LiveCadence.Gap(_gate.State, now - _toolSeenAt)) return;
+            // Slower when nothing is in view, and slower still as the phone warms up.
+            PhoneVitals.Refresh(now);
+            if (now - _lastDetectAt < LivePowerPolicy.Gap(_gate.State, now - _toolSeenAt, PhoneVitals.ThermalStatus, PhoneVitals.Headroom)) return;
             _lastDetectAt = now;
-            detector.Detect(_camera, (boxes, width, height) => OnBoxes(token, boxes, width, height));
+            detector.Detect(_camera, _onBoxes);
+        }
+
+        // Nothing has happened for a minute and a half: the camera stops (it is the dearest part to
+        // keep on) until the picture is tapped. A result on the screen, or one on its way, stays.
+        private void PauseForIdle()
+        {
+            StopCamera();
+            _image.image = null;
+            _idlePaused = true;
+            _smoother.Reset();
+            ClearBoxes();
+            SetHint("Paused to save the battery. Tap the picture to go on.");
+            Debug.Log("[live-perf] paused: nothing happened for a while");
+        }
+
+        private void OnPreviewTouched()
+        {
+            _idle.Touch(Time.realtimeSinceStartup);
+            if (!_idlePaused || !_visible) return;
+            _idlePaused = false;
+            SetHint(LiveCheckGate.Hint(_gate.State));
+            // The same run: an answer still on its way for the last photo is kept.
+            StartCamera(_run);
         }
 
         private void OnBoxes(int token, IReadOnlyList<DetectedBox> boxes, int frameWidth, int frameHeight)
@@ -393,12 +447,13 @@ namespace GP.UI.Screens
             DetectedBox? best = boxes.Count > 0 ? boxes[0] : (DetectedBox?)null;
             // The box drawn is smoothed; the check below still uses the detector's own box.
             var drawn = _smoother.Update(best, now);
-            DrawBoxes(drawn.HasValue ? new[] { drawn.Value } : Array.Empty<DetectedBox>(), frameWidth, frameHeight);
+            DrawBox(drawn, frameWidth, frameHeight);
             ShowSpeed(now);
             LogPerf(now, best.HasValue);
 
             if (best.HasValue) _toolSeenAt = now;
             var state = _gate.Update(best, frameWidth, frameHeight, now);
+            _idle.Update(state, now);
             if (!_sending) SetHint(LiveCheckGate.Hint(state));
             if (state == LiveCheckState.Ready && !_sending) SendLive(token, best.Value, frameWidth, frameHeight);
         }
@@ -430,8 +485,10 @@ namespace GP.UI.Screens
                 Debug.Log($"[live-perf] first box {(now - _liveSince) * 1000f:0} ms after Live started");
             }
             _perf.Add(detector.LastMs, timings?.MainThreadMs ?? 0, now);
+            // The line's text is put together only when a line is due, not on every result.
+            if (!_perf.Due(now, 5f)) return;
             var battery = SystemInfo.batteryLevel >= 0 ? $", battery {SystemInfo.batteryLevel * 100:0}%" : "";
-            var line = _perf.Report(now, 5f, $", {timings?.InputSide ?? 0} px{battery}");
+            var line = _perf.Report(now, 5f, $", {timings?.InputSide ?? 0} px{_frames.Summary()}{battery}{PhoneVitals.LogText()}");
             if (line != null) Debug.Log(line);
         }
 
@@ -440,13 +497,14 @@ namespace GP.UI.Screens
             if (_hint.text != text) _hint.text = text;
         }
 
-        private void DrawBoxes(IReadOnlyList<DetectedBox> boxes, int frameWidth, int frameHeight)
+        // The one box the live view shows (the smoothed best), or none. No list and no array per result.
+        private void DrawBox(DetectedBox? drawn, int frameWidth, int frameHeight)
         {
             var shown = 0;
-            foreach (var box in boxes)
+            var view = drawn.HasValue ? ToolDetection.ToSquareView(drawn.Value, frameWidth, frameHeight) : null;
+            if (view.HasValue)
             {
-                var view = ToolDetection.ToSquareView(box, frameWidth, frameHeight);
-                if (!view.HasValue) continue;
+                var box = drawn.Value;
                 var element = BoxElement(shown++);
                 var v = view.Value;
                 element.style.left = Length.Percent(v.X1 * 100);

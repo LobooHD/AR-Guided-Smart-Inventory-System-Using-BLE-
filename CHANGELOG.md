@@ -8,6 +8,19 @@ Add your change under **Unreleased** in the same pull request as the code.
 
 ## [Unreleased]
 
+**Live camera check: lighter on the phone, no freeze on Live.** From the phone optimisation review
+(2026-12-12). The detector is made ready in the background two seconds after Home shows (model file read
+off the main thread, then its first pass a few layers a frame, fewer when a frame runs late), so the first
+tap on Live finds it ready. The camera starts as the check screen opens instead of after the tool's name
+and instructions have loaded. The detector slows as the phone warms (Android thermal status and headroom:
+10, 5, then 2 a second), drops to 2 a second after 20 s with nothing in view, and the camera stops after
+90 s in which nothing happened (tap the picture to go on). No new array per result (was 168 KB each).
+The `[live-perf]` line now also carries frame times with a stutter count, the thermal status and headroom,
+and the battery's charge counter and current. New in Core, unit tested: `LivePowerPolicy`, `LiveIdle`,
+`WarmUpPacer`, `FrameStats`. Switches: `InferenceToolDetector.LayersPerFrame` (off),
+`MaintenanceCheckScreen.PauseWhenIdle` (off until Salem decides), `AppBootstrap.WarmDetectorAfterSignIn` (on).
+**Not compiled in Unity and not run on a phone yet.**
+
 **Live camera check in the phone app.** The maintenance check screen has a Photo / Live switch.
 In Live, the drill detector (YOLO26 nano, our own ONNX) runs on the phone's GPU through Unity's
 Inference Engine and draws a box with its score ("Drill 94%") around the tool on every frame it can.
