@@ -117,7 +117,24 @@ export function canRemember(text: string): boolean {
 
 function when(ms: number | null, timeZone: string): string {
   if (ms === null) return "unknown time";
-  return new Intl.DateTimeFormat("en-GB", { timeZone, dateStyle: "medium", timeStyle: "short" }).format(new Date(ms));
+  return new Intl.DateTimeFormat("en-GB", { timeZone, weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(ms));
+}
+
+/** "morning", "afternoon"... for the local hour, so "this morning" is never said at noon. */
+export function partOfDay(ms: number, timeZone: string): string {
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone, hour: "numeric", hourCycle: "h23" }).format(new Date(ms)));
+  return hour < 5 ? "night" : hour < 12 ? "morning" : hour < 17 ? "afternoon" : hour < 21 ? "evening" : "night";
+}
+
+/** "3 hours ago", "2 days ago": how long before now, in words. */
+export function ago(ms: number, nowMs: number): string {
+  const minutes = Math.max(0, Math.floor((nowMs - ms) / 60_000));
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) return `${hours} hour${hours === 1 ? "" : "s"} ago`;
+  const days = Math.round(hours / 24);
+  return `${days} days ago`;
 }
 
 /**
@@ -143,6 +160,8 @@ export function systemPrompt(ctx: AgentContext): string {
     "Memory:",
     "- When memory is on and the user tells you something lasting about themselves, their work or their preferences, or asks you to remember something, call remember with one short sentence. Never store passwords, codes or other secrets. If they ask you to forget something, call forget.",
     "- Use what you remember naturally; do not recite it.",
+    "- Never say you saved, noted or forgot something unless the remember or forget call in this turn succeeded.",
+    "- When asked what you talked about before, recap the earlier conversations in your own words: what they asked about and what they decided. Do not restate places or conditions from them; those may have changed.",
     "",
     "Tools in the inventory (id: name):",
     ...ctx.tools.map((t) => `${t.id}: ${t.name}`),
@@ -160,7 +179,7 @@ export function systemPrompt(ctx: AgentContext): string {
   if (ctx.episodes.length > 0) {
     lines.push("", "Earlier conversations with the user, oldest first:", ...ctx.episodes.slice(-Limits.episodes).map((e) => `- ${when(e.at, ctx.timeZone)}: ${e.summary}`));
   }
-  lines.push("", `Now: ${when(ctx.now.getTime(), ctx.timeZone)} (${ctx.timeZone}).`);
+  lines.push("", `Now: ${when(ctx.now.getTime(), ctx.timeZone)}, ${partOfDay(ctx.now.getTime(), ctx.timeZone)} (${ctx.timeZone}). Use the "ago" of a check when you say when it was.`);
   return lines.filter((l): l is string => l !== null).join("\n");
 }
 
@@ -181,10 +200,11 @@ export function functionsFor(ctx: AgentContext): unknown[] {
 
 const VerdictWords = { good: "AI saw nothing wrong", attention: "AI says a technician should look", unsure: "AI was not sure" } as const;
 
-function checkFacts(c: CheckRecord, tools: readonly ToolRecord[], timeZone: string) {
+function checkFacts(c: CheckRecord, ctx: AgentContext) {
   return {
-    tool: tools.find((t) => t.id === c.equipmentId)?.name ?? c.equipmentId,
-    when: when(c.createdAt, timeZone),
+    tool: ctx.tools.find((t) => t.id === c.equipmentId)?.name ?? c.equipmentId,
+    when: when(c.createdAt, ctx.timeZone),
+    ...(c.createdAt === null ? {} : { ago: ago(c.createdAt, ctx.now.getTime()) }),
     by: c.requestedByName || "someone",
     result: c.state === "pending" ? "waiting for the AI" : c.verdict ? VerdictWords[c.verdict] : "no result",
     ...(c.aiSaw ? { aiSaw: c.aiSaw } : {}),
@@ -202,7 +222,7 @@ function args(call: ToolCall): Record<string, unknown> {
 }
 
 /** What happened in one turn: which tools' facts the model was given, and what it saved. */
-type Turnstate = { looked: Set<string>; remembered: number; rememberCalls: number; saved: Set<string> };
+type Turnstate = { looked: Set<string>; remembered: number; rememberCalls: number; saved: Set<string>; forgotten: number };
 
 /** A fact compared the way a person would: case, spaces and the final full stop don't matter. */
 export function sameFact(a: string, b: string): boolean {
@@ -223,7 +243,7 @@ async function lookUp(ids: readonly string[], ctx: AgentContext, deps: AgentDeps
     keptAt: t.place ?? "no place set yet",
     status: t.status === "issued" ? `issued to ${t.holderName ?? "someone"}` : "available, nobody has it",
     ...(t.condition ? { condition: t.condition } : {}),
-    latestCheck: latest[i] === null ? "could not be read right now" : latest[i]?.[0] ? checkFacts(latest[i][0], ctx.tools, ctx.timeZone) : "never checked",
+    latestCheck: latest[i] === null ? "could not be read right now" : latest[i]?.[0] ? checkFacts(latest[i][0], ctx) : "never checked",
   }));
 }
 
@@ -241,7 +261,7 @@ async function run(call: ToolCall, ctx: AgentContext, deps: AgentDeps, state: Tu
       const checks = await deps.checks(one?.id ?? null, count);
       for (const c of checks) state.looked.add(c.equipmentId);
       if (one) state.looked.add(one.id);
-      return checks.length > 0 ? checks.map((c) => checkFacts(c, ctx.tools, ctx.timeZone)) : "no checks yet";
+      return checks.length > 0 ? checks.map((c) => checkFacts(c, ctx)) : "no checks yet";
     }
     case "remember": {
       state.rememberCalls++;
@@ -260,7 +280,13 @@ async function run(call: ToolCall, ctx: AgentContext, deps: AgentDeps, state: Tu
     case "forget": {
       const fact = ctx.facts.find((f) => f.id === a.memoryId);
       if (!fact) return { deleted: false, reason: "no memory with that id" };
-      return { deleted: await deps.forget(fact.id).catch(() => false) };
+      // Copies of the same fact go too, so it is really gone.
+      const copies = ctx.facts.filter((f) => sameFact(f.text, fact.text));
+      deps.activity?.("Removing that from memory");
+      const done = await Promise.all(copies.map((f) => deps.forget(f.id).catch(() => false)));
+      const deleted = done.every(Boolean);
+      if (deleted) state.forgotten++;
+      return { deleted };
     }
     default:
       return { error: `There is no function "${call.name}".` };
@@ -312,7 +338,7 @@ export type ReplyIssue = { reason: string; kind: "fact" | "memory" | "language";
  * kept, who has it, its condition or its checks only for tools looked up in this turn, and only
  * with the places and people those lookups returned. lookUp: tools to look up before asking again.
  */
-export function checkReply(text: string, ctx: Pick<AgentContext, "tools" | "profile">, looked: ReadonlySet<string>, rememberCalls = 0): ReplyIssue | null {
+export function checkReply(text: string, ctx: Pick<AgentContext, "tools" | "profile">, looked: ReadonlySet<string>, rememberCalls = 0, forgotten = 0): ReplyIssue | null {
   const { tools } = ctx;
   const lower = text.toLowerCase();
   const seen = tools.filter((t) => looked.has(t.id));
@@ -348,6 +374,9 @@ export function checkReply(text: string, ctx: Pick<AgentContext, "tools" | "prof
   if (ctx.profile.memoryOn && rememberCalls === 0 && /\b(noted|i'll remember|i will remember|i've saved|i saved|saved that|i'll keep (that|it) in mind|i've remembered|remembered that|added (that|it) to (my )?memory)\b/i.test(text)) {
     return { reason: "says it saved something without calling remember", kind: "memory", lookUp: [] };
   }
+  if (forgotten === 0 && /\b(forgotten|i forgot (that|it)|i've forgot|deleted (that|it)|removed (that|it)|erased|won't remember (that|it)|no longer remember)\b/i.test(text) && !/\b(nothing|no memory|not (saved|remembered)|couldn't|could not|can't)\b/i.test(text)) {
+    return { reason: "says it forgot something without a successful forget call", kind: "memory", lookUp: [] };
+  }
   const arabic = (text.match(/[؀-ۿ]/g) ?? []).length;
   const letters = (text.match(/[A-Za-z؀-ۿ]/g) ?? []).length || 1;
   if (ctx.profile.language === "ar" && arabic / letters < 0.5) return { reason: "is not in Arabic, but the user chose Arabic", kind: "language", lookUp: [] };
@@ -357,7 +386,7 @@ export function checkReply(text: string, ctx: Pick<AgentContext, "tools" | "prof
 
 /** The reason a reply states a tool fact it did not look up, or null. */
 export function groundingProblem(text: string, tools: readonly ToolRecord[], looked: ReadonlySet<string>): string | null {
-  const issue = checkReply(text, { tools, profile: DefaultProfile }, looked, 1);
+  const issue = checkReply(text, { tools, profile: DefaultProfile }, looked, 1, 1);
   return issue?.kind === "fact" ? issue.reason : null;
 }
 
@@ -368,6 +397,15 @@ export function cleanReply(raw: string): string {
   const cut = text.slice(0, Limits.replyChars - 1);
   const end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("\n"));
   return `${end > Limits.replyChars / 2 ? cut.slice(0, end + 1) : cut}…`;
+}
+
+/** The sentences of a draft that pass the fact check on their own; null when none do. */
+export function safeSentences(text: string, ctx: Pick<AgentContext, "tools" | "profile">, looked: ReadonlySet<string>): string | null {
+  const sentences = text.match(/[^.!?؟\n]+[.!?؟]*/g)?.map((x) => x.trim()).filter(Boolean) ?? [];
+  const kept = sentences.filter((x) => checkReply(x, ctx, looked, 1, 1)?.kind !== "fact");
+  if (kept.length === 0 || kept.length === sentences.length) return kept.length === 0 ? null : kept.join(" ");
+  const joined = kept.join(" ");
+  return joined.length >= 20 && checkReply(joined, ctx, looked, 1, 1)?.kind !== "fact" ? joined : null;
 }
 
 /** How many times a reply may be sent back before the fallback. */
@@ -382,26 +420,31 @@ export async function agentAnswer(question: string, ctx: AgentContext, deps: Age
   ];
   const functions = functionsFor(ctx);
   const maxTokens = Length[ctx.profile.length].tokens;
-  const state: Turnstate = { looked: new Set(), remembered: 0, rememberCalls: 0, saved: new Set() };
+  const state: Turnstate = { looked: new Set(), remembered: 0, rememberCalls: 0, saved: new Set(), forgotten: 0 };
   let corrections = 0;
   let calls = 0;
   let lastText = "";
   let lastIssue: ReplyIssue | null = null;
   deps.activity?.("Thinking");
 
-  /** Looks tools up in code and hands the results to the model as if it had asked. */
-  const lookUpFor = async (ids: string[], tag: string) => {
+  /** Runs a function in code and hands the result to the model as if it had asked for it. */
+  const callFor = async (name: string, a: Record<string, unknown>, tag: string) => {
     const id = `lookup-${tag}`;
-    messages.push({ role: "assistant", content: null, tool_calls: [{ id, type: "function", function: { name: "tool_info", arguments: JSON.stringify({ equipmentIds: ids }) } }] });
-    messages.push({ role: "tool", tool_call_id: id, content: JSON.stringify(await lookUp(ids, ctx, deps, state).catch((error: unknown) => ({ error: `failed: ${String(error)}` }))) });
+    const call = { id, name, arguments: JSON.stringify(a) };
+    messages.push({ role: "assistant", content: null, tool_calls: [{ id, type: "function", function: { name, arguments: call.arguments } }] });
+    messages.push({ role: "tool", tool_call_id: id, content: JSON.stringify(await run(call, ctx, deps, state).catch((error: unknown) => ({ error: `failed: ${String(error)}` }))) });
   };
+  const lookUpFor = (ids: string[], tag: string) => callFor("tool_info", { equipmentIds: ids }, tag);
 
   // A question that names a tool, or follows one that did ("is it ok?"), gets that tool looked
-  // up before the model says anything, so it never has to answer from memory.
+  // up before the model says anything, so it never has to answer from memory. A question about
+  // checks gets the latest checks too (of that tool, or of every tool).
   const named = toolsIn(question, ctx.tools);
   const recent = ctx.history.slice(-2).map((t) => t.text).join("\n");
   const ahead = named.length > 0 ? named : toolsIn(recent, ctx.tools);
+  const aboutChecks = /\b(check|checks|checked|inspect\w*|wrong|problem|issue|fault|damage\w*|verdict)\b/i.test(question) || /فحص|مشكل|عطل/.test(question);
   if (ahead.length > 0) await lookUpFor(ahead.map((t) => t.id), "first");
+  if (aboutChecks) await callFor("past_checks", ahead.length === 1 ? { equipmentId: ahead[0]?.id, count: 5 } : { count: 5 }, "checks");
 
   for (let round = 0; round <= Limits.rounds + MaxCorrections; round++) {
     const last = round === Limits.rounds + MaxCorrections;
@@ -423,7 +466,7 @@ export async function agentAnswer(question: string, ctx: AgentContext, deps: Age
       continue;
     }
     const text = cleanReply(answer.text);
-    const issue: ReplyIssue | null = text === "" ? { reason: "is empty", kind: "fact", lookUp: [] } : checkReply(text, ctx, state.looked, state.rememberCalls);
+    const issue: ReplyIssue | null = text === "" ? { reason: "is empty", kind: "fact", lookUp: [] } : checkReply(text, ctx, state.looked, state.rememberCalls, state.forgotten);
     deps.log.event("agent-reply", { round, calls, looked: [...state.looked], remembered: state.remembered, problem: issue?.reason ?? null, ms: Math.round(answer.ms), chars: text.length });
     if (!issue) return text;
     lastText = text;
@@ -444,9 +487,12 @@ export async function agentAnswer(question: string, ctx: AgentContext, deps: Age
   }
   // A reply that is only in the wrong language or skipped memory is still true: send it.
   if (lastIssue && lastIssue.kind !== "fact" && lastText) return lastText;
-  // Still not grounded: say only what the inventory says about the tools that were looked up.
+  // Still not grounded. For a question about tools: only what the inventory says about them.
+  // Otherwise (a recap, a chat): the sentences of the draft that state nothing unchecked.
   const seen = ctx.tools.filter((t) => state.looked.has(t.id));
-  deps.log.event("agent-fallback", { looked: seen.map((t) => t.id), problem: lastIssue?.reason ?? null });
+  const safe = safeSentences(lastText, ctx, state.looked);
+  deps.log.event("agent-fallback", { looked: seen.map((t) => t.id), problem: lastIssue?.reason ?? null, kept: safe ? "sentences" : named.length > 0 ? "template" : "none" });
+  if (named.length === 0 && safe) return safe;
   return seen.length > 0 ? seen.map((t) => sentenceFor(t)).join("\n") : AgentReplies.cantCheck;
 }
 
@@ -473,8 +519,8 @@ export type SessionSummary = { summary: string; facts: string[] };
 
 const SummarySystem = [
   "You keep the memory of a workshop assistant. Below is one finished conversation between the assistant and a user.",
-  "Write a summary of one to three sentences: what the user wanted and what they were told, with tool names. Write it about \"the user\".",
-  `Then list at most ${Limits.factsPerSession} facts worth remembering about the user for later conversations: lasting things about them, their work or their preferences, one short sentence each. Not things about tools, which change. Never passwords, codes or secrets. An empty list is fine.`,
+  "Write a summary of one to three sentences: what the user asked about and what was decided, with tool names. Write it about \"the user\". Do not write where a tool is kept, who has it or its condition: those change.",
+  `Then list at most ${Limits.factsPerSession} facts worth remembering about the user for later conversations: lasting things about them, their work or their preferences, one short sentence each. Not things about tools, which change. Never passwords, codes or secrets, and nothing the user asked you to forget or not to remember. An empty list is fine.`,
 ].join(" ");
 
 /** Summarises a finished session and picks the facts worth keeping. null when the model fails. */

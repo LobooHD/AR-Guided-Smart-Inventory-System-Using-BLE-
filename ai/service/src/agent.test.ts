@@ -62,15 +62,14 @@ describe("systemPrompt", () => {
     }));
     expect(prompt).toContain("Your name is Rafiq.");
     expect(prompt.startsWith("You are the assistant of a university workshop")).toBe(true);
-    expect(prompt.trimEnd().endsWith("13:00 (Asia/Riyadh).")).toBe(true);
+    expect(prompt).toContain("Now: Sat, 12 Dec 2026, 13:00, afternoon (Asia/Riyadh)");
     expect(prompt).toContain("Their name: Salem");
     expect(prompt).toContain("Always reply in Arabic");
     expect(prompt).toContain("one or two sentences");
     expect(prompt).toContain("I run the HoD's workshop.");
     expect(prompt).toContain("f1: Checks the drill every Sunday.");
-    expect(prompt).toContain("11 Dec 2026, 12:00: The user asked where the drill is.");
+    expect(prompt).toContain("Fri, 11 Dec 2026, 12:00: The user asked where the drill is.");
     expect(prompt).toContain("eq-drill: Portable Power Drill\neq-tw: Torque Wrench");
-    expect(prompt).toContain("12 Dec 2026, 13:00 (Asia/Riyadh)");
   });
   it("gives no place, holder or condition: those come only from a function", () => {
     expect(systemPrompt(ctx())).not.toMatch(/middle of the room|cabinet B|Dana/);
@@ -354,5 +353,43 @@ describe("toolsIn and sameFact", () => {
   it("sameFact ignores case, spaces and the full stop", () => {
     expect(sameFact("Works Sundays.", " works  sundays")).toBe(true);
     expect(sameFact("Works Sundays.", "Works Mondays.")).toBe(false);
+  });
+});
+
+describe("memory honesty, recaps and checks (second real-model run, 2026-12-12)", () => {
+  const facts = [
+    { id: "f1", text: "Checks the drill every Sunday.", source: "ai" as const },
+    { id: "f2", text: "checks the drill every sunday", source: "ai" as const },
+    { id: "f3", text: "Works the morning shift.", source: "ai" as const },
+  ];
+  it("sends back 'I've forgotten' when nothing was forgotten, then forgets every copy", async () => {
+    const m = model(text("Done, I've forgotten that."), calls(["forget", { memoryId: "f1" }]), text("Done, I've forgotten that."));
+    const { d, forgotten } = deps(m.ask);
+    expect(await agentAnswer("forget that I check the drill every sunday", ctx({ facts }), d)).toBe("Done, I've forgotten that.");
+    expect(forgotten).toEqual(["f1", "f2"]);
+    expect(String(m.requests[1]?.messages.at(-1)?.content)).toContain("forgot something without a successful forget call");
+  });
+  it("lets it say there was nothing to forget", () => {
+    expect(checkReply("There's nothing saved about that, so nothing to forget.", ctx(), new Set(), 0, 0)).toBeNull();
+  });
+  it("keeps the safe sentences of a recap rather than a list of places", async () => {
+    const draft = "Last time we talked about your drill and the pipe wrench. The drill is kept on Shelf B. You also asked me to remember your Sunday checks.";
+    const m = model(text(draft), text(draft), text(draft));
+    const reply = await agentAnswer("what did we talk about last time?", ctx(), deps(m.ask).d);
+    expect(reply).toBe("Last time we talked about your drill and the pipe wrench. You also asked me to remember your Sunday checks.");
+  });
+  it("hands over the latest checks when the question is about checks", async () => {
+    const m = model(text("The latest was the drill, 2 hours ago."));
+    await agentAnswer("what was the last check overall?", ctx({ now: new Date(Date.parse("2026-12-12T10:00:00Z")) }), deps(m.ask).d);
+    const result = JSON.parse(String(m.requests[0]?.messages.at(-1)?.content));
+    expect(result[0]).toEqual(expect.objectContaining({ tool: "Portable Power Drill", ago: "2 hours ago" }));
+  });
+  it("partOfDay and ago say the time in words", async () => {
+    const { partOfDay, ago } = await import("./agent.ts");
+    expect(partOfDay(Date.parse("2026-12-12T09:02:00Z"), "Asia/Riyadh")).toBe("afternoon");
+    expect(partOfDay(Date.parse("2026-12-12T05:00:00Z"), "Asia/Riyadh")).toBe("morning");
+    expect(ago(0, 30_000)).toBe("just now");
+    expect(ago(0, 90 * 60_000)).toBe("2 hours ago");
+    expect(ago(0, 3 * 86_400_000)).toBe("3 days ago");
   });
 });

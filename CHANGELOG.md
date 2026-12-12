@@ -33,7 +33,11 @@ on a tool's page the beacon's signal finishes the last metre.
   named tool (or the tool of a follow-up) is looked up in code before the model answers, place
   codes and "issued to" names must match what was looked up, a reply about a tool it didn't look
   up gets that tool looked up and is asked again, and "noted" without saving, the wrong language
-  and duplicate facts are caught (123 service tests). Not yet rerun with the real model.
+  and duplicate facts are caught. Second run: 0 wrong tool facts in 49 messages, but "forget" was
+  claimed without forgetting and a recap fell back to a list of places; now a false "forgotten" is
+  sent back, `forget` removes every copy, summaries keep no places or conditions, a failing recap
+  keeps its safe sentences, check questions get the latest checks handed over with "N hours ago"
+  (128 service tests). Notes: docs/research/2026-12-12-conversational-assistant-*-run.md.
 - AI assistant: a tool with no reference photo on the dashboard can use one kept on the PC
   (`ai/service/references/<tool id>.jpg`, git-ignored), so the drill check works without setup.
   A dashboard photo always wins (75 service tests).
