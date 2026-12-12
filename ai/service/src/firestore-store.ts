@@ -121,26 +121,34 @@ export async function connect(config: ServiceConfig): Promise<{
     async reply(question, text) {
       const ref = replyRef(question);
       if ((await getDoc(ref)).exists()) return false;
-      await setDoc(ref, { role: "assistant", text, replyTo: question.id, createdAt: serverTimestamp() });
+      // The answer stays in the question's conversation (the rules check it).
+      await setDoc(ref, { role: "assistant", text, replyTo: question.id, ...(question.conversationId ? { conversationId: question.conversationId } : {}), createdAt: serverTimestamp() });
       return true;
     },
     async history(question) {
-      // The latest messages of this chat; the ones before the question, oldest first.
-      // Twice the chat turns sent, so a whole session before a pause can be summarised.
-      const recent = await getDocs(query(collection(db, "aiChats", question.uid, "messages"), orderBy("createdAt", "desc"), limit(Limits.chatTurns * 2 + 2)));
+      // The latest messages of this conversation; the ones before the question, oldest first.
+      // Twice the chat turns sent, so a whole session before a pause can be summarised. Each
+      // conversation is its own: another one's messages are never history here.
+      const messages = collection(db, "aiChats", question.uid, "messages");
+      // "main" is the old single chat, whose older messages carry no conversationId.
+      const own = question.conversationId && question.conversationId !== "main" ? question.conversationId : null;
+      const inConversation = own ? [where("conversationId", "==", own)] : [];
+      const recent = await getDocs(query(messages, ...inConversation, orderBy("createdAt", "desc"), limit(Limits.chatTurns * 2 + 2)));
       let docs = recent.docs.map((d) => ({ id: d.id, data: d.data() })).reverse();
       let at = docs.findIndex((d) => d.id === question.id);
       if (at < 0) {
         // An older question (replayed after a pause): the messages before its own time, never the
         // newer ones, which it didn't see.
         if (question.at === undefined) return [];
-        const older = await getDocs(query(collection(db, "aiChats", question.uid, "messages"), where("createdAt", "<", Timestamp.fromMillis(question.at)), orderBy("createdAt", "desc"), limit(Limits.chatTurns * 2 + 2)));
+        const older = await getDocs(query(messages, ...inConversation, where("createdAt", "<", Timestamp.fromMillis(question.at)), orderBy("createdAt", "desc"), limit(Limits.chatTurns * 2 + 2)));
         docs = older.docs.map((d) => ({ id: d.id, data: d.data() })).reverse();
         at = docs.length;
       }
       const before = docs.slice(0, at);
+      // The old single chat ("main") has no conversationId: keep only its own messages there.
+      const sameConversation = (d: { data: Record<string, unknown> }) => own ? true : !d.data.conversationId || d.data.conversationId === "main";
       return before
-        .filter((d) => (d.data.role === "user" || d.data.role === "assistant") && typeof d.data.text === "string")
+        .filter((d) => (d.data.role === "user" || d.data.role === "assistant") && typeof d.data.text === "string" && sameConversation(d))
         .map((d): Turn => {
           const at = millis(d.data.createdAt);
           return { role: d.data.role as Turn["role"], text: d.data.text as string, id: d.id, ...(at === null ? {} : { at }) };
@@ -229,7 +237,8 @@ export async function connect(config: ServiceConfig): Promise<{
             const uid = change.doc.ref.parent.parent?.id;
             if (replies.has(`${change.doc.ref.parent.path}/reply-${change.doc.id}`)) continue;
             const at = millis(data.createdAt);
-            if (data.role === "user" && typeof data.text === "string" && uid) onQuestion({ uid, id: change.doc.id, text: data.text, ...(at === null ? {} : { at }) });
+            const conversationId = typeof data.conversationId === "string" && data.conversationId ? data.conversationId : undefined;
+            if (data.role === "user" && typeof data.text === "string" && uid) onQuestion({ uid, id: change.doc.id, text: data.text, ...(at === null ? {} : { at }), ...(conversationId ? { conversationId } : {}) });
           }
         },
         onError,

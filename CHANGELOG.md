@@ -16,6 +16,16 @@ on a tool's page the beacon's signal finishes the last metre.
 (supersedes ADR 0002).
 
 ### Added
+- Assistant page redesigned like a desktop chat app (Salem, 2026-12-12): a list of chats (New chat,
+  rename, delete, grouped by day), replies as prose in a serif face with formatting (lists, bold,
+  code), Copy and Retry, a reply that types out once it has been checked, a rounded message box
+  (Enter sends), a greeting and suggestions for a new chat, and "Your assistant" in a side panel.
+  Free fonts (Inter, Source Serif 4, Noto Naskh Arabic, IBM Plex Sans Arabic, OFL) are self-hosted.
+  New rules: `aiChats/{uid}/conversations` (owner only), questions and answers carry a
+  `conversationId` (the answer must match its question), a person may delete their own messages,
+  questions up to 2000 characters and answers up to 4000; one new index (messages by
+  `conversationId`, `createdAt`). The PC service reads only the question's own conversation as
+  history. 233 dashboard tests, 410 rules tests. Not deployed yet.
 - AI assistant reply check rebuilt after a code review, adversarial review and mutation testing
   (Salem, 2026-12-12: "Do we do like mutations? Do we do any kinds of tests that pass QA?"). The
   reply is checked clause by clause and per tool: place, holder, available or issued, condition,

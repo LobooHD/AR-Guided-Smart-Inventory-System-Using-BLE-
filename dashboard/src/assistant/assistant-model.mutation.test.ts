@@ -5,7 +5,7 @@ import {
 } from "./assistant-model";
 
 const at = (ms: number) => new Date(ms);
-const m = (id: string, role: "user" | "assistant", ms: number | null, replyTo: string | null = null): ChatMessage => ({ id, role, text: id, replyTo, createdAt: ms === null ? null : at(ms) });
+const m = (id: string, role: "user" | "assistant", ms: number | null, replyTo: string | null = null): ChatMessage => ({ id, role, text: id, replyTo, createdAt: ms === null ? null : at(ms), conversationId: "main" });
 
 describe("memory switch and defaults (gaps found by mutation testing)", () => {
   it("memory is ON by default and for a saved profile without the field; only an explicit false turns it off (L106/L148)", () => {

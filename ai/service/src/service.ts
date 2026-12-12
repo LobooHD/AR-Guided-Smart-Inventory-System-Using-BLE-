@@ -8,7 +8,8 @@ import { type CheckPhotos, type Label, inspect } from "./inspect.ts";
 import type { Logger } from "./log.ts";
 
 /** at: the question's server time in ms, when known. */
-export type Question = { uid: string; id: string; text: string; at?: number };
+/** A person's question. conversationId: the conversation it was asked in; none for the old single chat. */
+export type Question = { uid: string; id: string; text: string; at?: number; conversationId?: string };
 /** An earlier conversation to keep (aiMemory/{uid}/episodes/{id}). Times in ms. */
 export type NewEpisode = { id: string; summary: string; from: number; to: number; messages: number };
 /** "degraded": the service is running but the model is not answering. */

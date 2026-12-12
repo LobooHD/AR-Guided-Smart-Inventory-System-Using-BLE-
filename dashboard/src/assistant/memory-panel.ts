@@ -13,8 +13,6 @@ import type { AssistantRepo } from "./assistant-repo";
 
 export interface MemoryPanel {
   element: HTMLElement;
-  /** The name the assistant goes by, for the chat. */
-  assistantName(): string;
   destroy(): void;
 }
 
@@ -22,7 +20,7 @@ function select<T extends string>(id: string, labels: Record<T, string>): HTMLSe
   return el("select", { id }, ...Object.entries<string>(labels).map(([value, label]) => el("option", { value }, label)));
 }
 
-export function createMemoryPanel(ctx: { me: UserProfile; repo: AssistantRepo; onName?: (name: string) => void }): MemoryPanel {
+export function createMemoryPanel(ctx: { me: UserProfile; repo: AssistantRepo; onProfile?: (profile: AssistantProfile) => void }): MemoryPanel {
   const cleanup = new Cleanup();
   const uid = ctx.me.uid;
   let profile: AssistantProfile = DEFAULT_PROFILE;
@@ -181,7 +179,8 @@ export function createMemoryPanel(ctx: { me: UserProfile; repo: AssistantRepo; o
         loaded = true;
         save.disabled = false;
         if (!dirty) fillSettings();
-        ctx.onName?.(profile.assistantName);
+        // The chat uses the assistant's name and the name to greet the person by.
+        ctx.onProfile?.(profile);
         renderFacts();
       },
       (error) => {
@@ -209,5 +208,5 @@ export function createMemoryPanel(ctx: { me: UserProfile; repo: AssistantRepo; o
     episodeList,
     el("p", { class: "muted small" }, "Only you and the assistant can read this. Admins can't."),
   );
-  return { element, assistantName: () => profile.assistantName, destroy: () => cleanup.run() };
+  return { element, destroy: () => cleanup.run() };
 }

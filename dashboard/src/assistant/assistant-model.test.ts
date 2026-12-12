@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_PROFILE, HEARTBEAT_STALE_MS, LIVE_STALE_MS, MEMORY_LIMITS, availability, availabilityLabel, byLearned, factProblem, liveStepFor, newestEpisodes,
+  DEFAULT_PROFILE, HEARTBEAT_STALE_MS, LEGACY_CONVERSATION, LIVE_STALE_MS, MEMORY_LIMITS, availability, availabilityLabel, byLearned, factProblem, liveStepFor, newestEpisodes,
   profileProblem, questionProblem, thread, toEpisode, toFact, toLive, toMessage, toProfile, toStatus, unanswered, type ChatMessage,
 } from "./assistant-model";
 
 const at = (ms: number) => new Date(ms);
 // Firestore hands times over as Timestamp objects.
 const stamp = (ms: number) => ({ toDate: () => at(ms) });
-const msg = (id: string, role: "user" | "assistant", ms: number | null, replyTo: string | null = null): ChatMessage => ({ id, role, text: id, replyTo, createdAt: ms === null ? null : at(ms) });
+const msg = (id: string, role: "user" | "assistant", ms: number | null, replyTo: string | null = null): ChatMessage => ({ id, role, text: id, replyTo, createdAt: ms === null ? null : at(ms), conversationId: "main" });
 
 describe("toStatus", () => {
   it("reads a heartbeat", () => {
@@ -45,8 +45,13 @@ describe("availability", () => {
 
 describe("toMessage", () => {
   it("reads a question and an answer", () => {
-    expect(toMessage("q1", { role: "user", text: "Where?", createdAt: stamp(1) })).toEqual({ id: "q1", role: "user", text: "Where?", replyTo: null, createdAt: at(1) });
-    expect(toMessage("reply-q1", { role: "assistant", text: "There.", replyTo: "q1" })).toEqual({ id: "reply-q1", role: "assistant", text: "There.", replyTo: "q1", createdAt: null });
+    expect(toMessage("q1", { role: "user", text: "Where?", createdAt: stamp(1), conversationId: "c1" })).toEqual({ id: "q1", role: "user", text: "Where?", replyTo: null, createdAt: at(1), conversationId: "c1" });
+    expect(toMessage("reply-q1", { role: "assistant", text: "There.", replyTo: "q1" })).toEqual({ id: "reply-q1", role: "assistant", text: "There.", replyTo: "q1", createdAt: null, conversationId: "main" });
+  });
+  it("puts a message with no (or a broken) conversationId in the earlier chat", () => {
+    expect(toMessage("q", { role: "user", text: "x" })?.conversationId).toBe(LEGACY_CONVERSATION);
+    expect(toMessage("q", { role: "user", text: "x", conversationId: "" })?.conversationId).toBe(LEGACY_CONVERSATION);
+    expect(toMessage("q", { role: "user", text: "x", conversationId: 7 })?.conversationId).toBe(LEGACY_CONVERSATION);
   });
   it("ignores replyTo on a question and broken documents", () => {
     expect(toMessage("q1", { role: "user", text: "Where?", replyTo: "x" })?.replyTo).toBeNull();
@@ -81,11 +86,11 @@ describe("unanswered", () => {
 describe("questionProblem", () => {
   it("accepts a question up to the limit", () => {
     expect(questionProblem("Where is the wrench?")).toBeNull();
-    expect(questionProblem("x".repeat(500))).toBeNull();
+    expect(questionProblem("x".repeat(2000))).toBeNull();
   });
   it("refuses an empty or too long one", () => {
     expect(questionProblem("  \n")).toBe("Type a question first.");
-    expect(questionProblem("x".repeat(501))).toBe("Keep the question under 500 characters.");
+    expect(questionProblem("x".repeat(2001))).toBe("Keep the question under 2000 characters.");
   });
 });
 

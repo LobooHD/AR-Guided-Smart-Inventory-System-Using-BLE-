@@ -163,8 +163,8 @@ describe("chat", () => {
   it("refuses a question that is empty, too long, back-dated or carries extra fields", async () => {
     const db = as(UID.employee);
     await assertFails(setDoc(doc(db, message(UID.employee, "a")), question({ text: "   " })));
-    await assertFails(setDoc(doc(db, message(UID.employee, "b")), question({ text: "x".repeat(501) })));
-    await assertSucceeds(setDoc(doc(db, message(UID.employee, "c")), question({ text: "x".repeat(500) })));
+    await assertFails(setDoc(doc(db, message(UID.employee, "b")), question({ text: "x".repeat(2001) })));
+    await assertSucceeds(setDoc(doc(db, message(UID.employee, "c")), question({ text: "x".repeat(2000) })));
     await assertFails(setDoc(doc(db, message(UID.employee, "d")), question({ createdAt: new Date(2020, 0, 1) })));
     await assertFails(setDoc(doc(db, message(UID.employee, "e")), question({ replyTo: "q1" })));
     await assertFails(setDoc(doc(db, message(UID.employee, "f")), question({ text: 7 })));
@@ -194,7 +194,7 @@ describe("chat", () => {
     await assertFails(setDoc(doc(db, message(UID.otherEmployee, "reply-q1")), answer("q1")));
     await assertFails(setDoc(doc(db, message(UID.employee, "q7")), question()));
     await assertFails(setDoc(doc(db, message(UID.employee, "reply-q1")), answer("q1", { text: "" })));
-    await assertFails(setDoc(doc(db, message(UID.employee, "reply-q1")), answer("q1", { text: "x".repeat(2001) })));
+    await assertFails(setDoc(doc(db, message(UID.employee, "reply-q1")), answer("q1", { text: "x".repeat(4001) })));
     await assertFails(setDoc(doc(db, message(UID.employee, "reply-q1")), answer("q1", { createdAt: new Date(2020, 0, 1) })));
     await assertFails(setDoc(doc(db, message(UID.employee, "reply-q1")), answer("q1", { verdict: "good" })));
   });
@@ -207,11 +207,55 @@ describe("chat", () => {
     await assertFails(getDocs(query(collectionGroup(signedOut(), "messages"))));
   });
 
-  it("lets nobody edit or delete a message", async () => {
+  it("lets nobody edit a message, and only its owner delete one", async () => {
     await assertFails(updateDoc(doc(as(UID.employee), message(UID.employee, "q1")), { text: "Other" }));
-    await assertFails(deleteDoc(doc(as(UID.employee), message(UID.employee, "q1"))));
+    await assertSucceeds(deleteDoc(doc(as(UID.employee), message(UID.employee, "reply-q0"))));
+    await assertSucceeds(deleteDoc(doc(as(UID.employee), message(UID.employee, "q1"))));
+    await assertFails(deleteDoc(doc(as(UID.otherEmployee), message(UID.employee, "q1"))));
     await assertFails(updateDoc(doc(as(AI), message(UID.employee, "reply-q0")), { text: "Other" }));
     await assertFails(deleteDoc(doc(as(AI), message(UID.employee, "reply-q0"))));
     await assertFails(deleteDoc(doc(as(UID.admin), message(UID.employee, "q1"))));
+  });
+});
+
+describe("conversations", () => {
+  const conv = (uid: string, id: string) => `aiChats/${uid}/conversations/${id}`;
+  const fresh = (overrides: Record<string, unknown> = {}) => ({ title: "Where is the drill?", createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...overrides });
+
+  it("lets a person start, rename, touch and delete their own conversation", async () => {
+    const db = as(UID.employee);
+    await assertSucceeds(setDoc(doc(db, conv(UID.employee, "c1")), fresh()));
+    await assertSucceeds(updateDoc(doc(db, conv(UID.employee, "c1")), { title: "Drill", updatedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(doc(db, conv(UID.employee, "c1")), { updatedAt: serverTimestamp() }));
+    await assertSucceeds(getDocs(collection(db, `aiChats/${UID.employee}/conversations`)));
+    await assertSucceeds(deleteDoc(doc(db, conv(UID.employee, "c1"))));
+  });
+
+  it("keeps conversations from everyone else, the assistant and admins included", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(modular(ctx.firestore()), conv(UID.employee, "c2")), fresh()); });
+    await assertFails(getDoc(doc(as(UID.admin), conv(UID.employee, "c2"))));
+    await assertFails(getDoc(doc(as(AI), conv(UID.employee, "c2"))));
+    await assertFails(setDoc(doc(as(UID.otherEmployee), conv(UID.employee, "c3")), fresh()));
+    await assertFails(deleteDoc(doc(as(UID.admin), conv(UID.employee, "c2"))));
+    await assertFails(updateDoc(doc(as(UID.otherEmployee), conv(UID.employee, "c2")), { title: "x", updatedAt: serverTimestamp() }));
+  });
+
+  it("refuses a bad title, a back-dated time or extra fields", async () => {
+    const db = as(UID.employee);
+    await assertFails(setDoc(doc(db, conv(UID.employee, "a")), fresh({ title: "" })));
+    await assertFails(setDoc(doc(db, conv(UID.employee, "b")), fresh({ title: "x".repeat(81) })));
+    await assertFails(setDoc(doc(db, conv(UID.employee, "c")), fresh({ updatedAt: new Date(2020, 0, 1) })));
+    await assertFails(setDoc(doc(db, conv(UID.employee, "d")), fresh({ pinned: true })));
+  });
+
+  it("files a question under a conversation and keeps the answer in it", async () => {
+    await assertSucceeds(setDoc(doc(as(UID.employee), message(UID.employee, "q5")), question({ conversationId: "c1" })));
+    await assertFails(setDoc(doc(as(UID.employee), message(UID.employee, "q6")), question({ conversationId: "" })));
+    await assertFails(setDoc(doc(as(AI), message(UID.employee, "reply-q5")), answer("q5")));
+    await assertFails(setDoc(doc(as(AI), message(UID.employee, "reply-q5")), answer("q5", { conversationId: "other" })));
+    await assertSucceeds(setDoc(doc(as(AI), message(UID.employee, "reply-q5")), answer("q5", { conversationId: "c1" })));
+    // An old question with no conversation gets an answer with none.
+    await assertFails(setDoc(doc(as(AI), message(UID.employee, "reply-q1")), answer("q1", { conversationId: "c1" })));
+    await assertSucceeds(setDoc(doc(as(AI), message(UID.employee, "reply-q1")), answer("q1")));
   });
 });

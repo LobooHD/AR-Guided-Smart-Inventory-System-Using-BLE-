@@ -1,10 +1,14 @@
-// The AI assistant as the dashboard sees it: its heartbeat and one private chat. Pure (no
+// The AI assistant as the dashboard sees it: its heartbeat and a person's private chats. Pure (no
 // Firebase imports) and checked field by field, like the other mappers, so it is unit tested.
 import { toDate } from "../equipment/equipment-mapper";
 
 type Data = Record<string, unknown>;
 
-export const ASSISTANT_LIMITS = { question: 500 } as const;
+/** The rules enforce the same limits (firebase/firestore.rules). */
+export const ASSISTANT_LIMITS = { question: 2000, answer: 4000, title: 80 } as const;
+
+/** Messages saved before chats had their own conversations carry no conversationId; they read as this one. */
+export const LEGACY_CONVERSATION = "main";
 
 /** The service writes a heartbeat every 30 s; three missed ones mean it is not running. */
 export const HEARTBEAT_STALE_MS = 90_000;
@@ -23,6 +27,8 @@ export interface ChatMessage {
   replyTo: string | null;
   /** null while the server time has not arrived yet. */
   createdAt: Date | null;
+  /** The chat it belongs to; LEGACY_CONVERSATION for the messages from before there were several. */
+  conversationId: string;
 }
 
 /** "degraded": the service is running but its model is not answering. */
@@ -50,7 +56,10 @@ export function availabilityLabel(a: Availability): string {
 export function toMessage(id: string, d: Data): ChatMessage | null {
   const role = d.role === "user" || d.role === "assistant" ? d.role : null;
   if (!role || typeof d.text !== "string" || d.text.trim() === "") return null;
-  return { id, role, text: d.text, replyTo: role === "assistant" && typeof d.replyTo === "string" ? d.replyTo : null, createdAt: toDate(d.createdAt) };
+  return {
+    id, role, text: d.text, replyTo: role === "assistant" && typeof d.replyTo === "string" ? d.replyTo : null, createdAt: toDate(d.createdAt),
+    conversationId: typeof d.conversationId === "string" && d.conversationId !== "" ? d.conversationId : LEGACY_CONVERSATION,
+  };
 }
 
 /**

@@ -39,6 +39,17 @@ const PATHS = {
   box: ["M3 7l9-4 9 4-9 4z", "M3 7v10l9 4 9-4V7", "M12 11v10"],
   arrowRight: ["M5 12h14", "M13 6l6 6-6 6"],
   user: ["M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "M4 21c.8-4 4-6.5 8-6.5s7.2 2.5 8 6.5"],
+  // The assistant page.
+  plus: ["M12 5v14", "M5 12h14"],
+  arrowUp: ["M12 19V5", "M6 11l6-6 6 6"],
+  arrowDown: ["M12 5v14", "M6 13l6 6 6-6"],
+  copy: ["M9 9h11v11H9z", "M15 9V4H4v11h5"],
+  retry: ["M4 12a8 8 0 1 0 2.6-5.9", "M4 4v5h5"],
+  pencil: ["M4 20h4L19 9l-4-4L4 16z", "M13.5 6.5l4 4"],
+  trash: ["M4 7h16", "M9 7V4h6v3", "M6 7l1 13h10l1-13", "M10 11v6", "M14 11v6"],
+  sidebar: ["M3 5h18v14H3z", "M9 5v14"],
+  sparkle: ["M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z", "M19 3v3", "M17.5 4.5h3"],
+  sliders: ["M4 7h9", "M17 7h3", "M15 5v4", "M4 17h3", "M11 17h9", "M9 15v4"],
 } as const;
 
 export type IconName = keyof typeof PATHS;

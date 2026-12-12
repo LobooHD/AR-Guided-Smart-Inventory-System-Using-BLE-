@@ -387,27 +387,49 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // One private chat per person. A person writes only questions, in their own chat; the
-    // assistant writes only answers, each tied to a question that exists in that chat. Nobody
-    // edits or removes a message, and nobody reads another person's chat, admins included.
+    // One private chat per person, in any number of conversations. A person writes only
+    // questions, in their own chat; the assistant writes only answers, each tied to a question that
+    // exists in that chat and in the same conversation. Nobody edits a message, nobody reads
+    // another person's chat, admins included; a person may delete their own messages.
     match /aiChats/{uid}/messages/{messageId} {
       allow read: if (isActive() && request.auth.uid == uid) || isAi();
       allow create: if isActive() && request.auth.uid == uid
-          && hasExactly(request.resource.data, ['role', 'text', 'createdAt'])
+          && request.resource.data.keys().hasAll(['role', 'text', 'createdAt'])
+          && request.resource.data.keys().hasOnly(['role', 'text', 'createdAt', 'conversationId'])
           && request.resource.data.role == 'user'
           // "reply-..." ids are the assistant's: a person taking one would block its answer.
           && !messageId.matches('reply-.*')
-          && isFilledText(request.resource.data.text, 500)
+          && isFilledText(request.resource.data.text, 2000)
+          && (!('conversationId' in request.resource.data) || isFilledText(request.resource.data.conversationId, 100))
           && request.resource.data.createdAt == request.time
         || isAi()
-          && hasExactly(request.resource.data, ['role', 'text', 'replyTo', 'createdAt'])
+          && request.resource.data.keys().hasAll(['role', 'text', 'replyTo', 'createdAt'])
+          && request.resource.data.keys().hasOnly(['role', 'text', 'replyTo', 'createdAt', 'conversationId'])
           && request.resource.data.role == 'assistant'
-          && isFilledText(request.resource.data.text, 2000)
+          && isFilledText(request.resource.data.text, 4000)
           && request.resource.data.replyTo is string
           && messageId == 'reply-' + request.resource.data.replyTo
           && get(/databases/$(database)/documents/aiChats/$(uid)/messages/$(request.resource.data.replyTo)).data.role == 'user'
+          // The answer stays in the question's conversation.
+          && request.resource.data.get('conversationId', null) == get(/databases/$(database)/documents/aiChats/$(uid)/messages/$(request.resource.data.replyTo)).data.get('conversationId', null)
           && request.resource.data.createdAt == request.time;
-      allow update, delete: if false;
+      allow update: if false;
+      allow delete: if isActive() && request.auth.uid == uid;
+    }
+
+    // The list of a person's conversations: a title and when it was last used. Only its owner
+    // reads, names, touches or deletes it; the assistant never needs it.
+    match /aiChats/{uid}/conversations/{conversationId} {
+      allow read, delete: if isActive() && request.auth.uid == uid;
+      allow create: if isActive() && request.auth.uid == uid
+        && hasExactly(request.resource.data, ['title', 'createdAt', 'updatedAt'])
+        && isFilledText(request.resource.data.title, 80)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isActive() && request.auth.uid == uid
+        && changedOnly(['title', 'updatedAt'])
+        && isFilledText(request.resource.data.title, 80)
+        && request.resource.data.updatedAt == request.time;
     }
 
     // What the assistant is doing for the question it is on ("Looking up the drill"), so the

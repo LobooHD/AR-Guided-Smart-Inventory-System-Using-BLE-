@@ -15,6 +15,8 @@ export const COLLECTIONS = {
   aiChats: "aiChats",
   /** Subcollection of aiChats/{uid}. */
   aiMessages: "messages",
+  /** Subcollection of aiChats/{uid}: one document per chat (title, createdAt, updatedAt). */
+  aiConversations: "conversations",
   /** Subcollection of aiChats/{uid}: one "now" document saying what the assistant is doing. */
   aiLive: "live",
   /** A person's assistant settings, by uid (ADR 0011). */
