@@ -21,7 +21,8 @@ on a tool's page the beacon's signal finishes the last metre.
   the assistant's label live: Looks good, Needs a look (with what it saw) or Not sure, plus the
   tool's maintenance instructions and, once written, the technician's note. The Editor demo labels
   every check "Not sure" (no assistant there). Not yet built or tried on a phone; 141 core tests.
-  The camera (WebCamTexture) lives in Unity's built-in Audio module, which is now switched on.
+  The camera (WebCamTexture) and JPEG encoding need Unity's built-in Audio and Image Conversion
+  modules, which are now switched on.
 - Dashboard: Maintenance checks page. Checks that need a technician ("Needs a look" or "Not sure")
   with the photo, the assistant's label and what it saw, the tool's maintenance instructions, and
   a note the technician writes and can edit. Technicians set each tool's reference photo and
