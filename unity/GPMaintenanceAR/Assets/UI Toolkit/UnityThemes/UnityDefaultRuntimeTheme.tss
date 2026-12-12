@@ -1,1 +1,4 @@
 @import url("unity-theme://default");
+
+/* Every panel uses the Advanced Text Generator (Arabic shaping, right-to-left); Theme.uss says it too. */
+:root { -unity-text-generator: advanced; }

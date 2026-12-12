@@ -17,18 +17,19 @@ namespace GP.Core.Assistant
     /// <summary>One block of a reply, ready for a UI Toolkit label.</summary>
     public sealed class ChatBlock
     {
-        public ChatBlock(ChatBlockKind kind, string richText, string plainText, int depth = 0, string marker = null)
+        public ChatBlock(ChatBlockKind kind, string richText, string plainText, int depth = 0, string marker = null, int group = 0)
         {
             Kind = kind;
             RichText = richText ?? string.Empty;
             PlainText = plainText ?? string.Empty;
             Depth = depth;
             Marker = marker ?? string.Empty;
+            Group = group;
         }
 
         public ChatBlockKind Kind { get; }
 
-        /// <summary>The block as UI Toolkit rich text: only &lt;b&gt;, &lt;i&gt;, &lt;mark&gt; and &lt;noparse&gt; tags; the message's own '&lt;' and '&gt;' are escaped.</summary>
+        /// <summary>The block as UI Toolkit rich text: only &lt;b&gt;, &lt;i&gt;, &lt;color&gt; (code) and &lt;noparse&gt; tags; the message's own '&lt;' and '&gt;' are escaped.</summary>
         public string RichText { get; }
 
         /// <summary>The text without any tags, for a label with rich text switched off (code blocks).</summary>
@@ -39,6 +40,16 @@ namespace GP.Core.Assistant
 
         /// <summary>List items: "•", "–" (nested) or "3.".</summary>
         public string Marker { get; }
+
+        /// <summary>
+        /// Which part of the reply the block is in, counting from 0: a paragraph, heading or code block is a
+        /// part of its own, and every item of one list (nested items too) shares its list's number. Blocks
+        /// in the same part sit close together; a new part gets a paragraph's gap above it.
+        /// </summary>
+        public int Group { get; }
+
+        /// <summary>True when this block starts a new part of the reply after <paramref name="previous"/>.</summary>
+        public bool StartsGroupAfter(ChatBlock previous) => previous == null || previous.Group != Group;
     }
 
     /// <summary>
@@ -53,9 +64,14 @@ namespace GP.Core.Assistant
         public const string Bullet = "•";
         public const string NestedBullet = "–";
 
-        // A soft highlight behind `code`: UI Toolkit has no monospace font here, so a tint marks it.
-        private const string CodeOpen = "<mark=#FFFFFF24>";
-        private const string CodeClose = "</mark>";
+        /// <summary>
+        /// The colour of `code` (the theme's lime). UI Toolkit has no monospace font here, so a colour marks
+        /// it. Not &lt;mark&gt;: the Advanced Text Generator (needed for Arabic) doesn't draw it.
+        /// </summary>
+        public const string CodeColor = "#D6F36A";
+
+        private const string CodeOpen = "<color=" + CodeColor + ">";
+        private const string CodeClose = "</color>";
 
         private static readonly Regex Fence = new Regex(@"^(\s*)(`{3,}|~{3,})\s*([\w+#.-]*)\s*$");
         private static readonly Regex Heading = new Regex(@"^\s{0,3}(#{1,6})\s+(.*?)(?:\s+#+)?\s*$");
@@ -92,7 +108,7 @@ namespace GP.Core.Assistant
             return sb.ToString();
         }
 
-        /// <summary>The whole reply as one rich-text string: blocks apart by a blank line, list items one per line.</summary>
+        /// <summary>The whole reply as one rich-text string: parts apart by a blank line, the items of one list one per line.</summary>
         public static string ToRichText(string markdown)
         {
             var sb = new StringBuilder();
@@ -100,7 +116,7 @@ namespace GP.Core.Assistant
             foreach (var block in Parse(markdown))
             {
                 if (previous != null)
-                    sb.Append(previous.Kind == ChatBlockKind.ListItem && block.Kind == ChatBlockKind.ListItem ? "\n" : "\n\n");
+                    sb.Append(block.StartsGroupAfter(previous) ? "\n\n" : "\n");
                 if (block.Kind == ChatBlockKind.ListItem)
                     sb.Append(new string(' ', 3 * block.Depth)).Append(block.Marker).Append(' ');
                 sb.Append(block.RichText);
@@ -215,37 +231,38 @@ namespace GP.Core.Assistant
             }
 
             var blocks = new List<ChatBlock>();
-            foreach (var b in raw)
+            for (var group = 0; group < raw.Count; group++)
             {
+                var b = raw[group];
                 switch (b.Kind)
                 {
                     case ChatBlockKind.Paragraph:
-                        blocks.Add(new ChatBlock(ChatBlockKind.Paragraph, InlineLines(b.Lines), PlainLines(b.Lines)));
+                        blocks.Add(new ChatBlock(ChatBlockKind.Paragraph, InlineLines(b.Lines), PlainLines(b.Lines), group: group));
                         break;
                     case ChatBlockKind.Heading:
                         // A heading is a bold line; its own ** would only double the bold.
-                        blocks.Add(new ChatBlock(ChatBlockKind.Heading, "<b>" + Inline(b.Lines[0]) + "</b>", b.Lines[0]));
+                        blocks.Add(new ChatBlock(ChatBlockKind.Heading, "<b>" + Inline(b.Lines[0]) + "</b>", b.Lines[0], group: group));
                         break;
                     case ChatBlockKind.Code:
                         var code = string.Join("\n", b.Lines);
-                        blocks.Add(new ChatBlock(ChatBlockKind.Code, Escape(code), code));
+                        blocks.Add(new ChatBlock(ChatBlockKind.Code, Escape(code), code, group: group));
                         break;
                     default:
-                        AddList(blocks, b.List, 0);
+                        AddList(blocks, b.List, 0, group);
                         break;
                 }
             }
             return blocks;
         }
 
-        private static void AddList(List<ChatBlock> blocks, RawList list, int depth)
+        private static void AddList(List<ChatBlock> blocks, RawList list, int depth, int group)
         {
             for (var n = 0; n < list.Items.Count; n++)
             {
                 var item = list.Items[n];
                 var marker = list.Ordered ? $"{list.Start + n}." : depth == 0 ? Bullet : NestedBullet;
-                blocks.Add(new ChatBlock(ChatBlockKind.ListItem, InlineLines(item.Lines), PlainLines(item.Lines), depth, marker));
-                if (item.Sub != null) AddList(blocks, item.Sub, depth + 1);
+                blocks.Add(new ChatBlock(ChatBlockKind.ListItem, InlineLines(item.Lines), PlainLines(item.Lines), depth, marker, group));
+                if (item.Sub != null) AddList(blocks, item.Sub, depth + 1, group);
             }
         }
 

@@ -41,6 +41,13 @@ namespace GP.Core.Tests
             return (shown.ToString(), tags);
         }
 
+        private static int CountOf(string text, string part)
+        {
+            var count = 0;
+            for (var at = text.IndexOf(part); at >= 0; at = text.IndexOf(part, at + part.Length)) count++;
+            return count;
+        }
+
         [Test]
         public void TagsInAMessageShowAsWritten()
         {
@@ -65,9 +72,11 @@ namespace GP.Core.Tests
                 "<<b>>",
             })
             {
-                var (_, tags) = Render(ChatMarkdown.ToRichText(source));
-                Assert.IsTrue(tags.All(t => t == "noparse" || t == "b" || t == "i" || t == "mark"), source + " -> " + string.Join(",", tags));
-                CollectionAssert.DoesNotContain(tags, "color", source);
+                var rich = ChatMarkdown.ToRichText(source);
+                var (_, tags) = Render(rich);
+                Assert.IsTrue(tags.All(t => t == "noparse" || t == "b" || t == "i" || t == "color"), source + " -> " + string.Join(",", tags));
+                // The only colour is the one the reply's own `code` gets.
+                Assert.AreEqual(tags.Count(t => t == "color"), 2 * CountOf(rich, "<color=" + ChatMarkdown.CodeColor + ">"), source);
                 CollectionAssert.DoesNotContain(tags, "size", source);
                 CollectionAssert.DoesNotContain(tags, "link", source);
                 CollectionAssert.DoesNotContain(tags, "sprite", source);
@@ -85,7 +94,7 @@ namespace GP.Core.Tests
         [Test]
         public void BoldItalicAndCode()
         {
-            Assert.AreEqual("The <b>drill</b> is <i>on</i> shelf <mark=#FFFFFF24>A-2</mark>.",
+            Assert.AreEqual("The <b>drill</b> is <i>on</i> shelf <color=#D6F36A>A-2</color>.",
                 ChatMarkdown.ToRichText("The **drill** is *on* shelf `A-2`."));
             Assert.AreEqual("<b><i>both</i></b>", ChatMarkdown.ToRichText("***both***"));
             Assert.AreEqual("<b>a</b> and <i>b</i>", ChatMarkdown.ToRichText("**a** and *b*"));
@@ -102,7 +111,7 @@ namespace GP.Core.Tests
         [Test]
         public void CodeIsNotEmphasized()
         {
-            Assert.AreEqual("<mark=#FFFFFF24>**x**</mark>", ChatMarkdown.ToRichText("`**x**`"));
+            Assert.AreEqual("<color=#D6F36A>**x**</color>", ChatMarkdown.ToRichText("`**x**`"));
         }
 
         [Test]
@@ -130,6 +139,25 @@ namespace GP.Core.Tests
             CollectionAssert.AreEqual(new[] { 0, 1, 1, 0 }, blocks.Select(b => b.Depth).ToArray());
             Assert.AreEqual("–", blocks[1].Marker);
             Assert.AreEqual("• Shelf A\n   – Drill\n   – Saw\n• Shelf B", ChatMarkdown.ToRichText("- Shelf A\n  - Drill\n  - Saw\n- Shelf B"));
+        }
+
+        [Test]
+        public void EachListAndParagraphIsAPartOfItsOwn()
+        {
+            // The reply from the screenshot: a bullet list, a numbered list, then "You asked:".
+            var blocks = ChatMarkdown.Parse("Intro\n- Drill\n- Saw\n1. Open\n2. Take\n\nYou asked:\n# Where\n```\ncode\n```");
+            CollectionAssert.AreEqual(new[] { 0, 1, 1, 2, 2, 3, 4, 5 }, blocks.Select(b => b.Group).ToArray());
+            CollectionAssert.AreEqual(
+                new[] { true, true, false, true, false, true, true, true },
+                blocks.Select((b, i) => b.StartsGroupAfter(i == 0 ? null : blocks[i - 1])).ToArray());
+            Assert.AreEqual("• a\n\n1. b\n\nYou asked:", ChatMarkdown.ToRichText("- a\n1. b\n\nYou asked:"));
+        }
+
+        [Test]
+        public void NestedItemsAndBlankLinesStayInTheirList()
+        {
+            var blocks = ChatMarkdown.Parse("- Shelf A\n  - Drill\n\n- Shelf B\n\n1. One\n\n2. Two");
+            CollectionAssert.AreEqual(new[] { 0, 0, 0, 1, 1 }, blocks.Select(b => b.Group).ToArray());
         }
 
         [Test]

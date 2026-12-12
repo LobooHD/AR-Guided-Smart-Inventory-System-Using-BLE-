@@ -8,6 +8,25 @@ Add your change under **Unreleased** in the same pull request as the code.
 
 ## [Unreleased]
 
+**Arabic reads properly in the app, and the chat screen is tidier.** Arabic letters showed one by one,
+unjoined, in the wrong order (UI Toolkit's standard text generator can't shape Arabic). The app now
+uses UI Toolkit's Advanced Text Generator (ICU and HarfBuzz): "Enable Advanced Text Generator" is on in
+`ProjectSettings/UIToolkitProjectSettings.asset`, and `-unity-text-generator: advanced` is set on
+`:root` in `Theme.uss` and the runtime theme. Noto Sans Arabic (SIL Open Font License, in
+`Assets/_Project/Fonts` with `OFL.txt`) is added as a fallback font, so Latin text keeps its font; the
+Editor menu **GP > Set Up Arabic Font** (or `-executeMethod GP.Editor.ArabicFontSetup.Run`) makes its
+font asset, a `PanelTextSettings` asset with it first in the fallback list, and points the panel
+settings at both and at ICU's data. Arabic questions, replies, list items and chat names are set right
+to left and aligned right (`TextDirection`, unit tested: the first letter decides); typing Arabic in
+the box does the same. `code` in replies is now lime text instead of a tint (the advanced generator
+doesn't draw `<mark>`). Chat screen: no assistant name above each reply (like the dashboard); a
+paragraph's gap between the parts of a reply (paragraphs, lists, headings, code), with the items of one
+list closer together (`ChatBlock.Group`, unit tested); "Thinking…" sits one normal gap under the
+question; in Chats each row has a "⋯" button (48 dp) that shows Delete under the name, which still asks
+first; a long chat name in the top row ends in "…" and keeps clear of "Chats" and "+". **Not compiled in
+Unity, not checked on a phone; the font asset must be made once in the Editor (GP > Set Up Arabic
+Font) and committed.**
+
 **Phone screens tidied after a look on a Galaxy S23 Ultra.** The assistant's suggested questions are
 proper pills again instead of ovals (UI Toolkit draws an oval when the corner radius is more than half
 the height, so pills now have a fixed height and half of it as radius; the same fix for the meter

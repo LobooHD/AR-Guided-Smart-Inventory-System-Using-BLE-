@@ -12,12 +12,15 @@ namespace GP.UI.Screens
 {
     /// <summary>
     /// The assistant tab: a private chat with the assistant on the workshop PC, the same chats as the
-    /// dashboard's Assistant page. One chat is open at a time: the assistant's replies as plain text
-    /// with its name above, the person's questions in a soft bubble on the right, and under a question
-    /// with no reply yet a quiet line saying what the assistant is doing. "Chats" (top left) opens the
-    /// list of chats (New chat at the top, Delete on each); the round "+" (top right) starts a new one.
-    /// A new chat has no name in the top row yet; the greeting below says enough. A new chat shows a greeting and three questions to
-    /// start with. Questions show the moment they are sent, offline too, and go when signal returns.
+    /// dashboard's Assistant page. One chat is open at a time: the assistant's replies as plain text on
+    /// the page (no name above them, like the dashboard), the person's questions in a soft bubble on the
+    /// right, and under a question with no reply yet a quiet line saying what the assistant is doing.
+    /// "Chats" (top left) opens the list of chats (New chat at the top; "⋯" on a row shows Delete, which
+    /// asks first); the round "+" (top right) starts a new one. A new chat has no name in the top row
+    /// yet; the greeting and three questions to start with say enough. Questions show the moment they
+    /// are sent, offline too, and go when signal returns. Arabic (right-to-left) text is set right to
+    /// left and aligned right, block by block (<see cref="TextDirection"/>); the shaping itself is the
+    /// Advanced Text Generator's (Theme.uss, ProjectSettings/UIToolkitProjectSettings.asset).
     /// What the screen says and when comes from <see cref="AssistantChat"/>; replies are drawn by
     /// <see cref="ChatMarkdown"/>, which escapes them so no reply can add rich-text tags of its own.
     /// </summary>
@@ -47,7 +50,6 @@ namespace GP.UI.Screens
         private LiveStep _live;
         private AssistantStatus _status;
         private bool _statusKnown, _offline, _docsLoaded, _messagesLoaded;
-        private string _assistantName = AssistantChat.DefaultAssistantName;
         private UserRole? _suggestionsFor;
 
         // The open chat; null is a new chat that has no question yet.
@@ -56,6 +58,9 @@ namespace GP.UI.Screens
         // Chats being deleted: hidden at once, before the server has done it.
         private readonly HashSet<string> _deleting = new HashSet<string>();
         private string _confirmId;
+
+        // The chat whose "⋯" is open in the list: its row shows Delete. One at a time.
+        private string _menuId;
 
         // A question on its way. Cleared as soon as it shows in the chat (which is at once, offline
         // too), not when the server confirms it, so the box is free again straight away.
@@ -104,7 +109,12 @@ namespace GP.UI.Screens
             _arrow = new SendArrow();
             _send.Add(_arrow);
             _send.clicked += () => Send(_question.value, _currentId, true);
-            _question.RegisterValueChangedCallback(_ => UpdateSend());
+            _question.RegisterValueChangedCallback(e =>
+            {
+                UpdateSend();
+                // Typing in Arabic: the box reads right to left too.
+                SetDirection(_question, e.newValue);
+            });
 
             Q<Button>("open-list").clicked += () => ShowList(true);
             Q<Button>("new-chat").clicked += NewChat;
@@ -140,7 +150,7 @@ namespace GP.UI.Screens
 
         public override void OnShow(object argument)
         {
-            var token = ++_token;
+            ++_token;
             var user = _services.CurrentUser;
             if (user?.Uid != _uid) Forget();
             _uid = user?.Uid;
@@ -192,7 +202,6 @@ namespace GP.UI.Screens
                 _statusKnown = false;
                 Render();
             });
-            LoadAssistantName(token, uid);
             _tick.Resume();
             _keyboard.Start();
             Render();
@@ -222,6 +231,11 @@ namespace GP.UI.Screens
                 HideConfirm();
                 return true;
             }
+            if (_menuId != null)
+            {
+                CloseMenu();
+                return true;
+            }
             if (!_listView.ClassListContains("gp-hidden"))
             {
                 ShowList(false);
@@ -246,31 +260,13 @@ namespace GP.UI.Screens
             _sending = false;
             _sendRun++;
             _question.value = string.Empty;
-            _assistantName = AssistantChat.DefaultAssistantName;
+            _menuId = null;
             _suggestionsFor = null;
         }
 
         private void OnLoadError(Exception e)
         {
             ShowError(FailureText.ForLoad(e, "Couldn't load your chats. Check your connection."), true);
-        }
-
-        private async void LoadAssistantName(int token, string uid)
-        {
-            try
-            {
-                var name = AssistantChat.AssistantName(await _services.Assistant.GetAssistantNameAsync(uid));
-                if (token != _token || name == _assistantName) return;
-                _assistantName = name;
-                // The name is on every reply.
-                _built.Clear();
-                _shownKey = null;
-                Render();
-            }
-            catch (Exception)
-            {
-                // "Shelfinder" will do.
-            }
         }
 
         // ---------- data in ----------
@@ -306,6 +302,8 @@ namespace GP.UI.Screens
 
             _title.text = chat?.Title
                 ?? (_sending && _sendingCid == _currentId && _currentId != null ? AssistantChat.MakeTitle(_sendingText) : string.Empty);
+            // An Arabic name reads right to left; it stays centred, and "…" goes on its left end.
+            SetDirection(_title, _title.text);
             SetVisible(_empty, messages.Count == 0 && !_sending);
 
             var key = string.Join(",", messages.Select(m => m.Id)) + "#" + AssistantChat.WaitKey(waiting, _live, now, _offline);
@@ -319,8 +317,12 @@ namespace GP.UI.Screens
                 _thread.Clear();
                 foreach (var message in messages)
                 {
-                    _thread.Add(Element(message));
-                    if (message.IsQuestion && unanswered.Contains(message.Id)) _thread.Add(WaitLine(message, now));
+                    var element = Element(message);
+                    var asked = message.IsQuestion && unanswered.Contains(message.Id);
+                    // A question still waiting has the "Thinking…" line right under it, a block's gap away.
+                    element.EnableInClassList("gp-msg--asked", asked);
+                    _thread.Add(element);
+                    if (asked) _thread.Add(WaitLine(message, now));
                 }
                 KeepAtBottom();
             }
@@ -344,12 +346,23 @@ namespace GP.UI.Screens
                 box.AddToClassList("gp-msg--user");
                 // What the person typed is shown exactly as typed: no rich text at all.
                 box.Add(Text(message.Text, false, "gp-msg-text"));
+                SetDirection(box, message.Text);
             }
             else
             {
+                // No name above the reply (the dashboard dropped it too): plain text on the page is the
+                // assistant, a bubble on the right is the person.
                 box.AddToClassList("gp-msg--assistant");
-                box.Add(Text(_assistantName, false, "gp-msg-name"));
-                foreach (var block in ChatMarkdown.Parse(message.Text)) box.Add(Block(block));
+                ChatBlock previous = null;
+                foreach (var block in ChatMarkdown.Parse(message.Text))
+                {
+                    var element = Block(block);
+                    // A paragraph's gap between parts (a paragraph, a list, a heading, code); the items
+                    // of one list closer together.
+                    if (previous != null) element.AddToClassList(block.StartsGroupAfter(previous) ? "gp-msg-gap" : "gp-msg-gap--item");
+                    box.Add(element);
+                    previous = block;
+                }
             }
             _built[message.Id] = box;
             return box;
@@ -365,12 +378,16 @@ namespace GP.UI.Screens
                     if (block.Depth > 0) row.AddToClassList("gp-msg-item--nested");
                     row.Add(Text(block.Marker, false, "gp-msg-marker"));
                     row.Add(Text(block.RichText, true, "gp-msg-text"));
+                    // An Arabic item: the marker on the right, the text right to left.
+                    SetDirection(row, block.PlainText);
                     return row;
                 case ChatBlockKind.Code:
+                    // Code reads left to right whatever the reply's language.
                     return Text(block.PlainText, false, "gp-msg-code");
                 default:
                     var label = Text(block.RichText, true, "gp-msg-text");
                     label.AddToClassList("gp-msg-block");
+                    SetDirection(label, block.PlainText);
                     return label;
             }
         }
@@ -380,6 +397,15 @@ namespace GP.UI.Screens
             var label = new Label(text) { enableRichText = rich };
             label.AddToClassList(className);
             return label;
+        }
+
+        // Arabic (or Hebrew) reads right to left: the element's language direction (children inherit it)
+        // and .gp-rtl, which aligns its text to the right in Theme.uss. Decided by the first letter.
+        private static void SetDirection(VisualElement element, string text)
+        {
+            var rtl = TextDirection.IsRightToLeft(text);
+            element.languageDirection = rtl ? LanguageDirection.RTL : LanguageDirection.Inherit;
+            element.EnableInClassList("gp-rtl", rtl);
         }
 
         private VisualElement WaitLine(ChatMessage question, DateTime now)
@@ -512,6 +538,7 @@ namespace GP.UI.Screens
         private void ShowList(bool show)
         {
             HideConfirm();
+            _menuId = null;
             SetVisible(_listView, show);
             SetVisible(_chatView, !show);
             ShowTabBar();
@@ -541,15 +568,36 @@ namespace GP.UI.Screens
                 row.AddToClassList("gp-chat-row");
                 row.EnableInClassList("gp-chat-row--open", chat.Id == _currentId);
 
+                var main = new VisualElement();
+                main.AddToClassList("gp-chat-row-main");
                 var open = new Button(() => OpenChat(chat.Id)) { focusable = false };
                 open.AddToClassList("gp-chat-row-open");
-                open.Add(Text(chat.Title, false, "gp-chat-row-title"));
+                var title = Text(chat.Title, false, "gp-chat-row-title");
+                SetDirection(title, chat.Title);
+                open.Add(title);
                 open.Add(Text(AssistantChat.DayLabel(chat.LastAt, now, zone), false, "gp-chat-row-day"));
-                row.Add(open);
+                main.Add(open);
 
-                var delete = new Button(() => AskToDelete(chat)) { text = "Delete", focusable = false };
-                delete.AddToClassList("gp-chat-row-delete");
-                row.Add(delete);
+                // "⋯": a full-size tap target that shows this chat's actions (Delete) under its name.
+                // A tap, not a long press, so it works the same with a finger and in the Editor.
+                var more = new Button(() => ToggleMenu(chat.Id)) { focusable = false, tooltip = "More" };
+                more.AddToClassList("gp-chat-row-more");
+                MoreDots.AddTo(more);
+                main.Add(more);
+                row.Add(main);
+
+                if (chat.Id == _menuId)
+                {
+                    more.AddToClassList("gp-chat-row-more--open");
+                    var menu = new VisualElement();
+                    menu.AddToClassList("gp-chat-row-menu");
+                    var delete = new Button(() => AskToDelete(chat)) { text = "Delete", focusable = false };
+                    delete.AddToClassList("gp-button");
+                    delete.AddToClassList("gp-button--danger");
+                    delete.AddToClassList("gp-chat-row-delete");
+                    menu.Add(delete);
+                    row.Add(menu);
+                }
                 _list.Add(row);
             }
             SetVisible(_listEmpty, _chats.Count == 0);
@@ -566,10 +614,26 @@ namespace GP.UI.Screens
             ShowList(false);
         }
 
+        private void ToggleMenu(string id)
+        {
+            HideConfirm();
+            _menuId = _menuId == id ? null : id;
+            ShowChats();
+        }
+
+        private void CloseMenu()
+        {
+            if (_menuId == null) return;
+            _menuId = null;
+            ShowChats();
+        }
+
         private void AskToDelete(Conversation chat)
         {
+            CloseMenu();
             _confirmId = chat.Id;
             _confirmTitle.text = chat.Title;
+            SetDirection(_confirmTitle, chat.Title);
             SetVisible(_confirm, true);
         }
 

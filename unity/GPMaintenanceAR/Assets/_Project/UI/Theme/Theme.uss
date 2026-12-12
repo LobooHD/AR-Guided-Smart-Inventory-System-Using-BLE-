@@ -6,9 +6,14 @@
  * Sizes are in reference pixels: the panel scales by width to a 1080 px wide screen
  * (PanelSettings, match 0), so 3 px is 1 dp on every phone. Text: 13 / 15 / 17 / 24 sp;
  * every tap target is at least 48 dp (--gp-touch-min).
+ * Text goes through UI Toolkit's Advanced Text Generator (ICU + HarfBuzz), so Arabic letters join and
+ * right-to-left text runs the right way. It needs "Enable Advanced Text Generator" on in
+ * ProjectSettings/UIToolkitProjectSettings.asset; Noto Sans Arabic is in the fallback fonts
+ * (UI/PanelTextSettings.asset, made by GP > Set Up Arabic Font).
  */
 
 :root {
+    -unity-text-generator: advanced;
     --gp-color-bg: #09090A;
     --gp-color-surface: #111214;         /* tab bar, inputs */
     --gp-color-card: #1C1D20;            /* cards and list rows */
@@ -529,14 +534,18 @@
 /* ---------- assistant chat: plain replies, the person's words in a soft bubble, one box to ask ---------- */
 
 /* Top row: Chats on the left, the chat's name, a round "+" for a new chat on the right. Both sides
-   are as wide, so the name stays centred. */
+   are as wide, so the name stays centred. A long name is one line ending in "…", with a gap on both
+   sides: flex-basis 0 and min-width 0 let it shrink below its text's width instead of pushing. */
 .gp-chat-top { flex-direction: row; align-items: center; flex-shrink: 0; margin-bottom: var(--gp-space-xs); }
 .gp-chat-top-side { width: 192px; flex-shrink: 0; flex-direction: row; align-items: center; }
 .gp-chat-top-side--end { justify-content: flex-end; }
 .gp-chat-title {
     flex-grow: 1;
     flex-shrink: 1;
-    margin: 0 var(--gp-space-sm);
+    flex-basis: 0;
+    min-width: 0;
+    margin: 0 var(--gp-space-md);
+    padding: 0;
     font-size: var(--gp-font-md);
     -unity-font-style: bold;
     -unity-text-align: middle-center;
@@ -544,12 +553,14 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    -unity-text-overflow-position: end;
 }
 
 /* The messages: 54 px from the screen's edge plus 18 here, a clear gap between turns. */
 .gp-chat-scroll .unity-scroll-view__content-container { padding: var(--gp-space-sm) var(--gp-space-sm) var(--gp-space-md) var(--gp-space-sm); }
 .gp-msg { margin-bottom: var(--gp-space-lg); flex-shrink: 0; }
-/* The person's words: a soft rounded bubble on the right, at most 80% wide. */
+/* The person's words: a soft rounded bubble on the right, at most 80% wide. Still waiting for a
+   reply (.gp-msg--asked): no gap of its own, the "Thinking…" line under it brings the block gap. */
 .gp-msg--user {
     align-self: flex-end;
     max-width: 80%;
@@ -562,17 +573,24 @@
     justify-content: center;
     overflow: hidden;
 }
-/* The assistant's reply: plain text on the page, its name small above it. */
+.gp-msg--user.gp-msg--asked { margin-bottom: 0; }
+/* The assistant's reply: plain text on the page, no name above it (like the dashboard). Its parts
+   (a paragraph, a list, a heading, code) are a paragraph's gap apart (.gp-msg-gap, 12 dp); the items
+   of one list are closer (.gp-msg-gap--item, 6 dp). Only gaps above, so nothing trails the last part. */
 .gp-msg--assistant { align-self: stretch; }
-.gp-msg-name { font-size: var(--gp-font-xs); -unity-font-style: bold; color: var(--gp-color-text-muted); margin: 0 0 var(--gp-space-xs) 0; padding: 0; }
 .gp-msg-text { font-size: var(--gp-font-md); color: var(--gp-color-text); white-space: normal; margin: 0; padding: 0; }
-.gp-msg-block { margin-bottom: var(--gp-space-sm); }
-.gp-msg-item { flex-direction: row; align-items: flex-start; margin-bottom: var(--gp-space-xs); }
+.gp-msg-item { flex-direction: row; align-items: flex-start; }
 .gp-msg-item--nested { margin-left: var(--gp-space-lg); }
 .gp-msg-marker { width: 66px; flex-shrink: 0; margin: 0; padding: 0; font-size: var(--gp-font-md); color: var(--gp-color-text-muted); }
 .gp-msg-item > .gp-msg-text { flex-grow: 1; flex-shrink: 1; flex-basis: 0; }
+/* Arabic (right to left, .gp-rtl from TextDirection): text on the right, a list's marker on the right
+   of its text, a nested item indented from the right. The person's bubble stays on the right. */
+.gp-msg-text.gp-rtl, .gp-rtl > .gp-msg-text { -unity-text-align: upper-right; }
+.gp-msg-item.gp-rtl { flex-direction: row-reverse; }
+.gp-msg-item--nested.gp-rtl { margin-left: 0; margin-right: var(--gp-space-lg); }
+.gp-msg-item.gp-rtl > .gp-msg-marker { -unity-text-align: upper-right; }
 .gp-msg-code {
-    margin: 0 0 var(--gp-space-sm) 0;
+    margin: 0;
     padding: var(--gp-space-sm) var(--gp-space-md);
     font-size: var(--gp-font-sm);
     color: var(--gp-color-text);
@@ -580,8 +598,12 @@
     background-color: var(--gp-color-surface);
     border-radius: var(--gp-radius-sm);
 }
-/* Under a question with no reply yet: what the assistant is doing, quietly. */
-.gp-msg-wait { flex-direction: row; align-items: center; flex-wrap: wrap; margin-bottom: var(--gp-space-lg); }
+/* After every block's own margin: 0, so the gap above wins. */
+.gp-msg-gap { margin-top: var(--gp-space-md); }
+.gp-msg-gap--item { margin-top: var(--gp-space-sm); }
+/* Under a question with no reply yet: what the assistant is doing, quietly, one block gap under the
+   bubble (the bubble drops its own gap, .gp-msg--asked). */
+.gp-msg-wait { flex-direction: row; align-items: center; flex-shrink: 0; margin: var(--gp-space-md) 0 var(--gp-space-lg) 0; padding: 0; }
 .gp-msg-wait-text { font-size: var(--gp-font-sm); -unity-font-style: italic; color: var(--gp-color-text-muted); white-space: normal; flex-shrink: 1; margin: 0; padding: 0; }
 .gp-msg-retry { margin: 0 0 0 var(--gp-space-md); }
 
@@ -641,6 +663,8 @@
 }
 .gp-composer-field .unity-text-element { white-space: normal; }
 .gp-composer-field .unity-base-text-field__input--placeholder { color: var(--gp-color-text-muted); }
+/* Typing in Arabic: the words start on the right. */
+.gp-composer-field.gp-rtl .unity-base-text-field__input { -unity-text-align: middle-right; }
 .gp-send {
     width: var(--gp-touch-min);
     height: var(--gp-touch-min);
@@ -659,10 +683,11 @@
 .gp-send:active, .gp-send:hover:active { background-color: #E2F78F; scale: 0.95 0.95; }
 .gp-send:disabled { background-color: var(--gp-color-raised); opacity: 1; }
 
-/* The list of chats: a row per chat (its name and day), Delete at the end. */
+/* The list of chats: a row per chat (its name and day) with "⋯" at the end; "⋯" shows Delete under
+   the name (it asks before deleting). Nothing to delete with at rest. */
 .gp-chat-row {
-    flex-direction: row;
-    align-items: center;
+    flex-direction: column;
+    align-items: stretch;
     min-height: 162px;
     margin-bottom: var(--gp-space-sm);
     background-color: var(--gp-color-card);
@@ -671,9 +696,12 @@
     border-radius: var(--gp-radius-sm);
 }
 .gp-chat-row--open { border-color: var(--gp-color-border-strong); background-color: var(--gp-color-raised); }
+.gp-chat-row-main { flex-direction: row; align-items: center; min-height: 162px; }
 .gp-chat-row-open {
     flex-grow: 1;
     flex-shrink: 1;
+    flex-basis: 0;
+    min-width: 0;
     flex-direction: column;
     align-items: stretch;
     justify-content: center;
@@ -687,22 +715,28 @@
 .gp-chat-row-open:hover, .gp-chat-row-open:focus { background-color: rgba(0, 0, 0, 0); }
 .gp-chat-row-open:active, .gp-chat-row-open:hover:active { background-color: var(--gp-color-border); }
 .gp-chat-row-title { font-size: var(--gp-font-md); color: var(--gp-color-text); -unity-text-align: middle-left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; padding: 0; }
+.gp-chat-row-title.gp-rtl { -unity-text-align: middle-right; }
 .gp-chat-row-day { font-size: var(--gp-font-xs); color: var(--gp-color-text-muted); -unity-text-align: middle-left; margin: 6px 0 0 0; padding: 0; }
-.gp-chat-row-delete {
-    min-width: var(--gp-touch-min);
+/* "⋯": a 48 dp square with three drawn dots (MoreDots), no box until pressed or open. */
+.gp-chat-row-more {
+    width: var(--gp-touch-min);
+    height: var(--gp-touch-min);
     min-height: var(--gp-touch-min);
     flex-shrink: 0;
-    margin: 0;
-    padding: 0 var(--gp-space-md);
-    font-size: var(--gp-font-xs);
-    color: var(--gp-color-text-muted);
+    margin: 0 var(--gp-space-xs) 0 var(--gp-space-sm);
+    padding: 0;
     background-color: rgba(0, 0, 0, 0);
     border-width: 0;
-    border-radius: var(--gp-radius-sm);
+    border-radius: var(--gp-radius-pill);
 }
-.gp-chat-row-delete:hover, .gp-chat-row-delete:focus { background-color: rgba(0, 0, 0, 0); color: var(--gp-color-text-muted); }
-.gp-chat-row-delete:active, .gp-chat-row-delete:hover:active { background-color: var(--gp-color-border); color: var(--gp-color-danger); }
+.gp-chat-row-more:hover, .gp-chat-row-more:focus { background-color: rgba(0, 0, 0, 0); }
+.gp-chat-row-more:active, .gp-chat-row-more:hover:active, .gp-chat-row-more--open, .gp-chat-row-more--open:hover { background-color: var(--gp-color-border-strong); }
+.gp-more-dots { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+/* The row's actions, under its name: Delete on the right. */
+.gp-chat-row-menu { flex-direction: row; justify-content: flex-end; padding: 0 var(--gp-space-md) var(--gp-space-sm) var(--gp-space-md); }
+.gp-chat-row-delete { margin: 0; }
 .gp-chat-confirm { flex-shrink: 0; margin-top: var(--gp-space-sm); margin-bottom: 0; }
+.gp-chat-confirm .gp-rtl { -unity-text-align: upper-right; }
 
 /* ---------- check alert banner: at the top while the app is open, hides by itself ---------- */
 
