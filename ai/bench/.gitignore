@@ -1,0 +1,4 @@
+node_modules/
+results/
+bench.config.json
+photos/

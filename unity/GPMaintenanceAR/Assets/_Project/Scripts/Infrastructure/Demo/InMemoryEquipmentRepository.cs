@@ -35,6 +35,7 @@ namespace GP.Infrastructure.Demo
                 new StorageLocation("loc-shelf-a2", "Shelf A, row 2", "Workshop", 1.5f, 0f, 4.5f),
                 new StorageLocation("loc-cabinet-b", "Cabinet B", "Workshop", -2.0f, 0f, 5.0f),
                 new StorageLocation("loc-floor-c", "Floor bay C", "Yard", 0f, 0f, 8.0f),
+                new StorageLocation("place-middle-of-the-room", "middle of the room", "Workshop", 0f, 0f, 0f),
             }.ToDictionary(l => l.Id);
 
             _items = new[]
@@ -45,6 +46,8 @@ namespace GP.Infrastructure.Demo
                 Make("eq-pressure-gauge", "Pressure Gauge 0-5000 psi", "Instrument", "PG-5K-003", "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:1:3", "loc-shelf-a2", EquipmentCondition.Good),
                 Make("eq-gas-detector", "Portable H2S Gas Detector", "Safety", "GD-H2S-004", "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:1:4", "loc-cabinet-b", EquipmentCondition.Damaged),
                 Make("eq-field-toolbox", "Field Toolbox", "Kit", "TB-FLD-005", "9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:1:5", "loc-floor-c", EquipmentCondition.Good),
+                // The one real tool so far (Salem, 2026-12-11). No beacon is linked to it yet.
+                Make("eq-power-drill", "Portable Power Drill", "Power tool", "", "", "place-middle-of-the-room", EquipmentCondition.Good),
             }.ToDictionary(e => e.Id);
 
             _notes["eq-gas-detector"] = new List<ConditionNote>

@@ -13,6 +13,11 @@ export interface SeedOptions {
   resetPasswords: boolean;
   /** Delete everything in the seeded collections first. Only ever on the emulator. */
   wipeFirst?: boolean;
+  /**
+   * Password for the AI assistant's sign-in (ADR 0010). When set, the seed creates that account
+   * with the fixed uid the rules name. It gets no users profile, on purpose.
+   */
+  aiPassword?: string;
   /** The time the newest note gets; older notes are spaced a minute apart before it. */
   now?: Date;
 }
@@ -38,6 +43,20 @@ async function upsertAuthUser(auth: Auth, user: SeedUser, options: SeedOptions):
   }
   const created = await auth.createUser({ email: user.email, displayName: user.displayName, password: options.password });
   return created.uid;
+}
+
+/** The assistant's account. Keep the uid in step with aiUid() in firestore.rules and ai/service. */
+export const AI_ACCOUNT = { uid: "ai-assistant", email: "ai-assistant@gp.test", displayName: "AI assistant" } as const;
+
+async function upsertAiAccount(auth: Auth, password: string, resetPassword: boolean): Promise<void> {
+  try {
+    await auth.getUser(AI_ACCOUNT.uid);
+    if (resetPassword) await auth.updateUser(AI_ACCOUNT.uid, { password });
+    return;
+  } catch (e) {
+    if (errorCode(e) !== "auth/user-not-found") throw e;
+  }
+  await auth.createUser({ ...AI_ACCOUNT, password });
 }
 
 class BatchWriter {
@@ -97,6 +116,8 @@ export async function seedDatabase(auth: Auth, db: Firestore, data: SeedData, op
       createdAt: existing.exists ? existing.get("createdAt") : FieldValue.serverTimestamp(),
     });
   }
+
+  if (options.aiPassword) await upsertAiAccount(auth, options.aiPassword, options.resetPasswords);
 
   const adminUid = uidByKey.get("admin");
   if (!adminUid) throw new Error("dummy-data.json needs a user with key 'admin'");
@@ -166,4 +187,47 @@ export async function seedDatabase(auth: Auth, db: Firestore, data: SeedData, op
 
   await writer.commit();
   return uidByKey;
+}
+
+export type AddToolResult = { added: boolean; placeAdded: boolean };
+
+/**
+ * Adds one tool from the data file to a database that is already in use, without touching anything
+ * that exists: a tool with that id is left exactly as it is, and so is its place. Unlike the seed,
+ * this is safe on a project with real data. The tool starts in storage with no history.
+ */
+export async function addTool(db: Firestore, data: SeedData, equipmentId: string, updatedBy: string): Promise<AddToolResult> {
+  const item = data.equipment.find((e) => e.id === equipmentId);
+  if (!item) throw new Error(`'${equipmentId}' is not in the data file`);
+  if (item.issuedTo !== null) throw new Error(`'${equipmentId}' is issued in the data file; only a tool in storage can be added this way`);
+  const place = data.locations.find((l) => l.id === item.locationId);
+  if (!place) throw new Error(`the place '${item.locationId}' is not in the data file`);
+
+  return db.runTransaction(async (tx) => {
+    const toolRef = db.doc(`equipment/${item.id}`);
+    const placeRef = db.doc(`locations/${place.id}`);
+    const beaconRef = item.beaconId === "" ? null : db.doc(`beacons/${item.beaconId}`);
+    const [tool, existingPlace, beacon] = await Promise.all([tx.get(toolRef), tx.get(placeRef), beaconRef ? tx.get(beaconRef) : null]);
+    if (tool.exists) return { added: false, placeAdded: false };
+    if (beacon?.exists) throw new Error(`beacon ${item.beaconId} already belongs to '${String(beacon.get("equipmentId"))}'; nothing was written`);
+    if (!existingPlace.exists) tx.set(placeRef, { name: place.name, zone: place.zone, position: place.position });
+    tx.set(toolRef, {
+      name: item.name,
+      category: item.category,
+      serialNumber: item.serialNumber,
+      beaconId: item.beaconId,
+      locationId: item.locationId,
+      status: "available",
+      condition: item.condition,
+      holderUid: null,
+      holderName: null,
+      lastUserUid: null,
+      lastUserName: null,
+      lastLogId: "",
+      updatedAt: FieldValue.serverTimestamp(),
+      updatedBy,
+    });
+    if (beaconRef) tx.set(beaconRef, { equipmentId: item.id });
+    return { added: true, placeAdded: !existingPlace.exists };
+  });
 }

@@ -16,6 +16,121 @@ on a tool's page the beacon's signal finishes the last metre.
 (supersedes ADR 0002).
 
 ### Added
+- AI assistant is now a conversational assistant with memory (Salem, 2026-12-12: "I want the
+  features of the frontier models inside of the assistant"),
+  [ADR 0011](docs/adr/0011-conversational-assistant-with-memory.md). It answers in its own words,
+  looks facts up with functions (`tool_info`, `past_checks`) and every reply is checked in code
+  against what it looked up, with the old template sentences as the fallback. It keeps the last 20
+  messages, remembers facts about each person (`remember`/`forget`, plus up to three picked when a
+  conversation ends) and a summary of each conversation after a 30-minute pause. Each person sets
+  what it calls them, its name, style, answer length, language, what it should know, and memory on
+  or off, and sees, adds and deletes every memory on the dashboard's Assistant page ("Your
+  assistant"). The chat shows what it is doing ("Looking up the Portable Power Drill").
+  New rules for `aiProfiles`, `aiMemory` and `aiChats/{uid}/live`, one index on `aiInspections`.
+  `GP_AI_CHAT_MODE=strict` keeps the old behaviour. 115 service tests, 168 dashboard tests,
+  memory rules tests; emulator run with a stand-in model passed. Not yet run with the real model.
+- AI assistant: a tool with no reference photo on the dashboard can use one kept on the PC
+  (`ai/service/references/<tool id>.jpg`, git-ignored), so the drill check works without setup.
+  A dashboard photo always wins (75 service tests).
+- AI assistant chat feels like a conversation (Salem, 2026-12-12: "this is not a real convo"): the
+  last six messages of the chat go with each question, so "the drill" after "which one do you
+  mean?" works; thanks, greetings and "what can you do" get a short reply in the model's own words,
+  used only if it names no tool, place or location word (otherwise the old help line); "which one"
+  lists up to eight tools; the "Use the AR view" hint is gone while the receivers are off. Tool
+  answers still come only from the templates (74 service tests).
+- `npm run add-tool:signed-in -- eq-power-drill` (in `firebase/`): adds one tool from the data file
+  to a real project by signing in as an admin (email and password typed in the terminal, nothing
+  stored), for a PC with no service account. The rules check the write; a tool or place that exists
+  is left alone. Tried on the emulators: admin adds, second run changes nothing, technician refused.
+- Research note `docs/research/2026-12-12-maintenance-check-first-run.md`: the maintenance check
+  with the real model on the emulators labelled all 30 drill photos right (10 good as good, 20
+  damaged as needs a look), median 1.8 s per check. Same desk and camera as the reference, so an
+  easy test. The assistant's findings no longer read ".;" when joined (72 service tests).
+- Research note `docs/research/2026-12-12-drill-detector-v2.md`: with the more varied photos the
+  small model (v2s) finds all 92 drills in places it never saw (v1: 72), no false box, about 5 ms
+  per photo on the PC; the nano v2 misses 3 and is the phone candidate. Small test, one house.
+- Phone app: "Check condition" on every tool's page opens a camera screen. The person takes a
+  photo (shrunk on the GPU to at most 1600 px, sent as JPEG under 700 KB), and the screen follows
+  the assistant's label live: Looks good, Needs a look (with what it saw) or Not sure, plus the
+  tool's maintenance instructions and, once written, the technician's note. The Editor demo labels
+  every check "Not sure" (no assistant there). Not yet built or tried on a phone; 141 core tests.
+  The camera (WebCamTexture) and JPEG encoding need Unity's built-in Audio and Image Conversion
+  modules, which are now switched on.
+- Dashboard: Maintenance checks page. Checks that need a technician ("Needs a look" or "Not sure")
+  with the photo, the assistant's label and what it saw, the tool's maintenance instructions, and
+  a note the technician writes and can edit. Technicians set each tool's reference photo and
+  instructions there, and can send a check from the dashboard until the phone app has its screen
+  (photos are shrunk to JPEG under 700 KB in the browser). The sidebar shows how many checks wait,
+  a notice appears when a new one needs review, and a desktop notification too once the browser
+  allows it. Hosting CSP now allows `blob:` images for the photos. 163 dashboard tests; run end to
+  end on the emulators with the service and a stand-in model.
+- AI assistant: labels maintenance checks. It compares the person's photo with the tool's
+  reference photo using the bench's measured instructions; the code maps the answer to good,
+  attention or unsure, and anything unclear (no reference, unreadable answer, model down) is
+  unsure, never good. Checks share the one-at-a-time queue with questions (71 service tests; run
+  end to end on the emulators with a stand-in model).
+- Maintenance checks, database part (the HoD's workflow, relayed by Salem 2026-12-12): rules and
+  tests for `aiReferences` (a tool's good-condition photo and maintenance instructions) and
+  `aiInspections` (a person's photo, the assistant's label good / attention / unsure, the
+  technician's note). The label never changes a tool's condition and checks cannot be deleted.
+- Research note `docs/research/2026-12-12-drill-detector-v1.md`: first drill detector (YOLO26n).
+  In places it never saw it finds 72 of 92 drills at confidence 0.25, all misses in one cluttered
+  place; no false box on no-drill photos; 5 ms per image on the PC. Not yet exported for the phone.
+- Research note `docs/research/2026-12-12-drill-photos-and-damage-check.md`: the two drill photo
+  batches (779 photos) and the damage check on the first: 271 of 273 damaged flagged with a
+  reference photo, no good photo flagged; naming the faults made it worse.
+- The Portable Power Drill, the one real tool so far (Salem, 2026-12-11), is in the sample data
+  (`eq-power-drill`, in storage, good, kept in "middle of the room", no beacon linked yet) and in
+  the phone app's demo data.
+- `npm run add-tool -- eq-power-drill` (in `firebase/`): adds one tool from the data file to a
+  database that already has data. It never changes a tool or place that exists, and running it
+  twice changes nothing. Emulators by default; a real project needs the same switches as the seed.
+- AI assistant: answers "where is this tool" with the place assigned to the tool, not a tracked
+  position (Salem's decision, 2026-12-11). It no longer reads the receivers' positions, room plans
+  or beacon links, and the rules no longer let it. This replaces the place names built from room
+  plans and the `places.json` file, both removed before release.
+- Dashboard: admins assign a tool to a place from the tool's panel ("Kept in"). The list offers the
+  nine fixed places and creates one the first time it is used.
+- AI assistant: Salem's nine place names (middle of the room, four walls, four corners) are built
+  from each room's plan in the database, so no places file is needed and the names follow the
+  receivers if they move. `GP_AI_PLACES` still overrides them (79 service tests).
+- AI assistant, after the second run with the real model: a restart no longer sends answered
+  questions to the model again; the heartbeat says `degraded` when the model is down and the
+  dashboard shows "Model not responding"; a question about a real tool and a missing one answers
+  for the real one; more than three tools gets "ask about up to three" (71 service tests).
+- AI assistant: answers for up to three tools in one question, asks "which one do you mean" when a
+  question fits several tools, and says when a tool is not in the inventory (65 tests). First run
+  with the real model: `docs/research/2026-12-11-ai-service-first-run.md`.
+- Dashboard: an Assistant page. It shows whether the AI on the PC is running (from its heartbeat;
+  "Not running" after 90 seconds of silence) and a private chat where a technician asks where a
+  tool is and reads the answer. 14 new tests (146 in all).
+- AI, stage 2 (service): `ai/service`, the assistant that runs on the PC. It signs in as its own
+  account, keeps a heartbeat in `aiStatus/assistant`, and answers "where is this tool" questions
+  from `aiChats` with one of the fixed place names in `places.json`, never coordinates. The model
+  only picks the tool; code writes the sentence. JSON-lines log. 52 tests with a stand-in model,
+  and one end-to-end run against the emulators. Run guide: `docs/setup/ai-service.md`.
+- The seed creates the assistant's sign-in (`ai-assistant`, no profile); set `SEED_AI_PASSWORD` on
+  a real project.
+- CI: jobs for `ai/service` and `receivers/service` (the receivers service had none).
+- AI, stage 2 (rules): the assistant's own account in the Firestore rules. Fixed uid `ai-assistant`
+  with no profile, so it can read tools, beacons, places, positions and rooms but can't issue, return
+  or edit anything; a heartbeat document `aiStatus/assistant`; private chats
+  `aiChats/{uid}/messages` where people write questions and the assistant writes one answer per
+  question. A collection-group rule and index let the assistant, and nobody else, watch all chats
+  for new questions. 17 new rules and seed tests (361 in all), including the attacks on the new account.
+- Research note `docs/research/2026-12-11-ai-bench-second-run.md`: second bench run on the PC. With a
+  good reference photo the model called 0 of 73 damaged drill photos good (61 of 73 without one);
+  the BCC950 turns through Windows DirectShow relative pan and tilt.
+- AI, stage 1: a bench test kit for the local model (`ai/bench`), to run on the PC before
+  anything is built on Qwen3.8 27B. Five tests with a go or no-go: 100 scripted tool calls, 100
+  second-look choices, two photos in one request, a damage test on our own shelf photos, and
+  time to the first word. Every question and answer is logged. Plus `camera_probe.py`, which
+  reports what the shelf camera's motors, zoom and focus can do from the PC. Tested against a
+  stand-in model server (83 tests, in CI). The damage test can show each photo after a reference
+  photo of the good tool, name what counts as damage, and report per scenario. First run on the
+  PC on 2026-12-11: tool calls, second look, two photos and speed passed; the damage test did
+  not (`docs/research/2026-12-11-ai-bench-first-run.md`).
+  [ADR 0010](docs/adr/0010-local-ai-on-the-pc.md) (proposed), `docs/setup/ai-bench.md`.
 - The boards measure the room themselves. Each receiver also broadcasts as a beacon (major 3,
   minor = its number), so the boards hear each other; the service calibrates the boards once in
   a taped room (`boards` in `rooms.json`) and then, for a room on `"layout": "auto"`, sets its
@@ -114,6 +229,12 @@ on a tool's page the beacon's signal finishes the last metre.
   `tags/{chipId}`, the `nfcTagId` field and the dashboard's chip line.
 
 ### Fixed
+- CI: the Android plugin job could not start (`gradlew` was not marked executable), and the
+  dashboard job failed its dependency audit (`cross-spawn` and `minimatch`, development tools
+  only). `gradlew` is executable now and the dashboard's lock file is updated; no dashboard code
+  changed.
+- Receivers service: lock file updated so its dependency audit passes (`cross-spawn`, a
+  development tool); no service code changed.
 - Phone app: the AR arrow showed pink, because the arrow material the scene points at was
   missing from the project; it is restored. "Tool close" no longer stays on screen after walking
   away from a tool tracked by its beacon.

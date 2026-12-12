@@ -135,6 +135,127 @@ This is what the AR arrows point at.
 | `zone` | string | "Workshop" |
 | `position` | map `{x, y, z}` | Metres, marker space (y up), each within ±1000 |
 
+### `aiStatus/assistant`
+
+The AI assistant's heartbeat (ADR 0010). One document, written only by the assistant's own account
+(fixed uid `ai-assistant`, which has no `users` profile and so can't issue, return or edit a tool).
+That account reads only `equipment` and `locations`: it answers "where is this tool" with the name
+of the tool's `locationId` place and never reads `toolPositions` or `rooms`.
+
+| Field | Type | Notes |
+|---|---|---|
+| `state` | string | `ready`, `busy`, `degraded` (the service runs but the model does not answer) or `stopping` |
+| `model` | string | model name, up to 80 characters |
+| `version` | string | service version, up to 40 characters |
+| `updatedAt` | timestamp | server time of the write |
+
+Any active user reads it. Nobody else writes it, and nobody deletes it.
+
+### `aiReferences/{equipmentId}`
+
+What a tool looks like in good condition and what to do when it is not. One document per tool,
+with the tool's id. Technicians and admins write it; every active person and the assistant read it.
+
+| Field | Type | Notes |
+|---|---|---|
+| `photo` | bytes | JPEG of the tool in good condition, at most 700 KB |
+| `instructions` | string | maintenance instructions shown with a check, up to 1000 characters |
+| `updatedBy`, `updatedByName` | string | who set it |
+| `updatedAt` | timestamp | server time of the write |
+
+### `aiInspections/{inspectionId}`
+
+One maintenance check of one tool. Three writers, each writing only its own part. Nothing here
+changes the tool's `condition`; a technician does that as before. Checks are never deleted.
+
+| Field | Type | Written by | Notes |
+|---|---|---|---|
+| `equipmentId` | string | the person | must be a real tool |
+| `photo` | bytes | the person | JPEG, at most 700 KB |
+| `requestedBy`, `requestedByName` | string | the person | |
+| `createdAt` | timestamp | the person | server time |
+| `state` | string | all | `pending`, then `checked`, then `reviewed` |
+| `verdict` | string | the assistant | `good`, `attention` (a technician should look) or `unsure` |
+| `aiSaw` | string | the assistant | what the model said it saw, up to 500 characters; often wrong in detail |
+| `model` | string | the assistant | model name |
+| `checkedAt` | timestamp | the assistant | server time |
+| `note` | string | a technician | the note that stands, up to 500 characters, editable |
+| `reviewedBy`, `reviewedByName`, `reviewedAt` | | a technician | |
+
+Read by the person who asked, technicians, admins and the assistant.
+
+### `aiChats/{uid}/messages/{messageId}`
+
+One private chat per person. Only that person and the assistant read it; admins do not.
+
+| Field | Type | Notes |
+|---|---|---|
+| `role` | string | `user` for a question, `assistant` for an answer |
+| `text` | string | question up to 500 characters, answer up to 2000 |
+| `replyTo` | string | answers only: the id of the question answered |
+| `createdAt` | timestamp | server time of the write |
+
+A person creates only questions in their own chat. The assistant creates only answers, with the id
+`reply-<question id>`, so each question gets at most one answer and it must be a real question in
+that chat. Messages are never edited or removed.
+
+The assistant finds new questions with one collection-group query on `messages` by `createdAt`
+(index override in `firestore.indexes.json`); the rules allow that query to the assistant only.
+
+### `aiChats/{uid}/live/now`
+
+What the assistant is doing for the question it is on, shown under the waiting question
+([ADR 0011](../adr/0011-conversational-assistant-with-memory.md)). Written only by the assistant;
+read by that person and the assistant.
+
+| Field | Type | Notes |
+|---|---|---|
+| `replyTo` | string | the question it is working on |
+| `step` | string (1 to 120) | "Looking up the Portable Power Drill" |
+| `updatedAt` | timestamp | server time |
+
+### `aiProfiles/{uid}`
+
+How a person wants their assistant (ADR 0011). Written only by that person; read by them and the
+assistant. Deleting it brings back the defaults.
+
+| Field | Type | Notes |
+|---|---|---|
+| `callMe` | string (≤ 40) | what it calls them; `""` for none |
+| `assistantName` | string (≤ 30) | default "Shelfinder" |
+| `style` | `"friendly"` \| `"professional"` \| `"brief"` | |
+| `length` | `"short"` \| `"normal"` \| `"detailed"` | |
+| `language` | `"auto"` \| `"en"` \| `"ar"` | auto: the language of the message |
+| `about` | string (≤ 500) | what it should know about them |
+| `memoryOn` | bool | false: the assistant may not add facts or summaries (enforced by the rules) |
+| `updatedAt` | timestamp | server time |
+
+### `aiMemory/{uid}/facts/{factId}`
+
+One thing the assistant remembers about a person. The person and the assistant read and delete
+them; nobody edits one; admins can't read them.
+
+| Field | Type | Notes |
+|---|---|---|
+| `text` | string (1 to 200) | one short sentence |
+| `source` | `"you"` \| `"ai"` | "you" only from the person, "ai" only from the assistant |
+| `createdAt` | timestamp | server time |
+
+### `aiMemory/{uid}/episodes/{episodeId}`
+
+A summary of one earlier conversation, written once by the assistant after a 30-minute pause
+(id `s-<id of the conversation's last message>`). The person reads and deletes them.
+
+| Field | Type | Notes |
+|---|---|---|
+| `summary` | string (1 to 600) | |
+| `from`, `to` | timestamp | first and last message of that conversation, `from ≤ to` |
+| `messages` | int (1 to 100) | |
+| `createdAt` | timestamp | server time |
+
+The assistant also reads `aiInspections` by `equipmentId` newest first (composite index in
+`firestore.indexes.json`) to tell a tool's latest checks.
+
 ### `trackingLogs/{logId}`
 Append-only history: every issue, return and condition change. Never edited or deleted.
 
@@ -211,6 +332,11 @@ Trying every transition in turn costs more than Firestore's 1000-expression budg
 | Damage report (one per damaged tool) | `conditionNotes` ordered by `createdAt desc`, limit 10 | automatic |
 
 ## Seed data
+
+To add one tool to a database that already has data, use `npm run add-tool -- <equipment id>` in
+`firebase/` (not the seed, which only runs on an empty project). It adds the tool from
+`dummy-data.json` in storage with no history, creates its place if missing, and leaves anything
+that already exists untouched.
 
 [`firebase/seed/dummy-data.json`](../../firebase/seed/dummy-data.json) holds 5 users (one per
 role, a second employee, and a switched-off account for testing lockouts), 4 places and the 5

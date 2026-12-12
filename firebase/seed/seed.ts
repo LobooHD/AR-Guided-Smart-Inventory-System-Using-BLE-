@@ -37,6 +37,9 @@ if (target.kind === "emulator") {
 
 const password = process.env.SEED_PASSWORD ?? (toProduction ? undefined : "Admin1234567");
 if (!password || password.length < 12) fail("SEED_PASSWORD must be set and at least 12 characters long.");
+// The AI assistant's own sign-in. On a real project it is only created when you pick a password.
+const aiPassword = process.env.SEED_AI_PASSWORD ?? (toProduction ? undefined : "Assistant1234567");
+if (aiPassword !== undefined && aiPassword.length < 12) fail("SEED_AI_PASSWORD must be at least 12 characters long.");
 
 const data: SeedData = JSON.parse(readFileSync(new URL("./dummy-data.json", import.meta.url), "utf8"));
 const problems = validateSeed(data);
@@ -73,6 +76,7 @@ async function main(): Promise<void> {
   }
   await seedDatabase(getAuth(), getFirestore(), data, {
     password: password!,
+    aiPassword,
     resetPasswords: !toProduction,
     wipeFirst: target.kind === "emulator" && target.reset,
   });

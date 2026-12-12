@@ -11,5 +11,7 @@ namespace GP.Firebase
         public const string TrackingLogs = "trackingLogs";
         public const string ToolPositions = "toolPositions";
         public const string Rooms = "rooms";
+        public const string AiInspections = "aiInspections";
+        public const string AiReferences = "aiReferences";
     }
 }

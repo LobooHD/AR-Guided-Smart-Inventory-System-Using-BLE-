@@ -45,6 +45,17 @@ service cloud.firestore {
       return isActive() && profile().role in ['technician', 'admin'];
     }
 
+    // The local AI assistant (ADR 0010) signs in as one fixed account. It has no users/{uid}
+    // profile, so it is never "active": every rule written for people refuses it, and it can't
+    // issue, return or edit a tool. It gets only the reads and the ai* writes named below: tools and
+    // the places they are assigned to. It does not read measured positions (Salem, 2026-12-11).
+    // Keep the uid in step with firebase/seed and ai/service.
+    function aiUid() { return 'ai-assistant'; }
+
+    function isAi() {
+      return signedIn() && request.auth.uid == aiUid();
+    }
+
     // ---------- field checks ----------
 
     function isText(value, max) {
@@ -247,7 +258,7 @@ service cloud.firestore {
     }
 
     match /equipment/{equipmentId} {
-      allow read: if isActive();
+      allow read: if isActive() || isAi();
       allow create: if isAdmin() && validEquipment(request.resource.data) && isNewTool(equipmentId);
       // Pick the one transition that matches what changed, then check only that one. Trying every
       // transition in turn costs more than the rules engine's 1000-expression budget, and each
@@ -335,7 +346,7 @@ service cloud.firestore {
     }
 
     match /locations/{locationId} {
-      allow read: if isActive();
+      allow read: if isActive() || isAi();
       allow create, update: if isAdmin() && validLocation(request.resource.data);
       allow delete: if isAdmin();
     }
@@ -355,6 +366,197 @@ service cloud.firestore {
     match /rooms/{roomId} {
       allow read: if isActive();
       allow create, update, delete: if false;
+    }
+
+    // ---------- AI assistant (ADR 0010) ----------
+
+    // The assistant's heartbeat: one document, written only by the assistant, so the dashboard
+    // can say whether it is running. The time is the server's, so a stale one can't look fresh.
+    match /aiStatus/{statusId} {
+      allow read: if isActive();
+      allow create, update: if isAi()
+        && statusId == 'assistant'
+        && hasExactly(request.resource.data, ['state', 'model', 'version', 'updatedAt'])
+        && request.resource.data.state in ['ready', 'busy', 'degraded', 'stopping']
+        && isFilledText(request.resource.data.model, 80)
+        && isFilledText(request.resource.data.version, 40)
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // One private chat per person. A person writes only questions, in their own chat; the
+    // assistant writes only answers, each tied to a question that exists in that chat. Nobody
+    // edits or removes a message, and nobody reads another person's chat, admins included.
+    match /aiChats/{uid}/messages/{messageId} {
+      allow read: if (isActive() && request.auth.uid == uid) || isAi();
+      allow create: if isActive() && request.auth.uid == uid
+          && hasExactly(request.resource.data, ['role', 'text', 'createdAt'])
+          && request.resource.data.role == 'user'
+          && isFilledText(request.resource.data.text, 500)
+          && request.resource.data.createdAt == request.time
+        || isAi()
+          && hasExactly(request.resource.data, ['role', 'text', 'replyTo', 'createdAt'])
+          && request.resource.data.role == 'assistant'
+          && isFilledText(request.resource.data.text, 2000)
+          && request.resource.data.replyTo is string
+          && messageId == 'reply-' + request.resource.data.replyTo
+          && get(/databases/$(database)/documents/aiChats/$(uid)/messages/$(request.resource.data.replyTo)).data.role == 'user'
+          && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // What the assistant is doing for the question it is on ("Looking up the drill"), so the
+    // person sees more than "waiting". One document per chat, written only by the assistant.
+    match /aiChats/{uid}/live/{docId} {
+      allow read: if (isActive() && request.auth.uid == uid) || isAi();
+      allow create, update: if isAi()
+        && docId == 'now'
+        && hasExactly(request.resource.data, ['replyTo', 'step', 'updatedAt'])
+        && isFilledText(request.resource.data.replyTo, 200)
+        && isFilledText(request.resource.data.step, 120)
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // ---------- the assistant's memory (ADR 0011) ----------
+
+    function isOwnerOf(uid) {
+      return isActive() && request.auth.uid == uid;
+    }
+
+    // How a person wants their assistant: its name, what to call them, style, length, language,
+    // what they want it to know, and whether it may remember new things. Only they write it.
+    match /aiProfiles/{uid} {
+      allow read: if isOwnerOf(uid) || isAi();
+      allow create, update: if isOwnerOf(uid)
+        && hasExactly(request.resource.data, ['callMe', 'assistantName', 'style', 'length', 'language', 'about', 'memoryOn', 'updatedAt'])
+        && isText(request.resource.data.callMe, 40)
+        && isText(request.resource.data.assistantName, 30)
+        && request.resource.data.style in ['friendly', 'professional', 'brief']
+        && request.resource.data.length in ['short', 'normal', 'detailed']
+        && request.resource.data.language in ['auto', 'en', 'ar']
+        && isText(request.resource.data.about, 500)
+        && request.resource.data.memoryOn is bool
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isOwnerOf(uid);
+    }
+
+    // The assistant saves nothing new about someone who turned memory off.
+    function memoryOn(uid) {
+      return !exists(/databases/$(database)/documents/aiProfiles/$(uid))
+        || get(/databases/$(database)/documents/aiProfiles/$(uid)).data.memoryOn == true;
+    }
+
+    // What the assistant remembers about one person: short facts it learned or they added. They
+    // see and delete every one; nobody edits one; nobody else, admins included, reads them.
+    match /aiMemory/{uid}/facts/{factId} {
+      allow read: if isOwnerOf(uid) || isAi();
+      allow create: if hasExactly(request.resource.data, ['text', 'source', 'createdAt'])
+        && isFilledText(request.resource.data.text, 200)
+        && request.resource.data.createdAt == request.time
+        && ((isOwnerOf(uid) && request.resource.data.source == 'you')
+          || (isAi() && request.resource.data.source == 'ai' && memoryOn(uid)));
+      allow delete: if isOwnerOf(uid) || isAi();
+      allow update: if false;
+    }
+
+    // Summaries of earlier conversations, written by the assistant once each. The person may delete them.
+    match /aiMemory/{uid}/episodes/{episodeId} {
+      allow read: if isOwnerOf(uid) || isAi();
+      allow create: if isAi() && memoryOn(uid)
+        && hasExactly(request.resource.data, ['summary', 'from', 'to', 'messages', 'createdAt'])
+        && isFilledText(request.resource.data.summary, 600)
+        && request.resource.data.from is timestamp
+        && request.resource.data.to is timestamp
+        && request.resource.data.from <= request.resource.data.to
+        && request.resource.data.messages is int
+        && request.resource.data.messages > 0
+        && request.resource.data.messages <= 100
+        && request.resource.data.createdAt == request.time;
+      allow delete: if isOwnerOf(uid);
+      allow update: if false;
+    }
+
+    // ---------- maintenance checks (ADR 0010) ----------
+
+    // A photo small enough to sit inside a document (the limit is 1 MiB for the whole document).
+    function isPhoto(value) {
+      return value is bytes && value.size() > 0 && value.size() <= 700 * 1024;
+    }
+
+    // What a tool looks like in good condition, and what to do when it is not: one document per
+    // tool, set by a technician or admin. The assistant compares every check photo against it.
+    match /aiReferences/{equipmentId} {
+      allow read: if isActive() || isAi();
+      allow create, update: if isTechnician()
+        && hasExactly(request.resource.data, ['photo', 'instructions', 'updatedBy', 'updatedByName', 'updatedAt'])
+        && isPhoto(request.resource.data.photo)
+        && isText(request.resource.data.instructions, 1000)
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedByName == profile().displayName
+        && request.resource.data.updatedAt == request.time
+        && exists(equipmentPath(equipmentId));
+      allow delete: if isAdmin();
+    }
+
+    // One check of one tool: a person's photo, the assistant's label, and the technician's note.
+    // Each of the three writes only its own part, once the part before it is there:
+    //   pending  -> a person asked, with a photo
+    //   checked  -> the assistant labelled it: good, attention (a technician should look) or unsure
+    //   reviewed -> a technician wrote the note that stands
+    // The assistant's label never changes the tool's condition; a technician does that as before.
+    function inspectionRequest() { return ['equipmentId', 'photo', 'requestedBy', 'requestedByName', 'state', 'createdAt']; }
+    function inspectionResult() { return ['verdict', 'aiSaw', 'model', 'checkedAt']; }
+    function inspectionReview() { return ['note', 'reviewedBy', 'reviewedByName', 'reviewedAt']; }
+
+    match /aiInspections/{inspectionId} {
+      // The person who asked, technicians and admins, and the assistant.
+      allow read: if isTechnician() || isAi()
+        || (isActive() && resource.data.requestedBy == request.auth.uid);
+
+      allow create: if isActive()
+        && hasExactly(request.resource.data, inspectionRequest())
+        && request.resource.data.equipmentId is string
+        && exists(equipmentPath(request.resource.data.equipmentId))
+        && isPhoto(request.resource.data.photo)
+        && request.resource.data.requestedBy == request.auth.uid
+        && request.resource.data.requestedByName == profile().displayName
+        && request.resource.data.state == 'pending'
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if (
+          // The assistant labels a pending check, once.
+          isAi()
+          && resource.data.state == 'pending'
+          && request.resource.data.state == 'checked'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(inspectionResult().concat(['state']))
+          && request.resource.data.keys().hasAll(inspectionResult())
+          && request.resource.data.verdict in ['good', 'attention', 'unsure']
+          && isText(request.resource.data.aiSaw, 500)
+          && isFilledText(request.resource.data.model, 80)
+          && request.resource.data.checkedAt == request.time
+        ) || (
+          // A technician writes or rewrites the note on a check the assistant has labelled.
+          isTechnician()
+          && resource.data.state in ['checked', 'reviewed']
+          && request.resource.data.state == 'reviewed'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(inspectionReview().concat(['state']))
+          && request.resource.data.keys().hasAll(inspectionReview())
+          && isFilledText(request.resource.data.note, 500)
+          && request.resource.data.reviewedBy == request.auth.uid
+          && request.resource.data.reviewedByName == profile().displayName
+          && request.resource.data.reviewedAt == request.time
+        );
+
+      // A check is evidence. It is never removed.
+      allow delete: if false;
+    }
+
+    // The assistant watches for new questions across every chat with one collection-group query.
+    // This grants it nothing beyond the read it already has on each chat, and grants nobody else
+    // anything: the group is named "messages", so the rule is limited to the assistant.
+    match /{path=**}/messages/{messageId} {
+      allow read: if isAi();
     }
   }
 }

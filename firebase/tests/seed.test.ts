@@ -6,8 +6,8 @@ import { assertFails, assertSucceeds, type RulesTestEnvironment } from "@firebas
 import { deleteApp, initializeApp, type App } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
-import { doc, getDoc, serverTimestamp, updateDoc } from "firebase/firestore";
-import { collectionsInUse, seedDatabase } from "../seed/seed-database";
+import { collection, doc, getDoc, getDocs, serverTimestamp, updateDoc } from "firebase/firestore";
+import { AI_ACCOUNT, addTool, collectionsInUse, seedDatabase } from "../seed/seed-database";
 import { resolveSeedTarget } from "../seed/target";
 import type { SeedData } from "../seed/types";
 import { validateSeed } from "../seed/validate";
@@ -146,7 +146,7 @@ describe.runIf(process.env.FIREBASE_AUTH_EMULATOR_HOST)("seeding the emulator", 
     await env.clearFirestore();
     app = initializeApp({ projectId: PROJECT }, "seed-test");
     emptyBefore = await collectionsInUse(db());
-    const options = { password: "test-only-password", resetPasswords: true };
+    const options = { password: "test-only-password", aiPassword: "test-only-ai-password", resetPasswords: true };
     await seedDatabase(getAuth(app), db(), dummy, options);
     // A second run must leave the same data, not duplicates.
     uid = await seedDatabase(getAuth(app), db(), dummy, options);
@@ -160,6 +160,56 @@ describe.runIf(process.env.FIREBASE_AUTH_EMULATOR_HOST)("seeding the emulator", 
   it("sees which collections already hold data, which is what keeps it off a project in use", async () => {
     expect(emptyBefore).toEqual([]);
     expect(await collectionsInUse(db())).toEqual(["users", "equipment", "trackingLogs", "beacons", "locations"]);
+  });
+
+  it("creates the assistant's account with the uid the rules name, and no profile", async () => {
+    const account = await getAuth(app).getUser(AI_ACCOUNT.uid);
+    expect(account.email).toBe(AI_ACCOUNT.email);
+    expect((await db().doc(`users/${AI_ACCOUNT.uid}`).get()).exists).toBe(false);
+    const ai = modular(env.authenticatedContext(AI_ACCOUNT.uid).firestore());
+    await assertSucceeds(getDocs(collection(ai, "equipment")));
+    await assertFails(getDocs(collection(ai, "users")));
+  });
+
+  it("seeds the portable power drill in storage, readable by every role and by the assistant", async () => {
+    const drill = await db().doc("equipment/eq-power-drill").get();
+    expect(drill.data()).toMatchObject({ name: "Portable Power Drill", status: "available", condition: "good", beaconId: "", locationId: "place-middle-of-the-room" });
+    expect((await db().doc("locations/place-middle-of-the-room").get()).get("name")).toBe("middle of the room");
+    await assertSucceeds(getDoc(doc(as("employee1"), "equipment/eq-power-drill")));
+    await assertSucceeds(getDoc(doc(modular(env.authenticatedContext(AI_ACCOUNT.uid).firestore()), "equipment/eq-power-drill")));
+  });
+
+  it("adds one tool to a database in use without touching what exists", async () => {
+    // As on a project seeded before the drill existed: remove it and its place, and change another tool.
+    await db().doc("equipment/eq-power-drill").delete();
+    await db().doc("locations/place-middle-of-the-room").delete();
+    await db().doc("equipment/eq-torque-wrench").update({ name: "Renamed by an admin" });
+    const logsBefore = (await db().collection("trackingLogs").get()).size;
+
+    expect(await addTool(db(), dummy, "eq-power-drill", "add-tool-script")).toEqual({ added: true, placeAdded: true });
+    expect((await db().doc("equipment/eq-power-drill").get()).data()).toMatchObject({ name: "Portable Power Drill", status: "available", holderUid: null, lastLogId: "", updatedBy: "add-tool-script" });
+    expect((await db().doc("equipment/eq-torque-wrench").get()).get("name")).toBe("Renamed by an admin");
+    expect((await db().collection("trackingLogs").get()).size).toBe(logsBefore);
+
+    // A second run, and a run over a tool someone edited, change nothing.
+    await db().doc("equipment/eq-power-drill").update({ condition: "damaged" });
+    await db().doc("locations/place-middle-of-the-room").update({ name: "Edited place" });
+    expect(await addTool(db(), dummy, "eq-power-drill", "add-tool-script")).toEqual({ added: false, placeAdded: false });
+    expect((await db().doc("equipment/eq-power-drill").get()).get("condition")).toBe("damaged");
+    expect((await db().doc("locations/place-middle-of-the-room").get()).get("name")).toBe("Edited place");
+
+    // What it wrote is a tool the rules accept: an employee can take it once it is good again.
+    await db().doc("equipment/eq-power-drill").update({ condition: "good" });
+    await db().doc("locations/place-middle-of-the-room").update({ name: "middle of the room" });
+  });
+
+  it("refuses a tool that is not in the data file, is issued, or whose beacon is taken", async () => {
+    await expect(addTool(db(), dummy, "eq-nope", "x")).rejects.toThrow("not in the data file");
+    const issued = { ...dummy, equipment: [...dummy.equipment, { ...dummy.equipment.find((e) => e.id === "eq-power-drill")!, id: "eq-new-issued", issuedTo: "employee1" }] };
+    await expect(addTool(db(), issued, "eq-new-issued", "x")).rejects.toThrow("only a tool in storage");
+    const taken = { ...dummy, equipment: [...dummy.equipment, { ...dummy.equipment.find((e) => e.id === "eq-torque-wrench")!, id: "eq-clone" }] };
+    await expect(addTool(db(), taken, "eq-clone", "x")).rejects.toThrow("already belongs to 'eq-torque-wrench'");
+    expect((await db().doc("equipment/eq-clone").get()).exists).toBe(false);
   });
 
   it("writes each note and log once, even when run twice", async () => {
@@ -193,15 +243,15 @@ describe.runIf(process.env.FIREBASE_AUTH_EMULATOR_HOST)("seeding the emulator", 
   });
 
   it("links every beacon to its tool", async () => {
-    for (const item of dummy.equipment) {
+    for (const item of dummy.equipment.filter((e) => e.beaconId !== "")) {
       const link = await db().doc(`beacons/${item.beaconId}`).get();
       expect(link.get("equipmentId")).toBe(item.id);
     }
   });
 
-  it("gives each tool its own beacon, minors 1 to 5 under the project UUID", async () => {
+  it("gives each tool its own beacon, minors 1 to 5 under the project UUID; the drill has none yet", async () => {
     const beacons = await Promise.all(dummy.equipment.map(async (item) => (await db().doc(`equipment/${item.id}`).get()).get("beaconId")));
-    expect(beacons).toEqual([1, 2, 3, 4, 5].map((minor) => `9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:1:${minor}`));
+    expect(beacons).toEqual([...[1, 2, 3, 4, 5].map((minor) => `9DD3C467-8A71-4F61-9CCE-B5F011ACA86C:1:${minor}`), ""]);
   });
 
   it("lets the holder return a seeded tool and someone else issue a free one", async () => {
