@@ -11,6 +11,11 @@ const reply = (calls: { name: string; arguments: string }[], text = ""): ChatAns
 const call = (id: unknown, name = "where_is") => ({ name, arguments: JSON.stringify({ equipmentId: id }) });
 
 describe("requestFor", () => {
+  it("puts the last messages of the chat before the question, so a follow-up makes sense", () => {
+    const history = Array.from({ length: 8 }, (_, i) => ({ role: (i % 2 ? "assistant" : "user") as "user" | "assistant", text: `m${i}` }));
+    const request = requestFor("the drill", tools, history);
+    expect(request.messages.slice(1).map((m) => m.content)).toEqual(["m2", "m3", "m4", "m5", "m6", "m7", "the drill"]);
+  });
   it("lists every tool and closes the argument to real ids", () => {
     const request = requestFor("Where is it?", tools);
     expect(request.messages[0]?.content).toContain("eq-1: Torque Wrench\neq-2: Pipe Wrench");
@@ -43,12 +48,13 @@ describe("choiceFrom", () => {
     expect(choiceFrom(reply([missing, call("eq-1"), missing]), tools)).toMatchObject({ kind: "tools", someMissing: true });
     expect(choiceFrom(reply([call("eq-9"), missing]), tools)).toEqual({ kind: "none" });
   });
-  it("takes a which_tool call naming two to four real tools", () => {
+  it("takes a which_tool call naming two to eight real tools", () => {
     const choice = choiceFrom(reply([which(["eq-1", "eq-2"])]), tools);
     expect(choice.kind === "which" && choice.tools.map((t) => t.id)).toEqual(["eq-1", "eq-2"]);
-    const many = [1, 2, 3, 4, 5].map((n) => tool({ id: `t${n}`, name: `T${n}` }));
-    expect(choiceFrom(reply([which(["t1", "t2", "t3", "t4"])]), many).kind).toBe("which");
-    expect(choiceFrom(reply([which(["t1", "t2", "t3", "t4", "t5"])]), many).kind).toBe("none");
+    const many = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => tool({ id: `t${n}`, name: `T${n}` }));
+    const ids = (n: number) => many.slice(0, n).map((t) => t.id);
+    expect(choiceFrom(reply([which(ids(8))]), many).kind).toBe("which");
+    expect(choiceFrom(reply([which(ids(9))]), many).kind).toBe("none");
   });
   it("takes not_in_inventory, with or without arguments", () => {
     expect(choiceFrom(reply([{ name: "not_in_inventory", arguments: "{}" }]), tools)).toEqual({ kind: "not-in-inventory" });
@@ -83,7 +89,7 @@ describe("whichSentence", () => {
 
 describe("sentenceFor", () => {
   it("gives the tool's assigned place word for word", () => {
-    expect(sentenceFor(tool())).toBe("The Torque Wrench is kept here: in the corner by receiver 4. Use the AR view to find the exact spot.");
+    expect(sentenceFor(tool())).toBe("The Torque Wrench is kept here: in the corner by receiver 4.");
     expect(sentenceFor(tool({ place: "middle of the room" }))).toContain("is kept here: middle of the room.");
   });
   it("adds who holds an issued tool", () => {
@@ -107,6 +113,16 @@ describe("answerQuestion", () => {
     const d = deps(async () => reply([], "The wrench is in the car park."));
     expect(await answerQuestion("Tell me a joke", tools, d)).toBe(Replies.notUnderstood);
     expect(d.log.lines[0]).toMatchObject({ choice: "none", tools: [], calls: 0 });
+  });
+  it("replies to small talk in the model's words, but never with a tool or place in it", async () => {
+    const says = (text: string) => deps(async () => ({ ...reply([]), text }));
+    expect(await answerQuestion("thank you", tools, says("You're welcome! Ask me any time where a tool is kept."))).toBe("You're welcome! Ask me any time where a tool is kept.");
+    expect(await answerQuestion("hi", tools, says("<think>greeting</think>Hello! How can I help?"))).toBe("Hello! How can I help?");
+    expect(await answerQuestion("thanks", tools, says("No problem, the wrench is in the corner."))).toBe(Replies.notUnderstood);
+    expect(await answerQuestion("ok", tools, says("The Torque Wrench is on the shelf."))).toBe(Replies.notUnderstood);
+    expect(await answerQuestion("ok", tools, says("It's located over there."))).toBe(Replies.notUnderstood);
+    expect(await answerQuestion("ok", tools, says("x".repeat(301)))).toBe(Replies.notUnderstood);
+    expect(await answerQuestion("ok", tools, says("NONE"))).toBe(Replies.notUnderstood);
   });
   it("answers for each tool asked about, one line each", async () => {
     const d = deps(async () => reply([call("eq-1"), call("eq-2")]));

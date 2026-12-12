@@ -1,7 +1,9 @@
-// Answers one chat question. The model's only job is to pick which tool the question is about
-// (or that it is about none); every word of the answer about a tool comes from the templates
-// here, filled from the database. So the model can't invent a place, a holder or a condition.
-// The place is the one assigned to the tool in the inventory, not a measured position.
+// Answers one chat message. For anything about a tool, the model only picks which tool the
+// question is about; every word of that answer comes from the templates here, filled from the
+// database, so the model can't invent a place, a holder or a condition. The place is the one
+// assigned to the tool in the inventory, not a measured position.
+// For everything else (thanks, greetings, "what can you do") the model replies in its own words,
+// and that reply is only used if it says nothing about any tool or place (smallTalkFrom).
 
 import type { ChatAnswer, ChatRequest } from "./llm.ts";
 import type { Logger } from "./log.ts";
@@ -17,6 +19,14 @@ export type ToolRecord = {
 
 export type Ask = (request: ChatRequest) => Promise<ChatAnswer>;
 
+/** An earlier message in the same chat, oldest first, so follow-ups like "the drill" make sense. */
+export type Turn = { role: "user" | "assistant"; text: string };
+
+/** How many earlier messages go with a question. */
+export const HistoryTurns = 6;
+/** The longest small-talk reply used as it is. */
+export const MaxSmallTalk = 300;
+
 export const Replies = {
   notUnderstood: "I can tell you where a tool is kept. Ask me, for example, \"Where is the torque wrench?\"",
   notInInventory: "That tool isn't in the inventory. Check the equipment list for the tools I can find.",
@@ -28,6 +38,8 @@ export const Replies = {
 
 /** The most tools one answer covers; a longer question is asked again in parts. */
 export const MaxTools = 3;
+/** The most tools a "which one do you mean" question lists. */
+export const MaxChoices = 8;
 
 const System = [
   "You help technicians find tools in a workshop inventory. You only choose a function; you never state a location yourself.",
@@ -36,24 +48,27 @@ const System = [
   "If the question could mean more than one tool in the list and does not say which (for example \"the wrench\" when there are two wrenches), call which_tool with the ids it could mean.",
   "If the user asks where a tool is but no tool in the list matches it, call not_in_inventory. If some tools asked about are in the list and some are not, call where_is for the ones in the list and also call not_in_inventory once.",
   "Requests to issue, return, mark, order or change a tool, and questions about which tools exist, are not location questions.",
-  "If the question is about anything else, call no function and answer with the single word NONE.",
+  "Earlier messages of the conversation come first; use them to understand a short follow-up such as \"the drill\" or \"that one\" after you asked which tool was meant.",
+  "If the message is not about finding a tool (thanks, a greeting, yes or no, a question about what you can do), call no function and reply in one or two short, friendly sentences in the user's language.",
+  "In such a reply never say where any tool is, who has it or what condition it is in, and never name a tool; offer to tell them where a tool is kept when it fits.",
 ].join(" ");
 
 function fn(name: string, description: string, properties: Record<string, unknown>, required: string[]) {
   return { type: "function", function: { name, description, parameters: { type: "object", properties, required, additionalProperties: false } } };
 }
 
-export function requestFor(question: string, tools: readonly ToolRecord[]): ChatRequest {
+export function requestFor(question: string, tools: readonly ToolRecord[], history: readonly Turn[] = []): ChatRequest {
   const list = tools.map((t) => `${t.id}: ${t.name}`).join("\n");
   const id = { type: "string", enum: tools.map((t) => t.id) };
   return {
     messages: [
       { role: "system", content: `${System}\n\nTools:\n${list}` },
+      ...history.slice(-HistoryTurns).map((t) => ({ role: t.role, content: t.text })),
       { role: "user", content: question },
     ],
     tools: [
       fn("where_is", "Say where one tool is kept, as the place assigned to it.", { equipmentId: id }, ["equipmentId"]),
-      fn("which_tool", "Ask the user which of several tools they mean.", { equipmentIds: { type: "array", items: id, minItems: 2, maxItems: 4 } }, ["equipmentIds"]),
+      fn("which_tool", "Ask the user which of several tools they mean.", { equipmentIds: { type: "array", items: id, minItems: 2, maxItems: MaxChoices } }, ["equipmentIds"]),
       fn("not_in_inventory", "Tell the user the tool they asked about is not in the inventory.", {}, []),
     ],
     maxTokens: 300,
@@ -65,6 +80,7 @@ export type Choice =
   | { kind: "too-many" }
   | { kind: "which"; tools: ToolRecord[] }
   | { kind: "not-in-inventory" }
+  | { kind: "talk"; text: string }
   | { kind: "none" };
 
 function args(call: { arguments: string }): Record<string, unknown> | null {
@@ -85,7 +101,10 @@ export function choiceFrom(answer: ChatAnswer, tools: readonly ToolRecord[]): Ch
   const calls = answer.toolCalls;
   const find = (id: unknown) => tools.find((t) => t.id === id);
   const first = calls[0];
-  if (!first) return none;
+  if (!first) {
+    const text = smallTalkFrom(answer.text, tools);
+    return text ? { kind: "talk", text } : none;
+  }
   const lookups = calls.filter((c) => c.name === "where_is");
   const missing = calls.filter((c) => c.name === "not_in_inventory");
   if (lookups.length > 0 && lookups.length + missing.length === calls.length) {
@@ -103,10 +122,31 @@ export function choiceFrom(answer: ChatAnswer, tools: readonly ToolRecord[]): Ch
     const ids = args(first)?.equipmentIds;
     if (!Array.isArray(ids)) return none;
     const found = [...new Set(ids.map(find))];
-    if (found.some((t) => !t) || found.length < 2 || found.length > 4) return none;
+    if (found.some((t) => !t) || found.length < 2 || found.length > MaxChoices) return none;
     return { kind: "which", tools: found as ToolRecord[] };
   }
   return none;
+}
+
+/** Words in tool and place names that say nothing about a particular tool or place. */
+const CommonWords = new Set(["tool", "tools", "portable", "field", "room", "with", "from", "between", "receiver", "inch", "small", "large", "heavy", "digital"]);
+
+/**
+ * The model's own reply to small talk, or null when it can't be used as it is: empty, too long, or
+ * mentioning any tool or place (that answer must come from the templates, never from the model).
+ */
+export function smallTalkFrom(raw: string, tools: readonly ToolRecord[]): string | null {
+  const text = raw.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+  if (text === "" || text.length > MaxSmallTalk || /^none\.?$/i.test(text)) return null;
+  const lower = text.toLowerCase();
+  const named = (value: string | null) => value !== null && value.trim().length >= 3 && lower.includes(value.trim().toLowerCase());
+  if (tools.some((t) => named(t.name) || named(t.place) || named(t.id))) return null;
+  // Any telling word of a tool's name ("drill", "wrench") or a place's name ("corner") counts too.
+  const words = new Set(tools.flatMap((t) => `${t.name} ${t.place ?? ""}`.toLowerCase().match(/[a-z0-9]{4,}/g) ?? []).filter((w) => !CommonWords.has(w)));
+  if ((lower.match(/[a-z0-9]{4,}/g) ?? []).some((w) => words.has(w) || words.has(w.replace(/e?s$/, "")))) return null;
+  // Words that would mean it is answering a location question in its own words.
+  if (/\b(located|stored|shelf|cabinet|issued to)\b/i.test(text)) return null;
+  return text;
 }
 
 /** "A, B or C", from the inventory's own names. */
@@ -122,18 +162,16 @@ export function whichSentence(tools: readonly ToolRecord[]): string {
 export function sentenceFor(tool: ToolRecord): string {
   const held = tool.status === "issued" ? ` It is issued to ${tool.holderName ?? "someone"} right now.` : "";
   if (!tool.place) return `The ${tool.name} has no place set yet.${held}`;
-  // Someone has an issued tool with them, so there is no spot to walk to.
-  const hint = tool.status === "issued" ? "" : " Use the AR view to find the exact spot.";
-  return `The ${tool.name} is kept here: ${tool.place}.${held}${hint}`;
+  return `The ${tool.name} is kept here: ${tool.place}.${held}`;
 }
 
 export type AnswerDeps = { ask: Ask; log: Logger };
 
-export async function answerQuestion(question: string, tools: readonly ToolRecord[], deps: AnswerDeps): Promise<string> {
+export async function answerQuestion(question: string, tools: readonly ToolRecord[], deps: AnswerDeps, history: readonly Turn[] = []): Promise<string> {
   if (tools.length === 0) return Replies.noTools;
   let answer: ChatAnswer;
   try {
-    answer = await deps.ask(requestFor(question, tools));
+    answer = await deps.ask(requestFor(question, tools, history));
   } catch (error) {
     deps.log.event("model-error", { error: String(error) });
     return Replies.modelDown;
@@ -154,6 +192,8 @@ export async function answerQuestion(question: string, tools: readonly ToolRecor
       return whichSentence(choice.tools);
     case "not-in-inventory":
       return Replies.notInInventory;
+    case "talk":
+      return choice.text;
     case "none":
       return Replies.notUnderstood;
   }

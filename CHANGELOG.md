@@ -16,6 +16,12 @@ on a tool's page the beacon's signal finishes the last metre.
 (supersedes ADR 0002).
 
 ### Added
+- AI assistant chat feels like a conversation (Salem, 2026-12-12: "this is not a real convo"): the
+  last six messages of the chat go with each question, so "the drill" after "which one do you
+  mean?" works; thanks, greetings and "what can you do" get a short reply in the model's own words,
+  used only if it names no tool, place or location word (otherwise the old help line); "which one"
+  lists up to eight tools; the "Use the AR view" hint is gone while the receivers are off. Tool
+  answers still come only from the templates (74 service tests).
 - `npm run add-tool:signed-in -- eq-power-drill` (in `firebase/`): adds one tool from the data file
   to a real project by signing in as an admin (email and password typed in the terminal, nothing
   stored), for a PC with no service account. The rules check the write; a tool or place that exists

@@ -53,7 +53,7 @@ describe("service loop", () => {
     const s = setup();
     s.service.submit(q("q1"));
     await s.service.idle();
-    expect(s.replies).toEqual([{ key: "u1/q1", text: "The Wrench is kept here: middle of the room. Use the AR view to find the exact spot." }]);
+    expect(s.replies).toEqual([{ key: "u1/q1", text: "The Wrench is kept here: middle of the room." }]);
     expect(s.beats).toEqual(["busy", "ready"]);
     expect(s.log.lines.map((l) => l.kind)).toEqual(["question", "model-choice", "answered"]);
   });

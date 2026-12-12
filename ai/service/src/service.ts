@@ -2,7 +2,7 @@
 // once, and keep the heartbeat fresh. All database access goes through Store, so the loop is
 // tested without Firebase.
 
-import { type Ask, type ToolRecord, answerQuestion } from "./answer.ts";
+import { type Ask, type ToolRecord, type Turn, answerQuestion } from "./answer.ts";
 import { type CheckPhotos, type Label, inspect } from "./inspect.ts";
 import type { Logger } from "./log.ts";
 
@@ -17,6 +17,8 @@ export type Store = {
   /** Writes the one answer to a question. Resolves false if it was already answered. */
   reply(question: Question, text: string): Promise<boolean>;
   heartbeat(state: State): Promise<void>;
+  /** The messages before this question in the same chat, oldest first. Optional: [] when it fails. */
+  history?(question: Question): Promise<Turn[]>;
   /** The photos of a maintenance check that still waits for its label; null when it is gone or already labelled. */
   check(id: string): Promise<CheckPhotos | null>;
   /** Writes the label of a check, once. */
@@ -61,7 +63,8 @@ export function createService(deps: ServiceDeps) {
         deps.log.event("already-answered", { question: question.id });
         return;
       }
-      const text = await answerQuestion(question.text, await deps.store.tools(), { ask: deps.ask, log: deps.log });
+      const history = deps.store.history ? await deps.store.history(question).catch(() => []) : [];
+      const text = await answerQuestion(question.text, await deps.store.tools(), { ask: deps.ask, log: deps.log }, history);
       const written = await deps.store.reply(question, text);
       deps.log.event(written ? "answered" : "already-answered", { question: question.id, ms: deps.now() - started, chars: text.length });
     } catch (error) {

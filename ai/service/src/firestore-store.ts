@@ -6,9 +6,9 @@ import { initializeApp } from "firebase/app";
 import { connectAuthEmulator, getAuth, signInWithEmailAndPassword } from "firebase/auth";
 import {
   Bytes, Timestamp, collection, collectionGroup, connectFirestoreEmulator, doc, getDoc, getDocs, getFirestore,
-  onSnapshot, query, serverTimestamp, setDoc, updateDoc, where,
+  limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where,
 } from "firebase/firestore";
-import type { ToolRecord } from "./answer.ts";
+import { HistoryTurns, type ToolRecord, type Turn } from "./answer.ts";
 import { AiUid, type ServiceConfig, Version } from "./config.ts";
 import type { Question, State, Store } from "./service.ts";
 
@@ -69,6 +69,17 @@ export async function connect(config: ServiceConfig): Promise<{
       if ((await getDoc(ref)).exists()) return false;
       await setDoc(ref, { role: "assistant", text, replyTo: question.id, createdAt: serverTimestamp() });
       return true;
+    },
+    async history(question) {
+      // The latest messages of this chat; the ones before the question, oldest first.
+      const recent = await getDocs(query(collection(db, "aiChats", question.uid, "messages"), orderBy("createdAt", "desc"), limit(HistoryTurns * 2 + 2)));
+      const docs = recent.docs.map((d) => ({ id: d.id, data: d.data() })).reverse();
+      const at = docs.findIndex((d) => d.id === question.id);
+      const before = at >= 0 ? docs.slice(0, at) : docs.filter((d) => d.id !== `reply-${question.id}`);
+      return before
+        .filter((d) => (d.data.role === "user" || d.data.role === "assistant") && typeof d.data.text === "string")
+        .map((d): Turn => ({ role: d.data.role as Turn["role"], text: d.data.text as string }))
+        .slice(-HistoryTurns);
     },
     async heartbeat(state: State) {
       await setDoc(doc(db, "aiStatus", "assistant"), { state, model: config.llm.model, version: Version, updatedAt: serverTimestamp() });
