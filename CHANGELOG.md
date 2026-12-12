@@ -16,6 +16,9 @@ on a tool's page the beacon's signal finishes the last metre.
 (supersedes ADR 0002).
 
 ### Added
+- Research note `docs/research/2026-12-12-drill-photos-and-damage-check.md`: the two drill photo
+  batches (779 photos) and the damage check on the first: 271 of 273 damaged flagged with a
+  reference photo, no good photo flagged; naming the faults made it worse.
 - The Portable Power Drill, the one real tool so far (Salem, 2026-12-11), is in the sample data
   (`eq-power-drill`, in storage, good, kept in "middle of the room", no beacon linked yet) and in
   the phone app's demo data.
