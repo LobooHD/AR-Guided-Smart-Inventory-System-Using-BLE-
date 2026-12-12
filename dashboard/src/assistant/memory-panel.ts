@@ -57,6 +57,8 @@ export function createMemoryPanel(ctx: { me: UserProfile; repo: AssistantRepo; o
     el("div", { class: "memory-actions" }, save, saved),
   );
 
+  let loaded = false;
+  save.disabled = true;
   function fillSettings(): void {
     callMe.value = profile.callMe;
     name.value = profile.assistantName;
@@ -95,7 +97,7 @@ export function createMemoryPanel(ctx: { me: UserProfile; repo: AssistantRepo; o
         saved.textContent = `Not saved. ${friendlyError(error)}`;
       })
       .finally(() => {
-        save.disabled = false;
+        save.disabled = !loaded;
       });
   });
 
@@ -174,11 +176,18 @@ export function createMemoryPanel(ctx: { me: UserProfile; repo: AssistantRepo; o
       ctx.me.displayName,
       (next) => {
         profile = next;
+        // Save only once the real settings arrived: saving the defaults over them would switch
+        // memory back on without the person knowing (review 2026-12-12).
+        loaded = true;
+        save.disabled = false;
         if (!dirty) fillSettings();
         ctx.onName?.(profile.assistantName);
         renderFacts();
       },
-      () => fillSettings(),
+      (error) => {
+        fillSettings();
+        if (!loaded) saved.textContent = `Your settings couldn't be loaded, so they can't be saved right now. ${friendlyError(error)}`;
+      },
     ),
   );
   cleanup.add(ctx.repo.watchFacts(uid, (next) => { facts = next; factsError = null; renderFacts(); }, (error) => { factsError = error; renderFacts(); }));

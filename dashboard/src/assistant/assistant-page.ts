@@ -84,6 +84,8 @@ export function createAssistantPage(ctx: { me: UserProfile; repo: AssistantRepo;
       return;
     }
     const waiting = new Set(unanswered(messages).map((m) => m.id));
+    // Follow new messages only when the person is already at the bottom, not while they read back.
+    const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
     list.replaceChildren(
       ...thread(messages).flatMap((m) => {
         const bubble = el(
@@ -97,8 +99,10 @@ export function createAssistantPage(ctx: { me: UserProfile; repo: AssistantRepo;
         return [bubble, el("p", { class: "chat-waiting muted small" }, step ? `${assistantName}: ${step}...` : `Waiting for ${assistantName}...`)];
       }),
     );
-    list.scrollTop = list.scrollHeight;
+    if (atBottom || !rendered) list.scrollTop = list.scrollHeight;
+    rendered = true;
   }
+  let rendered = false;
 
   form.addEventListener("submit", (event) => {
     event.preventDefault();

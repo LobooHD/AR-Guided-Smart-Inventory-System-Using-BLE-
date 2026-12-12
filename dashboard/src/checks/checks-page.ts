@@ -240,13 +240,18 @@ export function createChecksPage(ctx: { me: UserProfile; repo: ChecksRepo; live:
   refForm.addEventListener("submit", (event) => {
     event.preventDefault();
     const file = refFile.files?.[0];
-    const existing = references.get(refTool.value)?.photo ?? null;
-    const wrong = !refTool.value ? "Choose a tool." : !file && !existing ? "Choose a photo." : instructionsProblem(refText.value);
+    // The tool and text as they are now: changing the tool while the photo shrinks must not save it
+    // under the other tool (review 2026-12-12).
+    const tool = refTool.value;
+    const text = refText.value;
+    const existing = references.get(tool)?.photo ?? null;
+    const wrong = !tool ? "Choose a tool." : !file && !existing ? "Choose a photo." : instructionsProblem(text);
     if (wrong) return say(refProblem, wrong, true);
     refSave.disabled = true;
+    refTool.disabled = true;
     say(refProblem, "Saving...", false);
     (file ? shrinkPhoto(file) : Promise.resolve(existing as Uint8Array))
-      .then((bytes) => ctx.repo.setReference(ctx.me, refTool.value, bytes, refText.value))
+      .then((bytes) => ctx.repo.setReference(ctx.me, tool, bytes, text))
       .then(() => {
         refFile.value = "";
         say(refProblem, "Saved.", false);
@@ -254,18 +259,21 @@ export function createChecksPage(ctx: { me: UserProfile; repo: ChecksRepo; live:
       .catch((error: unknown) => say(refProblem, `Not saved. ${error instanceof Error && !("code" in error) ? error.message : friendlyError(error)}`, true))
       .finally(() => {
         refSave.disabled = false;
+        refTool.disabled = false;
       });
   });
 
   checkForm.addEventListener("submit", (event) => {
     event.preventDefault();
     const file = checkFile.files?.[0];
-    if (!checkTool.value) return say(checkProblem, "Choose a tool.", true);
+    const tool = checkTool.value;
+    if (!tool) return say(checkProblem, "Choose a tool.", true);
     if (!file) return say(checkProblem, "Choose a photo.", true);
     checkSend.disabled = true;
+    checkTool.disabled = true;
     say(checkProblem, "Sending...", false);
     shrinkPhoto(file)
-      .then((bytes) => ctx.repo.submitCheck(ctx.me, checkTool.value, bytes))
+      .then((bytes) => ctx.repo.submitCheck(ctx.me, tool, bytes))
       .then(() => {
         checkFile.value = "";
         filter = "all";
@@ -275,6 +283,7 @@ export function createChecksPage(ctx: { me: UserProfile; repo: ChecksRepo; live:
       .catch((error: unknown) => say(checkProblem, `Not sent. ${error instanceof Error && !("code" in error) ? error.message : friendlyError(error)}`, true))
       .finally(() => {
         checkSend.disabled = false;
+        checkTool.disabled = false;
       });
   });
 

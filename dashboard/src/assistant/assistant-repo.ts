@@ -2,9 +2,7 @@
 // chat and what the assistant is doing for it, write a question, and see and change what it
 // remembers about you and how it talks to you. Answers are written only by the assistant's own
 // account on the PC.
-import {
-  addDoc, collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, type Firestore,
-} from "firebase/firestore";
+import { addDoc, collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, type Firestore, limitToLast } from "firebase/firestore";
 import { COLLECTIONS } from "../lib/schema";
 import type { Unsubscribe } from "../lib/types";
 import {
@@ -40,8 +38,9 @@ export function createAssistantRepo(db: Firestore): AssistantRepo {
       return onSnapshot(doc(db, COLLECTIONS.aiStatus, "assistant"), (snap) => onChange(toStatus(snap.data({ serverTimestamps: "estimate" }))), onError);
     },
     watchChat(uid, onChange, onError) {
+      // The latest 200 messages, not the whole history.
       return onSnapshot(
-        chat(uid),
+        query(chat(uid), orderBy("createdAt", "asc"), limitToLast(200)),
         (snap) => onChange(snap.docs.map((s) => toMessage(s.id, s.data())).filter((m): m is ChatMessage => m !== null)),
         onError,
       );
@@ -63,7 +62,8 @@ export function createAssistantRepo(db: Firestore): AssistantRepo {
     },
     watchFacts(uid, onChange, onError) {
       return onSnapshot(
-        query(facts(uid), limit(100)),
+        // Oldest first, like the assistant reads them, so the page shows exactly what it uses.
+        query(facts(uid), orderBy("createdAt", "asc"), limit(100)),
         (snap) => onChange(snap.docs.map((s) => toFact(s.id, s.data({ serverTimestamps: "estimate" }))).filter((f): f is MemoryFact => f !== null)),
         onError,
       );
