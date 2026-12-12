@@ -15,7 +15,7 @@ export function roleLabel(role: Role): string {
 export function actionLabel(action: LogAction | null): string {
   switch (action) {
     case "issue":
-      return "Issued";
+      return "Borrowed";
     case "return":
       return "Returned";
     case "condition":

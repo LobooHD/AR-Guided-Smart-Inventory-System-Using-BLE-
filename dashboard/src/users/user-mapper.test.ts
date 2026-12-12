@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupByColumn, initials, normalizePhone, sortUsers, telHref, toUserRow, visibleRoles } from "./user-mapper";
+import { NO_NAME, groupByColumn, initials, normalizePhone, sortUsers, telHref, toUserRow, visibleRoles } from "./user-mapper";
 
 describe("toUserRow", () => {
   it("maps a profile", () => {
@@ -10,7 +10,7 @@ describe("toUserRow", () => {
 
   it("shows broken profiles instead of hiding them", () => {
     expect(toUserRow("u2", { role: "boss", active: "yes", phone: 5 })).toEqual({
-      uid: "u2", displayName: "(no name)", email: "", employeeId: "", role: null, active: false, phone: "",
+      uid: "u2", displayName: NO_NAME, email: "", employeeId: "", role: null, active: false, phone: "",
     });
   });
 });
@@ -31,9 +31,9 @@ describe("board columns", () => {
     toUserRow("x", { displayName: "Odd", role: "boss" }),
   ];
 
-  it("orders the columns Users, Technicians, Admins", () => {
-    expect(groupByColumn(rows, "admin").map((c) => c.title)).toEqual(["Users", "Technicians", "Admins"]);
-    expect(groupByColumn(rows, "technician").map((c) => c.title)).toEqual(["Users", "Technicians", "Admins"]);
+  it("orders the columns Employees, Technicians, Admins", () => {
+    expect(groupByColumn(rows, "admin").map((c) => c.title)).toEqual(["Employees", "Technicians", "Admins"]);
+    expect(groupByColumn(rows, "technician").map((c) => c.title)).toEqual(["Employees", "Technicians", "Admins"]);
   });
 
   it("never shows admins to an employee", () => {
@@ -79,7 +79,16 @@ describe("initials", () => {
   it("takes the first and last name", () => {
     expect(initials("Field Technician")).toBe("FT");
     expect(initials("Administrator")).toBe("A");
-    expect(initials("(no name)")).toBe("NN");
-    expect(initials("  ")).toBe("?");
+  });
+
+  it("is empty without a name, so the avatar shows the person icon", () => {
+    expect(initials(NO_NAME)).toBe("");
+    expect(initials("  ")).toBe("");
+  });
+
+  it("keeps a letter whole and gives Arabic names one letter", () => {
+    expect(initials("Émile Zola")).toBe("ÉZ");
+    expect(initials("e\u0301mile")).toBe("E\u0301");
+    expect(initials("سالم الحربي")).toBe("س");
   });
 });

@@ -24,9 +24,6 @@ function start(root: HTMLElement, config: DashboardConfig): void {
   const positions = createPositionsRepo(db);
   const assistant = createAssistantRepo(db);
   const checks = createChecksRepo(db);
-  const database = config.emulators
-    ? `Local test emulators (${config.emulators.host}:${config.emulators.firestorePort})`
-    : `Firebase project “${config.firebase.projectId}”`;
   let view = new Cleanup();
   let shown: UserProfile | null = null;
 
@@ -52,7 +49,7 @@ function start(root: HTMLElement, config: DashboardConfig): void {
         ]);
         break;
       case "signedIn":
-        view.add(mountApp(root, { me: state.profile, equipment, users, positions, assistant, checks, database, signOut: () => session.signOut() }));
+        view.add(mountApp(root, { me: state.profile, equipment, users, positions, assistant, checks, signOut: () => session.signOut() }));
         if (!keepsSignedIn()) view.add(startIdleTimer(window, () => void session.signOut(ACCESS_MESSAGES.idle)));
         break;
     }
@@ -64,4 +61,9 @@ if (!root) throw new Error("index.html is missing #app");
 
 const result = resolveConfig(import.meta.env, location.hostname);
 if (result.ok) start(root, result.config);
-else renderProblem(root, "The dashboard can't start", result.problem);
+else {
+  // The setup detail (which variable, which file) is for whoever deploys the dashboard, not for the
+  // person looking at it: it goes to the console only.
+  console.error(`Shelfinder setup: ${result.problem}`);
+  renderProblem(root, "Shelfinder isn't available right now", "Contact your administrator.");
+}

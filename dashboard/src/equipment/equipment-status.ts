@@ -1,24 +1,21 @@
-// The one place that decides which status tab a tool belongs to, so the Equipment tabs, the
-// top-bar counts and the Dashboard cards can never disagree. Pure, so every rule is unit tested.
+// The one place that decides which status tab a tool belongs to, so the Tools tabs and the
+// Dashboard cards can never disagree. Pure, so every rule is unit tested.
 //
-// Four things are kept apart, because each comes from a different field and none overrides another:
+// Three things are kept apart, because each comes from a different field and none overrides another:
 //   usage        — in use when someone has borrowed it (status "issued", which always has a holder)
 //   condition    — "good" or "damaged"; only a technician or admin can change it (firestore.rules)
 //   availability — can be borrowed now: in storage AND good. A damaged tool on the shelf is not
-//   beacon       — online / offline / unknown. Nothing records beacon sightings yet (the phone app
-//                  scans locally and never writes them), so every tool is "unknown" today
-// So a borrowed tool reported damaged is both Active and Maintenance, and every tool is in All.
+// So a borrowed tool reported damaged is both In use and Repair, and every tool is in All.
+// The tab ids stay as they were, so saved links (#/equipment?tab=idle) keep working.
 import type { Equipment } from "../lib/types";
 
-export type StatusTab = "all" | "active" | "idle" | "maintenance" | "offline";
-export type BeaconState = "online" | "offline" | "unknown";
+export type StatusTab = "all" | "active" | "idle" | "maintenance";
 
-export const STATUS_TABS: readonly { id: StatusTab; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "active", label: "Active" },
-  { id: "idle", label: "Idle" },
-  { id: "maintenance", label: "Maintenance" },
-  { id: "offline", label: "Offline" },
+export const STATUS_TABS: readonly { id: StatusTab; label: string; empty: string }[] = [
+  { id: "all", label: "All", empty: "No tools yet." },
+  { id: "active", label: "In use", empty: "Nothing is in use." },
+  { id: "idle", label: "Available", empty: "Nothing available right now." },
+  { id: "maintenance", label: "Repair", empty: "Nothing needs repair." },
 ];
 
 export const isStatusTab = (value: unknown): value is StatusTab => STATUS_TABS.some((t) => t.id === value);
@@ -27,15 +24,6 @@ export const isInUse = (item: Equipment): boolean => item.status === "issued";
 export const isDamaged = (item: Equipment): boolean => item.condition === "damaged";
 /** In storage and in working order, so the borrowing rules would let someone take it. */
 export const isAvailable = (item: Equipment): boolean => !isInUse(item) && !isDamaged(item);
-
-/**
- * The beacon's last known state. No collection stores beacon sightings, so this is "unknown" for
- * every tool: the dashboard reports that honestly instead of guessing "offline".
- */
-export const beaconState = (item: Equipment): BeaconState => {
-  void item;
-  return "unknown";
-};
 
 export function inTab(item: Equipment, tab: StatusTab): boolean {
   switch (tab) {
@@ -47,24 +35,14 @@ export function inTab(item: Equipment, tab: StatusTab): boolean {
       return isAvailable(item);
     case "maintenance":
       return isDamaged(item);
-    case "offline":
-      return beaconState(item) === "offline";
   }
 }
 
-/** Tab counts. Offline is null while no tool has a known beacon state: "not available", not zero. */
-export type TabCounts = Record<StatusTab, number | null>;
+export type TabCounts = Record<StatusTab, number>;
 
 export function countTabs(items: readonly Equipment[]): TabCounts {
   const count = (tab: StatusTab) => items.filter((i) => inTab(i, tab)).length;
-  const beaconKnown = items.some((i) => beaconState(i) !== "unknown");
-  return {
-    all: items.length,
-    active: count("active"),
-    idle: count("idle"),
-    maintenance: count("maintenance"),
-    offline: beaconKnown ? count("offline") : null,
-  };
+  return { all: items.length, active: count("active"), idle: count("idle"), maintenance: count("maintenance") };
 }
 
 // Case- and accent-insensitive, so "torque" finds "Torque" and "Ali" finds "Alí".

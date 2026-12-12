@@ -4,36 +4,36 @@ import { friendlyLoadError, isAccessRevoked } from "../lib/errors";
 import { icon, type IconName } from "../lib/icons";
 import { roleLabel } from "../lib/format";
 import type { Role } from "../lib/types";
-import { initials } from "../users/user-mapper";
+import { NO_NAME, initials } from "../users/user-mapper";
 
 export type Tone = "green" | "amber" | "red" | "blue" | "violet" | "gray";
 
 export const badge = (text: string, tone: Tone, iconName?: IconName): HTMLSpanElement =>
   el("span", { class: `badge tone-${tone}` }, iconName ? icon(iconName, "icon icon-xs") : null, text);
 
-/** A small grey label with a value, like the ID chips in the reference design. */
-export const chip = (text: string, title?: string): HTMLSpanElement => el("span", { class: "chip-id", title }, text);
-
-export function pageHeader(title: string, subtitle: string, ...aside: (Node | null)[]): HTMLElement {
+/** The page title, at most one line under it (only the Dashboard uses one), and controls on the right. */
+export function pageHeader(title: string, subtitle = "", ...aside: (Node | null)[]): HTMLElement {
   return el(
     "header",
     { class: "page-header" },
-    el("div", {}, el("h1", { tabindex: "-1" }, title), el("p", { class: "muted" }, subtitle)),
+    el("div", {}, el("h1", { tabindex: "-1" }, title), subtitle ? el("p", { class: "muted" }, subtitle) : null),
     aside.length ? el("div", { class: "page-header-aside" }, ...aside) : null,
   );
 }
 
-export function today(): string {
-  return new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+/** "Saturday 12 December". */
+export function today(date = new Date()): string {
+  return date.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }).replace(",", "");
 }
 
-export function emptyState(iconName: IconName, title: string, text: string, ...actions: Node[]): HTMLElement {
+/** An empty list: an icon, a title, and a line under it only when the title alone isn't enough. */
+export function emptyState(iconName: IconName, title: string, text = "", ...actions: Node[]): HTMLElement {
   return el(
     "div",
     { class: "empty-state" },
     el("span", { class: "empty-icon" }, icon(iconName)),
     el("p", { class: "empty-title" }, title),
-    el("p", { class: "muted" }, text),
+    text ? el("p", { class: "muted" }, text) : null,
     actions.length ? el("div", { class: "actions" }, ...actions) : null,
   );
 }
@@ -51,22 +51,23 @@ export function errorState(what: string, error: unknown, retry?: () => void): HT
     "div",
     { class: "empty-state is-error", role: "alert" },
     el("span", { class: "empty-icon" }, icon(denied ? "info" : "alert")),
-    el("p", { class: "empty-title" }, denied ? `You can't see ${what}` : `Couldn't load ${what}`),
-    el(
-      "p",
-      { class: "muted" },
-      denied
-        ? "Your account doesn't have access to this. If your role just changed, sign out and in again."
-        : friendlyLoadError(error),
-    ),
+    el("p", { class: "empty-title" }, denied ? "No access" : `Couldn't load ${what}`),
+    el("p", { class: "muted" }, denied ? "You don't have access. If your role just changed, sign in again." : friendlyLoadError(error)),
     button ? el("div", { class: "actions" }, button) : null,
   );
 }
 
 const ROLE_TONE: Record<Role, Tone> = { employee: "blue", technician: "violet", admin: "amber" };
 
+/** Initials in a circle; the person icon when there is no name to take them from. */
 export function avatar(name: string, role: Role | null, size: "sm" | "md" = "md"): HTMLElement {
-  return el("span", { class: `avatar avatar-${size} tone-${role ? ROLE_TONE[role] : "gray"}`, "aria-hidden": "true" }, initials(name));
+  const letters = initials(name);
+  return el("span", { class: `avatar avatar-${size} tone-${role ? ROLE_TONE[role] : "gray"}`, "aria-hidden": "true" }, letters || icon("user", "icon icon-sm"));
+}
+
+/** A person's name; "No name" is shown muted, so it doesn't read as someone called that. */
+export function personName(name: string): HTMLElement {
+  return name === NO_NAME ? el("span", { class: "muted" }, name) : el("bdi", {}, name);
 }
 
 export const roleBadge = (role: Role | null): HTMLSpanElement => badge(role ? roleLabel(role) : "Unknown role", role ? ROLE_TONE[role] : "gray");

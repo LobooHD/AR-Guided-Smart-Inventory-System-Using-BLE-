@@ -11,6 +11,12 @@ import type { PositionsRepo } from "../tracking/positions-repo";
 import type { UserRow } from "../users/user-mapper";
 import type { UsersRepo } from "../users/users-repo";
 
+/** Runs `run` before the next paint; outside a browser (tests), after the current task. */
+export const nextFrame = (run: () => void): void => {
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => run());
+  else queueMicrotask(run);
+};
+
 /** A lookup that is still loading, failed, or has its answer (which may be "not recorded"). */
 export type Lookup<T> = { state: "loading" } | { state: "error"; error: unknown } | { state: "done"; value: T };
 
@@ -97,10 +103,12 @@ export function createLiveData(me: UserProfile, repos: { equipment: EquipmentRep
   let pending = false;
   let destroyed = false;
 
+  // Many answers can land in one frame (a list, then a lookup per tool): the pages redraw once per
+  // frame at most, not once per answer.
   function changed(): void {
     if (pending || destroyed) return;
     pending = true;
-    queueMicrotask(() => {
+    nextFrame(() => {
       pending = false;
       if (destroyed) return;
       for (const listener of listeners) listener();

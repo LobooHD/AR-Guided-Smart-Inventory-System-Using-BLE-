@@ -86,10 +86,18 @@ export function newestFirst(checks: readonly Check[]): Check[] {
 }
 
 export function labelOf(c: Check): { text: string; tone: "green" | "amber" | "red" | "gray" } {
-  if (c.state === "pending" || c.verdict === null) return { text: "Waiting for the assistant", tone: "gray" };
+  if (c.state === "pending" || c.verdict === null) return { text: "Waiting", tone: "gray" };
   if (c.verdict === "good") return { text: "Looks good", tone: "green" };
   if (c.verdict === "attention") return { text: "Needs a look", tone: "red" };
   return { text: "Not sure", tone: "amber" };
+}
+
+/** The assistant's finding in one line, or "" while it hasn't looked yet. */
+export function findingOf(c: Check): string {
+  if (c.state === "pending" || c.verdict === null) return "";
+  if (c.verdict === "good") return "Matches the reference photo.";
+  const saw = c.aiSaw.replace(/\s+/g, " ").trim();
+  return saw || (c.verdict === "unsure" ? "Couldn't compare with the reference photo." : "Looks different from the reference photo.");
 }
 
 /** Checks that need review now and were not in the last list seen: the ones to alert about. */

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { LIVE_STALE_MS, type ChatMessage } from "./assistant-model";
 import {
-  LEGACY_TITLE, NEW_CHAT_TITLE, QUESTION_EXPIRES_MS, TITLE_CUT, conversations, dayGroup, greeting, greetingFor, groupByDay, makeTitle, placeholderFor,
-  questionFor, suggestionsFor, titleProblem, toConversation, waitState, type ConversationDoc,
+  LEGACY_TITLE, NEW_CHAT_TITLE, QUESTION_EXPIRES_MS, TIME_GAP_MS, TITLE_CUT, conversations, dayGroup, enterSends, exactTime, greeting, greetingFor, groupByDay,
+  makeTitle, needsTimeLine, placeholderFor, questionFor, suggestionsFor, textDirection, timeLineLabel, titleProblem, toConversation, waitState, type ConversationDoc,
 } from "./chat-model";
 
 const at = (ms: number) => new Date(ms);
@@ -148,14 +148,82 @@ describe("the empty chat", () => {
     expect(greetingFor(" ", "Salem Alharbi", afternoon)).toBe("Good afternoon, Salem");
     expect(greetingFor("", "", afternoon)).toBe("Good afternoon");
   });
-  it("suggests questions that fit the role", () => {
-    expect(suggestionsFor("technician")).toEqual(["Which checks need my review?", "Which tools need maintenance?", "Where is the drill and when was it last checked?", "What can you help me with?"]);
+  it("suggests three questions that fit the role", () => {
+    expect(suggestionsFor("technician")).toEqual(["Where's the drill?", "What needs repair?", "Which checks need my review?"]);
     expect(suggestionsFor("admin")).toEqual(suggestionsFor("technician"));
+    expect(suggestionsFor("employee")).toHaveLength(3);
     expect(suggestionsFor("employee")).not.toContain("Which checks need my review?");
   });
-  it("words the box for a new chat by role, and as a reply in an open one", () => {
-    expect(placeholderFor("admin", true, "Shelfinder")).toMatch(/who has it/);
-    expect(placeholderFor("technician", true, "Shelfinder")).toMatch(/where a tool is/);
-    expect(placeholderFor("technician", false, "Rafiq")).toBe("Reply to Rafiq…");
+  it("keeps the box's hint short, as a reply in an open chat, and says when offline", () => {
+    expect(placeholderFor(true, "Shelfinder")).toBe("Ask about a tool");
+    expect(placeholderFor(false, "Rafiq")).toBe("Reply to Rafiq…");
+    expect(placeholderFor(false, "Rafiq", false)).toBe("You're offline. It'll send when you're back.");
+    expect(placeholderFor(true, "Rafiq").length).toBeLessThanOrEqual(30);
+  });
+});
+
+describe("time lines between messages", () => {
+  const now = new Date(2026, 11, 12, 17, 30);
+  it("goes above the first message", () => {
+    expect(needsTimeLine(undefined, new Date(2026, 11, 12, 9), now)).toBe(true);
+  });
+  it("goes above a message only after a pause of over 30 minutes", () => {
+    const first = new Date(2026, 11, 12, 9, 0);
+    expect(needsTimeLine(first, new Date(first.getTime() + TIME_GAP_MS), now)).toBe(false);
+    expect(needsTimeLine(first, new Date(first.getTime() + TIME_GAP_MS + 1000), now)).toBe(true);
+  });
+  it("goes above the first message of a new day, however short the pause", () => {
+    expect(needsTimeLine(new Date(2026, 11, 11, 23, 55), new Date(2026, 11, 12, 0, 5), now)).toBe(true);
+  });
+  it("counts a time still on its way as now", () => {
+    expect(needsTimeLine(new Date(2026, 11, 12, 17, 20), null, now)).toBe(false);
+    expect(needsTimeLine(null, null, now)).toBe(false);
+    expect(needsTimeLine(new Date(2026, 11, 12, 9), null, now)).toBe(true);
+  });
+  it("is labelled by day and 24-hour time", () => {
+    expect(timeLineLabel(new Date(2026, 11, 12, 17, 19), now)).toBe("Today, 17:19");
+    expect(timeLineLabel(new Date(2026, 11, 11, 9, 5), now)).toBe("Yesterday, 09:05");
+    expect(timeLineLabel(new Date(2026, 11, 2, 17, 19), now)).toBe("2 Dec, 17:19");
+    expect(timeLineLabel(new Date(2025, 11, 2, 17, 19), now)).toBe("2 Dec 2025, 17:19");
+    expect(timeLineLabel(null, now)).toBe("Today, 17:30");
+  });
+  it("gives the exact time for the tooltip", () => {
+    expect(exactTime(new Date(2026, 11, 12, 17, 19))).toMatch(/12 Dec 2026.*17:19/);
+    expect(exactTime(null)).toBe("Sending…");
+  });
+});
+
+describe("Enter in the question box", () => {
+  const key = (over: Partial<{ key: string; shiftKey: boolean; isComposing: boolean; keyCode: number }> = {}) => ({ key: "Enter", shiftKey: false, isComposing: false, keyCode: 13, ...over });
+  it("sends on Enter", () => {
+    expect(enterSends(key(), false)).toBe(true);
+  });
+  it("adds a line on Shift+Enter, and ignores other keys", () => {
+    expect(enterSends(key({ shiftKey: true }), false)).toBe(false);
+    expect(enterSends(key({ key: "a", keyCode: 65 }), false)).toBe(false);
+  });
+  it("never sends while an input method is composing (Arabic, Japanese…)", () => {
+    expect(enterSends(key({ isComposing: true }), false)).toBe(false);
+    expect(enterSends(key(), true)).toBe(false);
+    // Safari: the Enter that ends a composition.
+    expect(enterSends(key({ keyCode: 229 }), false)).toBe(false);
+  });
+});
+
+describe("textDirection", () => {
+  it("reads an Arabic reply right to left, so its Copy/Retry row starts on the right", () => {
+    expect(textDirection("المفتاح موجود في الورشة")).toBe("rtl");
+    expect(textDirection("**١٢** - المفتاح في الورشة")).toBe("rtl");
+  });
+
+  it("goes by the first letter, skipping digits, marks and emoji, like dir=auto", () => {
+    expect(textDirection("The wrench is in the workshop")).toBe("ltr");
+    expect(textDirection("12 · 🔧 GP المفتاح")).toBe("ltr");
+    expect(textDirection("## 3) שלום")).toBe("rtl");
+  });
+
+  it("is left to right when there is no letter at all", () => {
+    expect(textDirection("")).toBe("ltr");
+    expect(textDirection("123 ...")).toBe("ltr");
   });
 });

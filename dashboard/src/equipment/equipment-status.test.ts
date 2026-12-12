@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { tool } from "../test/fixtures";
-import { countTabs, filterEquipment, inTab, isAvailable, STATUS_TABS } from "./equipment-status";
+import { countTabs, filterEquipment, inTab, isAvailable, isStatusTab, STATUS_TABS } from "./equipment-status";
 
 const inStorage = tool({ id: "a", name: "Torque Wrench 10", serialNumber: "TW-10" });
 const borrowed = tool({ id: "b", name: "torque wrench 2", status: "issued", holderUid: "u", holderName: "Alí Hassan" });
@@ -13,8 +13,13 @@ const items = [inStorage, borrowed, brokenOnShelf, borrowedThenDamaged];
 const names = (list: { name: string }[]) => list.map((i) => i.name);
 
 describe("status tabs", () => {
-  it("keeps the tabs in the order All, Active, Idle, Maintenance, Offline", () => {
-    expect(STATUS_TABS.map((t) => t.label)).toEqual(["All", "Active", "Idle", "Maintenance", "Offline"]);
+  it("keeps the tabs in the order All, In use, Available, Repair, with no Offline", () => {
+    expect(STATUS_TABS.map((t) => t.label)).toEqual(["All", "In use", "Available", "Repair"]);
+  });
+
+  it("keeps the old tab ids, so saved links still open the right tab", () => {
+    expect(STATUS_TABS.map((t) => t.id)).toEqual(["all", "active", "idle", "maintenance"]);
+    expect(isStatusTab("offline")).toBe(false);
   });
 
   it("puts every tool in All, whatever its state", () => {
@@ -35,14 +40,9 @@ describe("status tabs", () => {
     expect(inTab(borrowedThenDamaged, "active")).toBe(true);
   });
 
-  it("never invents an offline beacon", () => {
-    expect(filterEquipment(items, "offline", "")).toEqual([]);
-    expect(countTabs(items).offline).toBeNull();
-  });
-
   it("counts each tab from the same rules", () => {
-    expect(countTabs(items)).toEqual({ all: 4, active: 2, idle: 1, maintenance: 2, offline: null });
-    expect(countTabs([])).toEqual({ all: 0, active: 0, idle: 0, maintenance: 0, offline: null });
+    expect(countTabs(items)).toEqual({ all: 4, active: 2, idle: 1, maintenance: 2 });
+    expect(countTabs([])).toEqual({ all: 0, active: 0, idle: 0, maintenance: 0 });
   });
 });
 

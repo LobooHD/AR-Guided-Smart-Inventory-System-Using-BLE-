@@ -4,9 +4,18 @@
 // can't reset or drift it.
 import { el } from "./dom";
 
-/** Elapsed time as HH:MM:SS. Hours keep counting past 24 (a tool out for two days shows 48:00:00). */
+const DAY_MS = 24 * 3600 * 1000;
+/** A tool out this long is overdue: its timer turns red. */
+export const OVERDUE_MS = 7 * DAY_MS;
+export const isOverdue = (elapsedMs: number): boolean => elapsedMs >= OVERDUE_MS;
+
+/** Elapsed time: HH:MM:SS under a day, then "3 d 4 h" (seconds stop mattering after a day). */
 export function formatElapsed(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000));
+  if (total * 1000 >= DAY_MS) {
+    const days = Math.floor(total / 86400);
+    return `${days} d ${Math.floor((total % 86400) / 3600)} h`;
+  }
   const hours = Math.floor(total / 3600);
   const minutes = Math.floor((total % 3600) / 60);
   const seconds = total % 60;
@@ -15,6 +24,12 @@ export function formatElapsed(ms: number): string {
 }
 
 const timers = new Set<HTMLTimeElement>();
+
+function show(timer: HTMLTimeElement, elapsed: number): void {
+  const text = formatElapsed(elapsed);
+  if (timer.textContent !== text) timer.textContent = text;
+  timer.classList.toggle("is-overdue", isOverdue(elapsed));
+}
 let ticking: number | null = null;
 
 function tick(): void {
@@ -24,7 +39,7 @@ function tick(): void {
       timers.delete(timer);
       continue;
     }
-    timer.textContent = formatElapsed(now - Number(timer.dataset.since));
+    show(timer, now - Number(timer.dataset.since));
   }
   if (timers.size === 0 && ticking !== null) {
     window.clearInterval(ticking);
@@ -39,7 +54,7 @@ function tick(): void {
  */
 export function liveTimer(since: Date, className = "timer", options: { quiet?: boolean } = {}): HTMLTimeElement {
   const timer = el("time", { class: className, datetime: since.toISOString(), "data-since": String(since.getTime()) });
-  timer.textContent = formatElapsed(Date.now() - since.getTime());
+  show(timer, Date.now() - since.getTime());
   if (options.quiet) timer.setAttribute("aria-hidden", "true");
   timers.add(timer);
   ticking ??= window.setInterval(tick, 1000);

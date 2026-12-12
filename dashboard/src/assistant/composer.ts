@@ -1,9 +1,11 @@
 // The box at the bottom of the chat: a text area that grows with the question (up to 8 lines),
-// Enter to send and Shift+Enter for a new line, a round send button, a hint near the length limit,
-// what went wrong, and whether the assistant is there to answer.
+// Enter to send and Shift+Enter for a new line (never mid-composition in an input method), a round
+// send button, a count near the length limit, what went wrong (above the box), and a word about
+// the assistant only when it can't answer.
 import { el } from "../lib/dom";
 import { icon } from "../lib/icons";
 import { ASSISTANT_LIMITS, availabilityLabel, type Availability } from "./assistant-model";
+import { enterSends } from "./chat-model";
 
 const MAX_ROWS = 8;
 /** The count shows once a question passes this share of the limit. */
@@ -15,13 +17,15 @@ export interface Composer {
   setText(text: string): void;
   setPlaceholder(text: string): void;
   setSending(sending: boolean): void;
-  setStatus(state: Availability | null, model: string): void;
+  /** Says something only when the assistant is having trouble or offline. */
+  setStatus(state: Availability | null): void;
   showError(text: string | null): void;
   focus(): void;
 }
 
 export function createComposer(options: { onSend: (text: string) => void }): Composer {
   let sending = false;
+  let composing = false;
   const input = el("textarea", {
     id: "assistant-question", rows: "1", maxlength: String(ASSISTANT_LIMITS.question), dir: "auto", "aria-describedby": "assistant-question-hint",
     enterkeyhint: "send",
@@ -31,7 +35,7 @@ export function createComposer(options: { onSend: (text: string) => void }): Com
   const dot = el("span", { class: "status-dot", "aria-hidden": "true" });
   const statusText = el("span", {});
   const status = el("span", { class: "composer-status" }, dot, statusText);
-  const note = el("p", { class: "composer-note" });
+  status.hidden = true;
   const problem = el("p", { class: "composer-error", role: "alert" });
   problem.hidden = true;
 
@@ -72,8 +76,10 @@ export function createComposer(options: { onSend: (text: string) => void }): Com
     refresh();
     if (!problem.hidden) showError(null);
   });
+  input.addEventListener("compositionstart", () => (composing = true));
+  input.addEventListener("compositionend", () => (composing = false));
   input.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    if (enterSends(event, composing)) {
       event.preventDefault();
       form.requestSubmit();
     }
@@ -86,7 +92,7 @@ export function createComposer(options: { onSend: (text: string) => void }): Com
 
   refresh();
   return {
-    element: el("div", { class: "composer-wrap" }, form, problem, note),
+    element: el("div", { class: "composer-wrap" }, problem, form),
     text: () => input.value,
     setText(text) {
       input.value = text;
@@ -102,18 +108,12 @@ export function createComposer(options: { onSend: (text: string) => void }): Com
       form.classList.toggle("is-sending", next);
       refresh();
     },
-    setStatus(state, model) {
+    setStatus(state) {
+      const trouble = state === "degraded" || state === "offline";
       status.dataset.state = state ?? "checking";
-      statusText.textContent = state === null ? "Checking…" : availabilityLabel(state);
-      const long =
-        state === "offline"
-          ? "The assistant runs on the workshop PC. Questions you ask now are answered if it starts within 10 minutes."
-          : state === "degraded"
-            ? "The assistant is running, but the model on the workshop PC is not answering. Questions get a “try again” reply until it is back."
-            : null;
-      status.title = long ?? (state === null ? "" : `Running on the workshop PC${model ? ` (${model})` : ""}.`);
-      note.textContent = long ?? "Only you and the assistant can read your chats. Use the AR view on the phone for the exact spot.";
-      note.classList.toggle("is-warning", long !== null);
+      status.hidden = !trouble;
+      statusText.textContent = trouble ? availabilityLabel(state) : "";
+      status.title = state === "offline" ? "Questions you ask now are answered when it's back." : state === "degraded" ? "Replies may ask you to try again." : "";
     },
     showError,
     focus: () => input.focus(),
