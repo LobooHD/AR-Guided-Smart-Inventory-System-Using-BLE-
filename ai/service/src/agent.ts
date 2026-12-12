@@ -73,6 +73,7 @@ export const AgentReplies = {
   notSaved: "I couldn't save that to my memory just now. You can add it yourself under Your assistant on the dashboard.",
   notForgotten: "I couldn't delete that from my memory just now. You can delete it yourself under Your assistant on the dashboard.",
   failed: "Sorry, something went wrong on my side and I couldn't answer that. Please ask me again.",
+  leftOut: "You asked me to forget something earlier, so I've left it out.",
 } as const;
 
 /** The same lines in Arabic, for a person who writes or chose Arabic. */
@@ -80,6 +81,7 @@ export const ArabicReplies = {
   cantCheck: "لم أستطع التحقق من ذلك في المخزون الآن. اسألني مرة أخرى واذكر اسم الأداة.",
   notSaved: "لم أستطع حفظ ذلك في ذاكرتي الآن. يمكنك إضافته بنفسك من قسم \"مساعدك\" في لوحة التحكم.",
   notForgotten: "لم أستطع حذف ذلك من ذاكرتي الآن. يمكنك حذفه بنفسك من قسم \"مساعدك\" في لوحة التحكم.",
+  leftOut: "طلبت مني أن أنسى شيئًا سابقًا، لذلك لم أذكره.",
 } as const;
 
 /** Who is asking: their uid and role. A role of null (unknown) is treated like an employee's. */
@@ -424,8 +426,21 @@ const ForgetClaim = /\b(forgotten|i forgot (that|it)|i've forgot|i'll forget|i w
 /** "I couldn't save that", "I can't forget it": a memory claim said the other way round. */
 const NegatedMemory = /\b(couldn't|could not|can't|cannot|wasn't able to|unable to|didn't|did not|won't be able to)\s+(\w+\s+){0,2}?(save|saved|remember|forget|forgotten|delete|deleted|remove|removed|erase|erased)\w*|لم أستطع (حفظ|حذف)\S*|لا أستطيع (حفظ|حذف)\S*/gi;
 
-/** What the turn's lookups returned, for the fact check. */
-export type ReplyEvidence = Evidence;
+/** What the turn's lookups returned, for the fact check, and the words of what the user asked to forget. */
+export type ReplyEvidence = Evidence & { forgetWords?: readonly string[] };
+
+/** Words that say nothing about what was forgotten ("forget that I check the drill on Sundays" leaves "sunday"). */
+const ForgetFiller = new Set(["forget", "forgot", "actually", "never", "mind", "instead", "okay", "yeah", "thanks", "don't", "dont", "not", "remember", "stop", "remembering", "delete", "remove", "please", "that", "this", "about", "what", "said", "told", "also", "just", "thing", "something", "note", "fact", "memory", "earlier", "before", "you", "your", "can", "could", "would", "will", "want", "need", "know", "check", "checked", "tool", "tools", "with", "from", "have", "has", "had", "was", "were", "there", "here", "they", "them", "then", "than", "when", "where", "which", "who", "how", "why", "the", "and", "for", "but", "all", "any"]);
+
+/**
+ * The words that only what the user asked to forget has: a later reply that uses one repeats it.
+ * Words of tool names, places, the assistant's name and the current question are allowed.
+ */
+export function forgetWords(history: readonly { role: string; text: string }[], question: string, tools: readonly ToolRecord[], profile: Profile): string[] {
+  const allowed = new Set([question, profile.assistantName, profile.callMe, ...tools.flatMap((t) => [t.name, t.place ?? "", t.holderName ?? ""])].flatMap(contentWords));
+  const asks = history.filter((t) => t.role === "user" && ForgetAsk.test(t.text) && !/\b(don't|do not) forget\b/i.test(t.text));
+  return [...new Set(asks.flatMap((t) => contentWords(t.text)))].filter((w) => w.length >= 4 && !ForgetFiller.has(w) && !allowed.has(w));
+}
 
 /**
  * Why a reply can't be sent as it is, or null when it is fine. A reply may state a tool's place,
@@ -449,10 +464,19 @@ export function checkReply(text: string, ctx: Pick<AgentContext, "tools" | "prof
   if (forgotten === 0 && ForgetClaim.test(plain) && !/\b(nothing|no memory|not (saved|remembered))\b/i.test(text)) {
     return { reason: "says it forgot something without a successful forget call", kind: "memory", lookUp: [] };
   }
+  const repeated = evidence.forgetWords?.length ? contentWords(text).find((w) => evidence.forgetWords?.includes(w)) : undefined;
+  if (repeated) return { reason: `repeats "${repeated}" from something the user asked to have deleted`, kind: "memory", lookUp: [] };
   const arabic = (text.match(/[؀-ۿ]/g) ?? []).length;
   const letters = (text.match(/[A-Za-z؀-ۿ]/g) ?? []).length || 1;
   if (ctx.profile.language === "ar" && arabic / letters < 0.5) return { reason: "is not in Arabic, but the user chose Arabic", kind: "language", lookUp: [] };
   if (ctx.profile.language === "en" && arabic / letters > 0.3) return { reason: "is not in English, but the user chose English", kind: "language", lookUp: [] };
+  // Auto: the reply is in the language of the question. Names and places stay in Latin letters, so
+  // an Arabic reply may hold some.
+  if (ctx.profile.language === "auto" && /[A-Za-z؀-ۿ]/.test(question)) {
+    const asked = (question.match(/[؀-ۿ]/g) ?? []).length / ((question.match(/[A-Za-z؀-ۿ]/g) ?? []).length || 1);
+    if (asked > 0.5 && arabic / letters < 0.3) return { reason: "is not in Arabic, but the user wrote in Arabic", kind: "language", lookUp: [] };
+    if (asked === 0 && arabic / letters > 0.5) return { reason: "is not in English, but the user wrote in English", kind: "language", lookUp: [] };
+  }
   return null;
 }
 
@@ -530,7 +554,8 @@ export async function agentAnswer(question: string, ctx: AgentContext, deps: Age
   const functions = functionsFor(ctx);
   const maxTokens = Length[ctx.profile.length].tokens;
   const state: Turnstate = { looked: new Set(), remembered: 0, rememberCalls: 0, saved: new Set(), forgotten: 0, notes: 0, noteTexts: [], checks: new Map() };
-  const evidence = (): ReplyEvidence => ({ checks: state.checks, notes: state.noteTexts, nowMs: ctx.now.getTime(), timeZone: ctx.timeZone });
+  const forgetAsked = forgetWords(ctx.history, question, ctx.tools, ctx.profile);
+  const evidence = (): ReplyEvidence => ({ checks: state.checks, notes: state.noteTexts, nowMs: ctx.now.getTime(), timeZone: ctx.timeZone, forgetWords: forgetAsked });
   const arabic = wantsArabic(ctx.profile, question);
   let corrections = 0;
   let calls = 0;
@@ -595,8 +620,9 @@ export async function agentAnswer(question: string, ctx: AgentContext, deps: Age
       continue;
     }
     const fix =
-      issue.kind === "memory" ? "Call remember with the fact first, then answer."
-        : issue.kind === "language" ? `Write the whole reply in ${ctx.profile.language === "ar" ? "Arabic" : "English"}.`
+      issue.kind === "memory" && issue.reason.startsWith("repeats") ? "Leave out what the user asked you to forget; at most say they asked you to forget something, without saying what."
+        : issue.kind === "memory" ? "Call remember with the fact first, then answer."
+          : issue.kind === "language" ? `Write the whole reply in ${arabic ? "Arabic (names and places as the lookup gives them)" : "English"}.`
           : "Use only the places, people, conditions and checks in the lookup results above; if you need another tool's facts, call tool_info.";
     messages.push({ role: "user", content: `(System check, not from the user: your draft ${issue.reason}. ${fix} Then answer my last message again. Do not mention this check.)` });
   }
@@ -608,6 +634,7 @@ export async function agentAnswer(question: string, ctx: AgentContext, deps: Age
   if (lastIssue?.kind === "memory") {
     deps.log.event("agent-fallback", { looked: [...state.looked], problem: lastIssue.reason, kept: safe ? "sentences" : "memory-line" });
     if (safe) return safe;
+    if (lastIssue.reason.startsWith("repeats")) return arabic ? ArabicReplies.leftOut : AgentReplies.leftOut;
     const forget = /forg/.test(lastIssue.reason);
     if (!ctx.profile.memoryOn && !forget) return AgentReplies.memoryOff;
     return arabic ? (forget ? ArabicReplies.notForgotten : ArabicReplies.notSaved) : forget ? AgentReplies.notForgotten : AgentReplies.notSaved;

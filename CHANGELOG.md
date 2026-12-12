@@ -26,7 +26,12 @@ on a tool's page the beacon's signal finishes the last metre.
   user messages may not use `reply-*` ids). Dashboard: reference photo saved under the tool chosen
   at Save, unreviewed checks never drop off, chat reads the latest 200, settings save only after
   they load. Mutation-killing tests kept as regression tests (281 service, 185 dashboard, 406
-  rules tests). Rules not deployed yet. Note:
+  rules tests). Rules not deployed yet. The real-model run (63 messages, 8 Arabic) had 0 wrong
+  facts but found five false refusals or slips, now fixed: "the AI saw nothing wrong" no longer
+  reads as a saw, Arabic "not checked yet" is no check claim, with language auto the reply must be
+  in the question's language, a recap may not repeat what the user asked to forget, and an unsure
+  check can't be called "nothing flagged" (297 service tests;
+  [seventh run](docs/research/2026-12-12-conversational-assistant-seventh-run.md)). Note:
   [2026-12-12-code-review-and-mutation.md](docs/research/2026-12-12-code-review-and-mutation.md).
 - AI assistant is now a conversational assistant with memory (Salem, 2026-12-12: "I want the
   features of the frontier models inside of the assistant"),

@@ -36,7 +36,7 @@ const ArabicToolWords: [RegExp, string][] = [
   [/مفتاح|المفتاح|مفاتيح/, "wrench"],
   [/مفك|المفك|مفكات/, "screwdriver"],
   [/مطرقة|المطرقة|شاكوش|الشاكوش/, "hammer"],
-  [/منشار|المنشار/, "saw"],
+  [/منشار|المنشار/, "the saw"],
   [/كماشة|الكماشة|زرادية|الزرادية/, "pliers"],
   [/كاشف|الكاشف|حساس غاز|كاشف الغاز/, "detector"],
   [/ملتيميتر|الملتيميتر|جهاز القياس|مقياس متعدد/, "multimeter"],
@@ -87,11 +87,16 @@ export function toolsNamed(text: string, tools: readonly ToolRecord[]): ToolReco
   return tools.filter((t) => distinctWords(t).some((w) => hasWord(lower, w)));
 }
 
+/** Tool nouns that are also common verbs: only a noun when a determiner comes first or as a plural ("the AI saw nothing" is no saw). */
+const VerbToo: Record<string, RegExp> = {
+  saw: /\b(a|an|the|any|your|our|my|this|that|no|which|power|circular|hand|band|table|mitre|miter)\s+saw\b|\bsaws\b/,
+};
+
 /** A tool noun in the text that no inventory tool's name has ("hammer"), or null. */
 export function unknownTool(text: string, tools: readonly ToolRecord[]): string | null {
   const lower = readable(text);
   const names = tools.map((t) => t.name.toLowerCase()).join(" | ");
-  return ToolNouns.find((n) => hasWord(lower, n) && !hasWord(names, n)) ?? null;
+  return ToolNouns.find((n) => hasWord(lower, n) && !hasWord(names, n) && (VerbToo[n]?.test(lower) ?? true)) ?? null;
 }
 
 // ---------- reading a clause ----------
@@ -104,7 +109,7 @@ export function clauses(text: string): string[] {
   return sentences.flatMap((s) => s.split(/[,;:،؛]|\s(?:and|but|while|whereas|so|ثم|لكن|بينما)\s/i).map((x) => x.trim()).filter(Boolean));
 }
 
-const Negation = /(\bnot\b|n't\b|\bno longer\b|\bnever\b|\bnor\b|ليس|ليست|لست|مو\s|مش\s|غير\s|لا\s)[^.,;]{0,20}$/i;
+const Negation = /(\bnot\b|n't\b|\bno longer\b|\bnever\b|\bnor\b|\bhasn't\b|\bhaven't\b|ليس|ليست|لست|مو\s|مش\s|غير\s|لا\s|لم\s|لن\s)[^.,;]{0,20}$/i;
 const negatedAt = (clause: string, index: number) => Negation.test(clause.slice(Math.max(0, index - 30), index));
 
 /** "if it's damaged", "whether", a question: a clause that states nothing. */
@@ -159,7 +164,7 @@ const BadCondition = /\b(damaged|broken|faulty|defective|cracked|out of order|no
 const Generic = /\b(a|an|any|every|no)\s+$/i;
 
 const CheckWord = /\b(check|checks|checked|inspection|inspections|inspected|scan|scanned|ai|verdict)\b|فحص|الفحص|فحصه|فحصها/i;
-const GoodVerdict = /\b(saw nothing wrong|nothing wrong|no (problems?|issues?|damage) (were |was )?(found|seen|detected)|found nothing|passed|cleared|came back (good|clean|fine|ok)|was (good|fine|ok|okay|clean))\b|لم ي(ر|جد) (أي )?(شيء|مشكلة)/i;
+const GoodVerdict = /\b(saw nothing wrong|nothing (wrong |bad |unusual )?(was |were )?(flagged|found|seen|detected|spotted)|(wasn't|was not|not) flagged|nothing wrong|no (problems?|issues?|damage) (were |was )?(found|seen|detected)|found nothing|passed|cleared|came back (good|clean|fine|ok)|was (good|fine|ok|okay|clean))\b|لم ي(ر|جد) (أي )?(شيء|مشكلة)/i;
 const AttentionVerdict = /\b(should (take a )?look|needs? (a )?(look|attention|review)|flagged|attention|found (a |some )?(problem|issue|damage)|saw (a |some )?(problem|damage|issue))\b|يحتاج (إلى )?(نظرة|مراجعة)/i;
 const UnsureVerdict = /\b(not sure|unsure|couldn't tell|could not tell|wasn't sure|uncertain)\b|غير متأكد|لم يتأكد/i;
 /** "it was checked", "has been inspected": a check claimed, whatever its result. */
@@ -187,6 +192,7 @@ export function claimProblem(text: string, tools: readonly ToolRecord[], looked:
   const wholeLower = text.toLowerCase();
   const problem = (reason: string, lookUp: string[] = []): ClaimProblem => ({ reason, lookUp });
   let focus: ToolRecord[] = [];
+  let lastAboutCheck = false;
 
   for (const clause of clauses(text)) {
     const lower = clause.toLowerCase();
@@ -209,10 +215,16 @@ export function claimProblem(text: string, tools: readonly ToolRecord[], looked:
     const goodSpans = [...clause.matchAll(GoodCondition)];
     const withoutGood = clause.replace(GoodCondition, " ");
     const badSpans = [...withoutGood.matchAll(BadCondition)].filter((m) => !negatedAt(withoutGood, m.index ?? 0) && !Generic.test(withoutGood.slice(0, m.index ?? 0)));
-    const aboutCheck = CheckWord.test(clause);
-    const verdict = !aboutCheck ? null : UnsureVerdict.test(clause) ? "unsure" : AttentionVerdict.test(clause) ? "attention" : GoodVerdict.test(clause) ? "good" : null;
+    // "It was checked an hour ago, and nothing wrong was flagged": the second clause is about the check too.
+    const verdictWords = UnsureVerdict.test(clause) || AttentionVerdict.test(clause) || GoodVerdict.test(clause);
+    const aboutCheck: boolean = CheckWord.test(clause) || (lastAboutCheck && verdictWords);
+    lastAboutCheck = aboutCheck;
+    const attentionLeft = AttentionVerdict.test(clause.replace(new RegExp(GoodVerdict.source, "gi"), " "));
+    const verdict = !aboutCheck ? null : UnsureVerdict.test(clause) ? "unsure" : attentionLeft ? "attention" : GoodVerdict.test(clause) ? "good" : null;
     const times = aboutCheck ? [...clause.matchAll(TimeClaim)].map((m) => m[0].toLowerCase()) : [];
-    const checked = CheckedClaim.test(clause);
+    const checkedAt = clause.search(CheckedClaim);
+    // "It hasn't been checked", "لم يتم فحصه": no check claimed.
+    const checked = checkedAt >= 0 && !negatedAt(clause, checkedAt);
     const claimsNote = NoteClaim.test(clause);
     const condition = badSpans.length > 0 ? "damaged" : goodSpans.length > 0 ? "good" : null;
     const claims = locates || saysAvailable || saysIssued || holderSaid.length > 0 || issuedTo.length > 0 || condition !== null || verdict !== null || times.length > 0 || claimsNote || checked;
@@ -307,6 +319,9 @@ export function claimProblem(text: string, tools: readonly ToolRecord[], looked:
         if (checks.length === 0) return problem(`states a check result for ${names}, but the lookup found no check`);
         const matches = checks.some((c) => (verdict === "good" ? c.verdict === "good" : verdict === "attention" ? c.verdict === "attention" : c.verdict === "unsure"));
         if (!matches) return problem(`says the check of ${names} ${verdict === "good" ? "saw nothing wrong" : verdict === "attention" ? "needs a look" : "was unsure"}, but the lookup's check says ${checks[0]?.verdict ?? "no result"}`);
+      }
+      if (times.length > 0 && checks.length === 0 && pools.every((p) => p !== undefined) && !negatedAt(clause, clause.length)) {
+        return problem(`says ${names} was checked "${times[0]}", but the lookup found no check`);
       }
       if (times.length > 0 && checks.length > 0 && evidence.nowMs !== undefined) {
         for (const t of times) if (!checks.some((c) => c.createdAt !== null && timeFits(t, c.createdAt, evidence.nowMs as number, evidence.timeZone))) {
