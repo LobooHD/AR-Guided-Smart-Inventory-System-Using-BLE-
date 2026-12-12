@@ -578,6 +578,29 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ---------- phone alerts ----------
+
+    // One document per phone that wants check alerts: pushTokens/{uid}_{device}, written by the
+    // phone of a technician or admin with its Firebase Cloud Messaging token. The assistant reads
+    // them to send an alert when a check needs a look, and removes a token Firebase says is dead.
+    // The owner removes theirs on sign-out, even when their account is no longer active.
+    function pushTokenOk(tokenId) {
+      return hasExactly(request.resource.data, ['uid', 'token', 'platform', 'updatedAt'])
+        && tokenId.split('_').size() == 2
+        && tokenId.split('_')[0] == request.auth.uid
+        && tokenId.split('_')[1].matches('^[A-Za-z0-9-]{1,64}$')
+        && request.resource.data.uid == request.auth.uid
+        && isFilledText(request.resource.data.token, 4096)
+        && request.resource.data.platform in ['android', 'ios']
+        && request.resource.data.updatedAt == request.time;
+    }
+    match /pushTokens/{tokenId} {
+      allow read: if isAi() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isTechnician() && pushTokenOk(tokenId);
+      allow update: if isTechnician() && resource.data.uid == request.auth.uid && pushTokenOk(tokenId);
+      allow delete: if isAi() || (signedIn() && resource.data.uid == request.auth.uid);
+    }
+
     match /aiInspections/{inspectionId} {
       // The person who asked, technicians and admins, and the assistant.
       allow read: if isTechnician() || isAi()

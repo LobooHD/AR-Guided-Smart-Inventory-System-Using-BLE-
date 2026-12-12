@@ -16,6 +16,13 @@ on a tool's page the beacon's signal finishes the last metre.
 (supersedes ADR 0002).
 
 ### Added
+- Phone alerts for checks (Salem, 2026-12-12; he chose real push notifications): when a check is
+  labelled "needs a look" or "not sure", the phones of signed-in technicians and admins get an alert
+  with the tool and what was seen; tapping it opens the check in the phone app. Sent by the AI
+  service through Firebase Cloud Messaging (`ai/service/src/push.ts`, no new package) with a
+  service-account key kept outside the repo (`GP_FCM_KEY_FILE`). New `pushTokens` rules with 5 tests
+  (422 rules tests), 351 service tests. Setup: [docs/setup/ai-service.md](docs/setup/ai-service.md#phone-alerts).
+  Not deployed; no key yet.
 - Part orders (Salem, 2026-12-12: "the technician approves part orders"): after a check the
   assistant labels "needs a look", it drafts the parts a fix would need (`ai/service/src/orders.ts`,
   up to 6 parts, generic names, no brands or prices; none when no part is needed) into

@@ -7,6 +7,7 @@ import { type Ask, type ToolRecord, type Turn, answerQuestion } from "./answer.t
 import { type CheckPhotos, type Label, inspect } from "./inspect.ts";
 import type { Logger } from "./log.ts";
 import { type OrderDraft, OrderLimits, proposeParts } from "./orders.ts";
+import { type Pusher, type SendResult, checkAlert } from "./push.ts";
 
 /** A person's question. at: its server time in ms, when known; conversationId: the conversation it was asked in, none for the old single chat. */
 export type Question = { uid: string; id: string; text: string; at?: number; conversationId?: string };
@@ -14,6 +15,9 @@ export type Question = { uid: string; id: string; text: string; at?: number; con
 export type NewEpisode = { id: string; summary: string; from: number; to: number; messages: number };
 /** "degraded": the service is running but the model is not answering. */
 export type State = "ready" | "busy" | "degraded" | "stopping";
+
+/** A phone registered for check alerts (pushTokens/{id}). updatedAt in ms, when known. */
+export type PushTarget = { id: string; uid: string; token: string; updatedAt: number | null };
 
 export type Store = {
   tools(): Promise<ToolRecord[]>;
@@ -30,6 +34,10 @@ export type Store = {
   label(id: string, label: Label): Promise<void>;
   /** Writes a part-order draft for a check, once. Resolves false if it was already there. */
   draftOrder?(order: OrderDraft): Promise<boolean>;
+  /** Every phone registered for check alerts. */
+  alertTargets?(): Promise<PushTarget[]>;
+  /** Removes a phone's registration that Firebase says will never work again. */
+  dropToken?(id: string): Promise<void>;
 
   // The conversational assistant's memory (ADR 0011). Optional so the strict mode needs none of it.
   /** The person's assistant settings; the defaults when they set none. */
@@ -64,6 +72,8 @@ export type ServiceDeps = {
   timeZone?: string;
   /** How long before a failed question or check is tried again (doubled each time). Default 5 s. */
   retryMs?: number;
+  /** Sends alerts to technicians' phones; none when GP_FCM_KEY_FILE is not set. */
+  push?: Pusher;
 };
 
 /** How many times a question or check is tried before the person gets an apology (or the check "unsure"). */
@@ -237,6 +247,60 @@ export function createService(deps: ServiceDeps) {
     }
   }
 
+  const alerted = new Set<string>();
+  const pause = (ms: number) => new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    (timer as { unref?: () => void }).unref?.();
+  });
+
+  /**
+   * Alerts the phones of technicians and admins about a check that needs one of them. Runs beside
+   * the queue (it needs no model), once per check. A person whose role can't be read, or who is no
+   * longer a technician or admin, gets nothing; a phone registered under two accounts gets one
+   * alert, for the account that registered it last.
+   */
+  async function alertFor(id: string, equipmentId: string, label: Label): Promise<void> {
+    const push = deps.push;
+    if (!push || !deps.store.alertTargets || alerted.has(id)) return;
+    alerted.add(id);
+    try {
+      const tool = (await deps.store.tools()).find((t) => t.id === equipmentId);
+      const alert = checkAlert({ id, equipmentId, verdict: label.verdict, aiSaw: label.aiSaw }, tool?.name ?? "");
+      if (!alert) return;
+      const newestFirst = [...(await deps.store.alertTargets())].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+      const byToken = new Map<string, (typeof newestFirst)[number]>();
+      for (const target of newestFirst) if (!byToken.has(target.token)) byToken.set(target.token, target);
+      const roles = new Map<string, Promise<Asker["role"]>>();
+      const roleOf = (uid: string) => {
+        let role = roles.get(uid);
+        if (!role) {
+          const { person, role: readRole } = deps.store;
+          role = (person ? person(uid).then((p) => p.role) : readRole ? readRole(uid) : Promise.resolve(null)).catch(() => null);
+          roles.set(uid, role);
+        }
+        return role;
+      };
+      const counts: Record<SendResult | "skipped", number> = { sent: 0, dead: 0, retry: 0, failed: 0, skipped: 0 };
+      await Promise.all([...byToken.values()].map(async (target) => {
+        const role = await roleOf(target.uid);
+        if (role !== "technician" && role !== "admin") {
+          counts.skipped++;
+          return;
+        }
+        let result = await push.send(target.token, alert);
+        if (result === "retry") {
+          await pause(retryMs);
+          result = await push.send(target.token, alert);
+        }
+        counts[result]++;
+        if (result === "dead" && deps.store.dropToken) await deps.store.dropToken(target.id).catch((e: unknown) => deps.log.event("push-error", { check: id, error: String(e) }));
+      }));
+      deps.log.event("alert", { check: id, verdict: label.verdict, ...counts });
+    } catch (error) {
+      deps.log.event("alert-error", { check: id, error: String(error) });
+    }
+  }
+
   async function look(id: string): Promise<void> {
     const started = deps.now();
     try {
@@ -249,6 +313,8 @@ export function createService(deps: ServiceDeps) {
       await deps.store.label(id, label);
       attempts.delete(`check/${id}`);
       deps.log.event("checked", { check: id, verdict: label.verdict, ms: deps.now() - started });
+      // A check that needs a technician: tell their phones straight away, before any parts are drafted.
+      if (check.equipmentId) void alertFor(id, check.equipmentId, label);
       // A check that needs a look: the parts a fix would need, as a draft for a technician.
       if (label.verdict === "attention" && check.equipmentId && deps.store.draftOrder) enqueue(`order/${id}`, () => order(id, check.equipmentId as string, label.aiSaw, check.instructions ?? ""));
     } catch (error) {

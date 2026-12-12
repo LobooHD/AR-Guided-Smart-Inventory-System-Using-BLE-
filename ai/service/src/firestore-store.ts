@@ -234,6 +234,17 @@ export async function connect(config: ServiceConfig): Promise<{
       });
       return true;
     },
+    async alertTargets() {
+      const snapshot = await getDocs(collection(db, "pushTokens"));
+      return snapshot.docs.flatMap((d) => {
+        const data = d.data();
+        if (typeof data.uid !== "string" || typeof data.token !== "string" || !data.token) return [];
+        return [{ id: d.id, uid: data.uid, token: data.token, updatedAt: millis(data.updatedAt) }];
+      });
+    },
+    async dropToken(id) {
+      await deleteDoc(doc(db, "pushTokens", id));
+    },
     async label(id, label) {
       // The rules refuse this unless the check is still pending, so a check is labelled once.
       await updateDoc(doc(db, "aiInspections", id), { state: "checked", verdict: label.verdict, aiSaw: label.aiSaw, model: config.llm.model, checkedAt: serverTimestamp() });

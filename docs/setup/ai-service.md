@@ -33,6 +33,7 @@ positions.** Results: `docs/research/2026-12-11-ai-service-first-run.md`.
 | `GP_AI_LOG`, `GP_AI_HEARTBEAT_MS` | Optional. Default `logs/ai-service.jsonl`, 30000 |
 | `GP_AI_CHAT_MODE` | Optional. `agent` (default): the conversational assistant with memory ([ADR 0011](../adr/0011-conversational-assistant-with-memory.md)). `strict`: the model only picks a tool (ADR 0010) |
 | `GP_AI_TIME_ZONE` | Optional. The time zone for the dates it says; this PC's zone by default |
+| `GP_FCM_KEY_FILE` | Optional. Path of the Firebase service-account key (`.json`) for phone alerts; must be outside the project folder. Not set: no alerts |
 
 ## Trying it on the emulators
 
@@ -117,6 +118,30 @@ before a restart) and takes them in the same queue as questions, one at a time.
 4. It writes `verdict`, `aiSaw` (what the model listed, often wrong in detail), `model` and
    `checkedAt`, and sets the state to `checked`. The rules let it do this once, and it never
    changes the tool's condition.
+
+## Phone alerts
+
+When a check is labelled "needs a look" or "not sure", every phone where a technician or admin is
+signed in gets an alert: the tool's name and what was seen. Tapping it opens the check, with its
+photo, in the phone app. The photo isn't in the alert itself: check photos are stored in Firestore
+with no web address an alert could show. Each check alerts once. Phones register themselves in
+`pushTokens/{uid}_{device}` when a technician or admin signs in, and remove that on sign-out; the
+service removes a phone Firebase says is gone, skips anyone who is no longer a technician or admin,
+and sends a phone shared by two accounts one alert.
+
+To turn alerts on, once:
+
+1. Firebase console, the project, the gear icon, **Project settings**, **Service accounts**,
+   **Generate new private key**. Save the file outside the project folder, for example
+   `C:\Users\<you>\keys\shelfie-push.json`. Anyone with this file can send alerts and more as
+   the project, so don't share it, email it or put it in git.
+2. Set `GP_FCM_KEY_FILE` to that path where the service's other settings are set (the start
+   script), then start the service. The log says `alerts-on`; without the setting, `alerts-off`.
+3. The service refuses to start if the file can't be read, isn't a service-account key, is inside
+   the project folder, or belongs to another Firebase project.
+
+Each alert writes one `alert` line to the log: how many were sent, skipped (not a technician or
+admin), dead (removed) or failed.
 
 ## The log
 
