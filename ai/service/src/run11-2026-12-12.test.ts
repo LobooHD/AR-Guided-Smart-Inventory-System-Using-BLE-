@@ -172,3 +172,37 @@ describe("run 12 verbatim drafts pass", () => {
     expect(checkReply(d21, c, new Set(), 0, 0, "كيف أغير البطارية؟", Infinity, { ...e, general: true })).toBeNull();
   });
 });
+
+describe("run 13", () => {
+  it("summary facts under the person's own name are no new fact", async () => {
+    const { summarizeSession } = await import("./agent.ts");
+    const s = await summarizeSession(
+      [{ role: "user", text: "I'm on the morning shift" }, { role: "assistant", text: "Noted." }],
+      [{ id: "f1", text: "The Field Technician is on the morning shift.", source: "you" }],
+      { ask: async () => say(JSON.stringify({ summary: "Talked about shifts.", facts: ["The user is on the morning shift."] })), log: memoryLogger() },
+      ["Field Technician", "Salem"],
+    );
+    expect(s?.facts).toEqual([]);
+  });
+  it("an employee's overview has their own latest checks", async () => {
+    const own = { equipmentId: drill.id, state: "checked" as const, verdict: "attention" as const, aiSaw: "bit missing", note: "", requestedBy: "e1", requestedByName: "Employee One", reviewedByName: "", createdAt: now - 60_000 };
+    let tool = "";
+    const d: AgentDeps = {
+      ask: (() => { const list = [{ text: "", toolCalls: [{ id: "o", name: "overview", arguments: "{}" }], finishReason: "tool_calls", promptTokens: 1, completionTokens: 1, ms: 1 } as ChatAnswer, say("Your drill check needs a technician's look.")]; return async (r: { messages: { role: string; content: unknown }[] }) => { tool = String(r.messages.at(-1)?.content ?? tool); const a = list.shift(); if (!a) throw new Error("no more"); return a; }; })(),
+      log: memoryLogger(), checks: async (id) => (id === drill.id ? [own] : []), remember: async () => "f", forget: async () => true,
+    };
+    await agentAnswer("what needs attention?", ctx({ asker: { uid: "e1", role: "employee", name: "Employee One" } }), d);
+    expect(tool).toMatch(/yourLatestChecks/);
+    expect(tool).toMatch(/bit missing/);
+  });
+  it("a check by another account with the same name is not 'you'", async () => {
+    const other = { equipmentId: drill.id, state: "checked" as const, verdict: "good" as const, aiSaw: "", note: "", requestedBy: "seed", requestedByName: "Field Technician", reviewedByName: "", createdAt: now - 3 * 3_600_000 };
+    let tool = "";
+    const d: AgentDeps = {
+      ask: (() => { const list = [say("ok")]; return async (r: { messages: { role: string; content: unknown }[] }) => { tool = JSON.stringify(r.messages); const a = list.shift(); if (!a) throw new Error("no more"); return a; }; })(),
+      log: memoryLogger(), checks: async () => [other], remember: async () => "f", forget: async () => true,
+    };
+    await agentAnswer("who checked the drill last?", ctx({ asker: { uid: "t1", role: "technician", name: "Field Technician" } }), d);
+    expect(tool).toMatch(/another account with the same name/);
+  });
+});

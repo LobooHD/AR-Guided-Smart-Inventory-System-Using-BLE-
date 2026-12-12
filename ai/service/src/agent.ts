@@ -229,7 +229,7 @@ export function functionsFor(ctx: AgentContext): unknown[] {
     fn("past_checks", "The latest maintenance checks, newest first: of one tool, or of every tool when no id is given.", { equipmentId: id, count: { type: "integer", minimum: 1, maximum: Limits.checksPerLookup } }, []),
     fn("overview", "What needs attention now, for this user: checks waiting for a technician's review, part orders waiting for approval, damaged tools, tools never checked (an employee gets the damaged tools and the tools they have out).", {}, []),
   ];
-  if (ctx.profile.memoryOn) list.push(fn("remember", "Save one short sentence to remember about the user in later conversations.", { fact: { type: "string", maxLength: Limits.factChars } }, ["fact"]));
+  if (ctx.profile.memoryOn) list.push(fn("remember", "Save one short sentence to remember about the user in later conversations. After saving, confirm it in a few words; don't draw conclusions from it or link it to other facts.", { fact: { type: "string", maxLength: Limits.factChars } }, ["fact"]));
   if (ctx.facts.length > 0) list.push(fn("forget", "Delete one thing you remember about the user.", { memoryId: { type: "string", enum: ctx.facts.map((f) => f.id) } }, ["memoryId"]));
   return list;
 }
@@ -255,7 +255,11 @@ function checkFacts(c: CheckRecord, ctx: AgentContext) {
   return {
     ...base,
     // "you" only when the account matches, never because two people share a name.
-    by: c.requestedBy && ctx.asker?.uid && c.requestedBy === ctx.asker.uid ? "the user you are talking to" : c.requestedByName || "someone",
+    by: c.requestedBy && ctx.asker?.uid && c.requestedBy === ctx.asker.uid
+      ? "the user you are talking to"
+      : c.requestedBy && c.requestedByName && ctx.asker?.name && c.requestedByName.trim().toLowerCase() === ctx.asker.name.trim().toLowerCase()
+        ? `${c.requestedByName} (another account with the same name, not the user you are talking to)`
+        : c.requestedByName || "someone",
     result: c.state === "pending" ? "waiting for the AI" : c.verdict ? VerdictWords[c.verdict] : "no result",
     ...(c.aiSaw ? { aiSaw: c.aiSaw } : {}),
     ...(c.state === "reviewed" && c.note ? { technicianNote: c.note, noteBy: c.reviewedByName || "a technician" } : { technicianNote: "none" }),
@@ -366,7 +370,12 @@ async function overview(ctx: AgentContext, deps: AgentDeps, state: Turnstate): P
   const damaged = tools.filter((t) => t.condition === "damaged").map((t) => ({ id: t.id, name: t.name, keptAt: t.place ?? "no place set yet" }));
   if (!staff) {
     const mine = ctx.asker?.name ? tools.filter((t) => t.status === "issued" && t.holderName === ctx.asker?.name).map((t) => t.name) : [];
-    return { damagedTools: damaged.length > 0 ? damaged : "none", yourTools: mine.length > 0 ? mine : "none that we know of", reviewsAndPartOrders: "a technician's job; not shown to employees, so don't say whether there are any" };
+    // Their own latest checks: a check of theirs that needs a technician is worth telling them (run 13, #75).
+    const ownChecks = tools.flatMap((t, i) => {
+      const c = latest[i]?.[0];
+      return c && ctx.asker?.uid && c.requestedBy === ctx.asker.uid ? [checkFacts(c, ctx)] : [];
+    });
+    return { damagedTools: damaged.length > 0 ? damaged : "none", yourTools: mine.length > 0 ? mine : "none that we know of", yourLatestChecks: ownChecks.length > 0 ? ownChecks : "none", reviewsAndPartOrders: "a technician's job; not shown to employees, so don't say whether there are any" };
   }
   const waiting = tools.flatMap((t, i) => {
     const c = latest[i]?.[0];
@@ -857,7 +866,8 @@ function contentWords(text: string): string[] {
 }
 
 /** Summarises a finished session and picks the facts worth keeping. null when the model fails. */
-export async function summarizeSession(session: readonly Turn[], known: readonly Fact[], deps: { ask: Ask; log: Logger }): Promise<SessionSummary | null> {
+/** selfNames: the person's own names (account name, what they like to be called), so a fact saved under each is one fact. */
+export async function summarizeSession(session: readonly Turn[], known: readonly Fact[], deps: { ask: Ask; log: Logger }, selfNames: readonly (string | undefined)[] = []): Promise<SessionSummary | null> {
   const transcript = session.map((t) => `${t.role === "user" ? "User" : "Assistant"}: ${t.text}`).join("\n");
   let answer: ChatAnswer;
   try {
@@ -891,7 +901,7 @@ export async function summarizeSession(session: readonly Turn[], known: readonly
     };
     for (const f of Array.isArray(parsed.facts) ? parsed.facts : []) {
       if (typeof f !== "string" || !canRemember(f.trim()) || askedToForget(f)) continue;
-      if ([...known.map((k) => k.text), ...facts].some((k) => sameFact(k, f))) continue;
+      if ([...known.map((k) => k.text), ...facts].some((k) => sameFact(k, f, selfNames))) continue;
       facts.push(f.trim());
     }
     facts.splice(Limits.factsPerSession);

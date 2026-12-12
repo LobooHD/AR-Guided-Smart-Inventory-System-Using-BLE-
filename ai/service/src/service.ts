@@ -219,7 +219,11 @@ export function createService(deps: ServiceDeps) {
     try {
       // Read the memory again: facts saved during that conversation must not be saved twice.
       const now = deps.store.memory ? await deps.store.memory(uid).then((m) => m.facts).catch(() => known) : known;
-      const summary = await summarizeSession(session, now, { ask: deps.ask, log: deps.log });
+      const [who, settings] = await Promise.all([
+        deps.store.person ? deps.store.person(uid).catch(() => null) : Promise.resolve(null),
+        deps.store.profile ? deps.store.profile(uid).catch(() => null) : Promise.resolve(null),
+      ]);
+      const summary = await summarizeSession(session, now, { ask: deps.ask, log: deps.log }, [who?.name, settings?.callMe]);
       if (!summary || !deps.store.addEpisode) return;
       const from = session[0]?.at ?? deps.now();
       const to = session.at(-1)?.at ?? from;

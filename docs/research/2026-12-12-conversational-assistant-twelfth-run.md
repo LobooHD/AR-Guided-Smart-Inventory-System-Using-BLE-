@@ -33,3 +33,20 @@ Other changes:
 - An employee's overview says reviews and part orders aren't theirs to see, so it doesn't say "none" (#75).
 - A fact saved twice under different names for the same person ("The Field Technician is on the
   morning shift" and "The user is…") counts as the same fact.
+
+## Run 13 (0b42647)
+
+Median 965 ms, p95 2493 ms, max 2949 ms. **0 fallbacks** (run 12: 10). The part order for the missing
+bit was drafted again ("Drill bit" ×1). Every run-12 item above answered right, including the
+Arabic battery steps in full, "ما خربان", the attention lists in risk order with the waiting order,
+and "what parts did you suggest?" with "Drill bit ×1".
+
+Left, fixed after the run (not yet run with the model):
+- A check by another account with the same name as the person was called "your own check" (the
+  test data's seeded check). It is now marked as another account.
+- Facts from a conversation summary were saved again under the person's other name; the summary's
+  facts now go through the same name-aware dedupe.
+- An employee asking what needs attention wasn't told their own check needed a technician; their
+  latest checks are now in their overview.
+- After "remember I'm on the morning shift" it linked that to another fact on its own; the remember
+  function now says to confirm without drawing conclusions.
