@@ -11,20 +11,29 @@ namespace GP.Editor
 {
     /// <summary>
     /// Makes Arabic readable in the app's UI Toolkit screens, in one go:
-    /// a dynamic font asset from Fonts/NotoSansArabic.ttf (a fallback font: Latin text keeps the
+    /// a dynamic font asset from Fonts/NotoSansArabicUI-Regular.ttf (a fallback font: Latin text keeps the
     /// theme's font), a panel text settings asset with that font first in its fallback list, the
     /// panel settings pointing at it and at the ICU data, and UI Toolkit's "Enable Advanced Text
     /// Generator" on (ProjectSettings/UIToolkitProjectSettings.asset, which the repo already has).
     /// The shaping itself (joined letters, right-to-left order) is the Advanced Text Generator's,
     /// switched on for every element in Theme.uss (-unity-text-generator: advanced).
-    /// Safe to run again: it only adds what is missing.
+    /// Why the UI variant of Noto Sans Arabic: the Advanced Text Generator takes a line's height from
+    /// the font file itself (FreeType and HarfBuzz read it; "customization of glyph metrics is not
+    /// available"), and plain Noto Sans Arabic has very tall vertical metrics (2.1 em a line, against
+    /// about 1.2 em for the Latin font), so every Arabic line was nearly twice as tall. Noto Sans Arabic
+    /// UI is the same design made for UI with tighter metrics (1.36 em a line).
+    /// Safe to run again: it updates what is there. A font asset made from another file (the old
+    /// "NotoSansArabic SDF") is replaced, and dropped from the fallback list.
     /// Run it from GP > Set Up Arabic Font, or in batch mode:
     /// Unity -batchmode -quit -projectPath unity/GPMaintenanceAR -executeMethod GP.Editor.ArabicFontSetup.Run
     /// </summary>
     public static class ArabicFontSetup
     {
-        private const string FontPath = "Assets/_Project/Fonts/NotoSansArabic.ttf";
-        private const string FontAssetPath = "Assets/_Project/Fonts/NotoSansArabic SDF.asset";
+        private const string FontPath = "Assets/_Project/Fonts/NotoSansArabicUI-Regular.ttf";
+        private const string FontAssetName = "NotoSansArabicUI SDF";
+        private const string FontAssetPath = "Assets/_Project/Fonts/" + FontAssetName + ".asset";
+        // What earlier runs of this script made from plain Noto Sans Arabic (too tall a line).
+        private const string OldFontAssetPath = "Assets/_Project/Fonts/NotoSansArabic SDF.asset";
         private const string TextSettingsPath = "Assets/_Project/UI/PanelTextSettings.asset";
         private const string PanelSettingsPath = "Assets/_Project/UI/PanelSettings.asset";
 
@@ -36,6 +45,12 @@ namespace GP.Editor
         private const int AtlasPadding = 9;
         private const int AtlasSize = 1024;
 
+        // An Arabic line may be at most this much taller than a Latin one: Arabic needs a little more
+        // room (marks above and below the letters), but not a double-spaced look.
+        private const float MaxLineHeightVsLatin = 1.35f;
+        // Used when the Latin font's own numbers can't be read: per point of font size.
+        private const float LatinLineHeightPerPoint = 1.2f;
+
         [MenuItem("GP/Set Up Arabic Font")]
         public static void Run()
         {
@@ -43,6 +58,8 @@ namespace GP.Editor
             {
                 var fontAsset = FontAssetFromTtf();
                 var textSettings = TextSettingsWithFallback(fontAsset);
+                KeepLineHeightNearLatin(fontAsset, PrimaryFontAsset(textSettings));
+                DeleteOldFontAsset();
                 PointPanelSettings(textSettings);
                 EnableAdvancedText();
                 AssetDatabase.SaveAssets();
@@ -59,18 +76,26 @@ namespace GP.Editor
 
         private static FontAsset FontAssetFromTtf()
         {
-            var existing = AssetDatabase.LoadAssetAtPath<FontAsset>(FontAssetPath);
-            if (existing != null) return existing;
-
             var font = AssetDatabase.LoadAssetAtPath<Font>(FontPath);
-            if (font == null) throw new InvalidOperationException(FontPath + " is missing or didn't import as a font (Git LFS: run `git lfs pull`).");
+            if (font == null) throw new InvalidOperationException(FontPath + " is missing or didn't import as a font (Git LFS: run `git lfs pull`, " +
+                                                                  "or download it as Fonts/README.txt says).");
+
+            // Already made from this font file: keep it (the fallback list and the metrics check
+            // below still run). Made from another file: make it again.
+            var existing = AssetDatabase.LoadAssetAtPath<FontAsset>(FontAssetPath);
+            if (existing != null)
+            {
+                var source = new SerializedObject(existing).FindProperty("m_SourceFontFileGUID");
+                if (source == null || source.stringValue == AssetDatabase.AssetPathToGUID(FontPath)) return existing;
+                AssetDatabase.DeleteAsset(FontAssetPath);
+            }
 
             // Dynamic: glyphs go into the atlas as text needs them, so the asset stays small and any
             // Arabic letter works. The Advanced Text Generator only works with dynamic font assets.
             var fontAsset = FontAsset.CreateFontAsset(font, SamplingPointSize, AtlasPadding, GlyphRenderMode.SDFAA,
                 AtlasSize, AtlasSize, AtlasPopulationMode.Dynamic, true);
             if (fontAsset == null) throw new InvalidOperationException("Unity couldn't make a font asset from " + FontPath + ".");
-            fontAsset.name = "NotoSansArabic SDF";
+            fontAsset.name = FontAssetName;
 
             AssetDatabase.CreateAsset(fontAsset, FontAssetPath);
             // The atlas and material live inside the font asset, as Unity's own menu does it.
@@ -117,7 +142,8 @@ namespace GP.Editor
                 AssetDatabase.CreateAsset(settings, TextSettingsPath);
             }
 
-            var fallbacks = settings.fallbackFontAssets?.Where(f => f != null && f != fontAsset).ToList()
+            var old = AssetDatabase.LoadAssetAtPath<FontAsset>(OldFontAssetPath);
+            var fallbacks = settings.fallbackFontAssets?.Where(f => f != null && f != fontAsset && f != old).ToList()
                             ?? new System.Collections.Generic.List<FontAsset>();
             // First: the theme's own font still draws every letter it has (all the Latin text);
             // only letters it lacks come from here, and Arabic should come from Noto.
@@ -125,6 +151,81 @@ namespace GP.Editor
             settings.fallbackFontAssets = fallbacks;
             EditorUtility.SetDirty(settings);
             return settings;
+        }
+
+        // The font Latin text is drawn in: the text settings' default font, when it has one.
+        private static FontAsset PrimaryFontAsset(PanelTextSettings settings)
+        {
+            var p = new SerializedObject(settings).FindProperty("m_DefaultFontAsset");
+            return p?.objectReferenceValue as FontAsset;
+        }
+
+        // Caps the Arabic font's line height (and its ascent and descent, in the same proportion) at
+        // MaxLineHeightVsLatin times the Latin font's, at the same point size. With Noto Sans Arabic UI
+        // this changes nothing (about 1.36 em against 1.2 em: 1.13 times); it only steps in for a
+        // taller font. Note: the Advanced Text Generator reads line metrics from the font file, not
+        // from these numbers (Unity: "customization of glyph metrics is not available"), so the real
+        // fix is the font file; this keeps the asset's own numbers in line for anything that reads them.
+        private static void KeepLineHeightNearLatin(FontAsset arabic, FontAsset latin)
+        {
+            var face = arabic.faceInfo;
+            if (face.pointSize <= 0 || face.lineHeight <= 0) return;
+
+            var latinPerPoint = LatinLineHeightPerPoint;
+            var latinName = "a usual Latin font (" + LatinLineHeightPerPoint + " em)";
+            if (latin != null && latin != arabic && latin.faceInfo.pointSize > 0 && latin.faceInfo.lineHeight > 0)
+            {
+                latinPerPoint = latin.faceInfo.lineHeight / latin.faceInfo.pointSize;
+                latinName = latin.name;
+            }
+
+            var arabicPerPoint = face.lineHeight / face.pointSize;
+            var ratio = arabicPerPoint / latinPerPoint;
+            Debug.Log("GP: Arabic line height " + arabicPerPoint.ToString("0.000") + " em, " + ratio.ToString("0.00") +
+                      " times " + latinName + " (" + latinPerPoint.ToString("0.000") + " em); at most " + MaxLineHeightVsLatin + " wanted.");
+            if (ratio <= MaxLineHeightVsLatin + 0.005f) return;
+
+            var target = latinPerPoint * MaxLineHeightVsLatin * face.pointSize;
+            var span = face.ascentLine - face.descentLine;
+            var scale = span > 0 ? target / span : target / face.lineHeight;
+
+            var so = new SerializedObject(arabic);
+            var info = so.FindProperty("m_FaceInfo");
+            var line = info?.FindPropertyRelative("m_LineHeight");
+            var ascent = info?.FindPropertyRelative("m_AscentLine");
+            var descent = info?.FindPropertyRelative("m_DescentLine");
+            if (line != null && ascent != null && descent != null)
+            {
+                line.floatValue = target;
+                ascent.floatValue = face.ascentLine * scale;
+                descent.floatValue = face.descentLine * scale;
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
+            else
+            {
+                face.lineHeight = target;
+                face.ascentLine *= scale;
+                face.descentLine *= scale;
+                var property = typeof(FontAsset).GetProperty("faceInfo", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                if (property == null || !property.CanWrite)
+                {
+                    Debug.LogWarning("GP: couldn't change " + FontAssetName + "'s line metrics in this Unity version; use a font with tighter metrics.");
+                    return;
+                }
+                property.SetValue(arabic, face);
+            }
+            EditorUtility.SetDirty(arabic);
+            Debug.Log("GP: capped " + FontAssetName + "'s line height at " + MaxLineHeightVsLatin + " times the Latin font's.");
+        }
+
+        // The asset earlier runs made from plain Noto Sans Arabic: out of the fallback list by now, so
+        // nothing uses it. (Its .ttf, Fonts/NotoSansArabic.ttf, can be deleted by hand.)
+        private static void DeleteOldFontAsset()
+        {
+            if (AssetDatabase.LoadAssetAtPath<FontAsset>(OldFontAssetPath) == null) return;
+            AssetDatabase.SaveAssets();
+            AssetDatabase.DeleteAsset(OldFontAssetPath);
+            Debug.Log("GP: deleted " + OldFontAssetPath + " (replaced by " + FontAssetPath + ").");
         }
 
         private static PanelTextSettings DefaultPanelTextSettings()

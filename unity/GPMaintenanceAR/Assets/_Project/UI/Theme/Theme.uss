@@ -8,8 +8,9 @@
  * every tap target is at least 48 dp (--gp-touch-min).
  * Text goes through UI Toolkit's Advanced Text Generator (ICU + HarfBuzz), so Arabic letters join and
  * right-to-left text runs the right way. It needs "Enable Advanced Text Generator" on in
- * ProjectSettings/UIToolkitProjectSettings.asset; Noto Sans Arabic is in the fallback fonts
- * (UI/PanelTextSettings.asset, made by GP > Set Up Arabic Font).
+ * ProjectSettings/UIToolkitProjectSettings.asset; Noto Sans Arabic UI is in the fallback fonts
+ * (UI/PanelTextSettings.asset, made by GP > Set Up Arabic Font). The UI variant, because the generator
+ * takes a line's height from the font file and plain Noto Sans Arabic's lines are nearly twice as tall.
  */
 
 :root {
@@ -261,9 +262,30 @@
 
 /* ---------- inputs ---------- */
 
-.gp-input { margin-top: var(--gp-space-sm); margin-bottom: var(--gp-space-sm); font-size: var(--gp-font-md); }
-.gp-input > .unity-base-field__label { color: var(--gp-color-text-muted); font-size: var(--gp-font-sm); }
+/* A text field: its label above the box, both the full width. Spelled out here rather than left to
+   the runtime theme, whose base field is a row (label on the left, ~150 px wide, the box squeezed
+   beside it). Scoped to .gp-input: toggles have their own rules below. */
+.gp-input {
+    flex-direction: column;
+    align-items: stretch;
+    margin: var(--gp-space-sm) 0;
+    padding: 0;
+    font-size: var(--gp-font-md);
+}
+.gp-input > .unity-base-field__label {
+    min-width: 0;
+    width: auto;
+    margin: 0 0 var(--gp-space-xs) 0;
+    padding: 0;
+    color: var(--gp-color-text-muted);
+    font-size: var(--gp-font-sm);
+    -unity-text-align: middle-left;
+    white-space: normal;
+}
 .gp-input .unity-base-text-field__input {
+    flex-grow: 0;
+    flex-shrink: 0;
+    margin: 0;
     min-height: var(--gp-touch-min);
     background-color: var(--gp-color-surface);
     color: var(--gp-color-text);
@@ -278,19 +300,31 @@
 /* Words inside an empty field ("Search tools"), in the quiet grey. */
 .gp-input .unity-base-text-field__input--placeholder { color: var(--gp-color-text-muted); }
 
-/* One row: the words on the left, the box on the right, both centred on the row. */
+/* A password field with "Show" beside it: the field takes the row, the button keeps its size, and
+   both sit on the row's bottom so the button lines up with the box (the label stays above the box). */
+.gp-field-row { flex-direction: row; align-items: flex-end; }
+.gp-field-row > .gp-input { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; }
+.gp-field-row > .gp-button--inline { flex-shrink: 0; margin-top: 0; }
+
+/* A toggle: one 48 dp row, the words on the left, the box on the right, both centred on the row.
+   Only .gp-toggle (a Toggle) matches these; text fields are .gp-input.
+   The box: the runtime theme can style it by its name (#unity-checkmark), and a name beats any
+   number of classes, so these rules name it too; otherwise the theme's small box can win. Unticked: a dark square with a light grey edge (well over 3:1 on the card); ticked: lime
+   with a dark tick, like the main button. */
 .gp-toggle {
     flex-direction: row;
     align-items: center;
+    min-height: var(--gp-touch-min);
+    margin: var(--gp-space-xs) 0;
+    padding: 0;
     font-size: var(--gp-font-sm);
     color: var(--gp-color-text);
-    min-height: var(--gp-touch-min);
-    margin: 0;
 }
 .gp-toggle > .unity-base-field__label {
     flex-grow: 1;
     flex-shrink: 1;
     min-width: 0;
+    width: auto;
     margin: 0;
     padding: 0;
     font-size: var(--gp-font-sm);
@@ -299,18 +333,41 @@
     white-space: normal;
     align-self: center;
 }
-.gp-toggle > .unity-toggle__input { flex-grow: 0; flex-shrink: 0; align-self: center; align-items: center; margin: 0; }
-.gp-toggle .unity-toggle__checkmark {
+.gp-toggle > .unity-toggle__input {
+    flex-grow: 0;
+    flex-shrink: 0;
+    flex-direction: row;
+    align-self: center;
+    align-items: center;
+    justify-content: flex-end;
+    min-width: 60px;
+    margin: 0 0 0 var(--gp-space-md);
+    padding: 0;
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+}
+.gp-toggle .unity-toggle__checkmark,
+.gp-toggle #unity-checkmark,
+.gp-toggle:hover #unity-checkmark,
+.gp-toggle:focus #unity-checkmark {
+    display: flex;
     width: 60px;
     height: 60px;
+    min-width: 60px;
+    min-height: 60px;
     flex-shrink: 0;
     margin: 0;
+    padding: 0;
     border-width: 3px;
     border-radius: 14px;
-    border-color: var(--gp-color-border-strong);
+    border-color: var(--gp-color-text-muted);
     background-color: var(--gp-color-surface);
+    -unity-background-image-tint-color: rgba(0, 0, 0, 0);
 }
-.gp-toggle:checked .unity-toggle__checkmark {
+.gp-toggle:checked .unity-toggle__checkmark,
+.gp-toggle:checked #unity-checkmark,
+.gp-toggle:checked:hover #unity-checkmark,
+.gp-toggle:checked:focus #unity-checkmark {
     border-color: var(--gp-color-accent);
     background-color: var(--gp-color-accent);
     -unity-background-image-tint-color: var(--gp-color-accent-ink);
@@ -688,7 +745,6 @@
 .gp-chat-row {
     flex-direction: column;
     align-items: stretch;
-    min-height: 162px;
     margin-bottom: var(--gp-space-sm);
     background-color: var(--gp-color-card);
     border-width: var(--gp-border-width);
@@ -696,7 +752,10 @@
     border-radius: var(--gp-radius-sm);
 }
 .gp-chat-row--open { border-color: var(--gp-color-border-strong); background-color: var(--gp-color-raised); }
-.gp-chat-row-main { flex-direction: row; align-items: center; min-height: 162px; }
+/* Every row is 162 px (54 dp) high, Arabic or not: the one 162 px minimum is on the tap area below,
+   and its padding leaves room for a line of Arabic (Noto Sans Arabic UI is a little taller than the
+   Latin font), so a row only grows if the text really can't fit. */
+.gp-chat-row-main { flex-direction: row; align-items: center; }
 .gp-chat-row-open {
     flex-grow: 1;
     flex-shrink: 1;
@@ -707,15 +766,17 @@
     justify-content: center;
     min-height: 162px;
     margin: 0;
-    padding: var(--gp-space-sm) 0 var(--gp-space-sm) var(--gp-space-md);
+    padding: var(--gp-space-xs) 0 var(--gp-space-xs) var(--gp-space-md);
     background-color: rgba(0, 0, 0, 0);
     border-width: 0;
     border-radius: var(--gp-radius-sm);
 }
 .gp-chat-row-open:hover, .gp-chat-row-open:focus { background-color: rgba(0, 0, 0, 0); }
 .gp-chat-row-open:active, .gp-chat-row-open:hover:active { background-color: var(--gp-color-border); }
-.gp-chat-row-title { font-size: var(--gp-font-md); color: var(--gp-color-text); -unity-text-align: middle-left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; padding: 0; }
-.gp-chat-row-title.gp-rtl { -unity-text-align: middle-right; }
+/* The name sits on the bottom of its line box, so any extra height an Arabic line has goes above
+   the name, never into the gap between the name and its day. */
+.gp-chat-row-title { flex-shrink: 0; font-size: var(--gp-font-md); color: var(--gp-color-text); -unity-text-align: lower-left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; padding: 0; }
+.gp-chat-row-title.gp-rtl { -unity-text-align: lower-right; }
 .gp-chat-row-day { font-size: var(--gp-font-xs); color: var(--gp-color-text-muted); -unity-text-align: middle-left; margin: 6px 0 0 0; padding: 0; }
 /* "⋯": a 48 dp square with three drawn dots (MoreDots), no box until pressed or open. */
 .gp-chat-row-more {

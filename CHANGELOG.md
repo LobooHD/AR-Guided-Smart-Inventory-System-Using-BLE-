@@ -8,6 +8,23 @@ Add your change under **Unreleased** in the same pull request as the code.
 
 ## [Unreleased]
 
+**Login fields and tick boxes fixed, and Arabic lines no longer double spaced.** On the Windows build
+the field labels sat to the left of their boxes (the runtime theme's base field is a row, and
+`Theme.uss` never said otherwise), the password box was squeezed beside "Show", and the "Keep me signed
+in" and "Damaged" boxes didn't show (unticked, the box was a dark square with a #34363B edge on the
+#1C1D20 card, about 1.4:1, and the runtime theme can address the box by its name, `#unity-checkmark`,
+which outranks class-only rules). Text fields (`.gp-input`) now have their label above a full-width box;
+the password box takes its row with "Show" beside it (`.gp-field-row`); toggles (`.gp-toggle`, toggles
+only) are one 48 dp row with the words on the left and a 20 dp box on the right, light grey edge when
+off, lime with a dark tick when on. Arabic: the Advanced Text Generator takes a line's height from the
+font file, and Noto Sans Arabic's lines are 2.1 em against about 1.2 em for Latin, so Arabic replies
+looked double spaced and Arabic rows in Chats grew. The fallback font is now Noto Sans Arabic UI (same
+design, UI metrics, 1.36 em; from github.com/notofonts, OFL); **GP > Set Up Arabic Font** makes its
+asset, replaces the old "NotoSansArabic SDF" in the fallback list and deletes it, and caps the asset's
+line height at 1.35 times the Latin font's (a no-op for this font). Chat rows stay 54 dp high for Arabic
+names, and the name sits on the bottom of its line so no gap opens above the day. **Not compiled in
+Unity; the setup must be run again on the PC.**
+
 **Arabic reads properly in the app, and the chat screen is tidier.** Arabic letters showed one by one,
 unjoined, in the wrong order (UI Toolkit's standard text generator can't shape Arabic). The app now
 uses UI Toolkit's Advanced Text Generator (ICU and HarfBuzz): "Enable Advanced Text Generator" is on in

@@ -4,8 +4,9 @@
         <ui:Label text="Shelfinder" class="gp-title" />
         <ui:VisualElement class="gp-card">
             <ui:TextField name="email" label="Email" keyboard-type="EmailAddress" max-length="254" class="gp-input" />
-            <ui:VisualElement class="gp-row">
-                <ui:TextField name="password" label="Password" password="true" max-length="128" class="gp-input gp-grow" />
+            <!-- The password box takes the row, "Show" beside it; the label is above the box. -->
+            <ui:VisualElement class="gp-field-row">
+                <ui:TextField name="password" label="Password" password="true" max-length="128" class="gp-input" />
                 <ui:Button name="show-password" text="Show" class="gp-button gp-button--inline" />
             </ui:VisualElement>
             <ui:Toggle name="remember-me" label="Keep me signed in" class="gp-toggle" />

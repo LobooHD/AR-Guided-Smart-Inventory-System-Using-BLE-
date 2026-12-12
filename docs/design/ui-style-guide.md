@@ -51,8 +51,8 @@ Phone sizes are about 2.5x the web ones because they are screen pixels on a 1080
 | Button | `.gp-button` | `--primary` (lime fill, dark text), `--inline`, `--large`; hover/focus lift to raised, active shrinks to 0.97, disabled fades |
 | Card | `.gp-card` | Card fill with a 2px border; a list row inside a card is raised |
 | Metric tile | `.gp-metric` | Four in a row on Home; `--active` / `--idle` / `--maintenance` colour the number |
-| Text field | `.gp-input` | Surface fill, border idle, lime border when focused |
-| Toggle | `.gp-toggle` | Checkmark box turns red when checked (used for "Damaged") |
+| Text field | `.gp-input` | Label above the box, full width; surface fill, border idle, lime border when focused. Password: `.gp-field-row` puts "Show" beside the box |
+| Toggle | `.gp-toggle` | One 48 dp row: words on the left, a 20 dp box on the right with a light grey edge; lime with a dark tick when checked |
 | Badge | `.gp-badge` | Coloured text, no pill: `--available`, `--issued`, `--good`, `--damaged`. Always text plus colour |
 | Status dot | `.gp-row-dot` | `--available`, `--issued`, `--damaged`; next to each list row |
 | State line | `.gp-state` | One-line note with a dot: `--ok`, `--warn`, `--off` (Bluetooth, location, beacons heard) |
