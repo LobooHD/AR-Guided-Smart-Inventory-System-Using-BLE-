@@ -20,7 +20,7 @@ Tests: `ai/service/src/live-2026-12-12.test.ts`. UNVERIFIED with the real model 
 Every count right (4 ready, pipe wrench out, gas detector not ready), people per role right
 (employees never see admins), no invented people, no "admin set my name". One fallback: a
 technician's "list all the tools" draft was refused three times for "says Torque Wrench … is issued"
-although the drafts were right (cause not yet reproduced; the kept reply still listed all six).
+although the drafts were right. Cause: the closing "1 is out on loan" was read as about the tool named last (the torque wrench). Fixed: a clause that opens with a count ("1 is…", "so 4 are…") is about no one tool.
 The employee was told to rename the assistant "in the app", but the phone app has no such setting
 (checked: only `assistantName` is read in `FirestoreAssistantRepository.cs`); the prompt now says so.
 Minor: Arabic "المشرفون لا يظهران" (dual verb for a plural).

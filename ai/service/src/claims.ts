@@ -183,6 +183,9 @@ const ConditionAction = /\b(mark|marking|flag|set|report)\s+(it|them|this|that|t
 /** "Three tools have never been checked", "a few tools that…": tools in general, not the one talked about before (run 12, #40, #65). */
 const GenericTools = /\b(a few|some|several|many|two|three|four|five|six|seven)\s+(other\s+)?(tools|items)\b|\btools that\b/i;
 
+/** "1 is out on loan", "so 4 are ready to use": a count over a list, about no one tool (live run 2efeb60, #16). */
+const CountSummary = /^\s*(?:and\s+|so\s+)?(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:of\s+(?:them|these|those|the\s+\d+(?:\s+tools)?)\s+)?(?:tools?\s+|items?\s+)?(?:is|are)\b/i;
+
 /** Words that only say a technician should look, true of an unsure check too (run 12, #65). */
 const ProblemVerdict = /\b(flagged|found (a |some )?(problem|issue|damage)|saw (a |some )?(problem|damage|issue))\b/i;
 
@@ -270,7 +273,7 @@ export function claimProblem(text: string, tools: readonly ToolRecord[], looked:
     const claimsNote = noteAt >= 0 && !negatedAt(clause, noteAt) && !NoReview.test(clause);
     const condition = badSpans.length > 0 ? "damaged" : goodSpans.length > 0 ? "good" : null;
     // "Three tools have never been checked": about tools in general, nothing to compare.
-    if (named.length === 0 && GenericTools.test(clause) && codes.length === 0 && placesSaid.length === 0 && holderSaid.length === 0 && issuedTo.length === 0) continue;
+    if (named.length === 0 && (GenericTools.test(clause) || CountSummary.test(clause.replace(/\*/g, ""))) && codes.length === 0 && placesSaid.length === 0 && holderSaid.length === 0 && issuedTo.length === 0) continue;
     const claims = locates || saysAvailable || saysIssued || holderSaid.length > 0 || issuedTo.length > 0 || condition !== null || verdict !== null || times.length > 0 || claimsNote || checked || neverChecked;
     if (!claims) continue;
 

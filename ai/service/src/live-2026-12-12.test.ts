@@ -133,3 +133,17 @@ describe("live: the assistant's name", () => {
     expect(p).not.toMatch(/sets it for themselves under Assistant/);
   });
 });
+
+describe("run 2efeb60 #16: a count after a list is about no one tool", () => {
+  const listed = [
+    { ...box, place: "Floor bay C" }, gas, pipe, drill, { ...gauge, place: "Shelf A, row 2" }, { ...torque, place: "Shelf A, row 1" },
+  ];
+  const draft = "Here are all 6 tools in the inventory:\n\n1. **Field Toolbox** — Floor bay C — available, good\n2. **Portable H2S Gas Detector** — Cabinet B — marked damaged, not ready to use\n3. **Pipe Wrench 24in** — Shelf A, row 1 — issued to Employee Two, good\n4. **Portable Power Drill** — middle of the room — available, good\n5. **Pressure Gauge 0-5000 psi** — Shelf A, row 2 — available, good\n6. **Torque Wrench 1/2in Drive** — Shelf A, row 1 — available, good\n\nSo 4 are ready to use, 1 is out on loan, and 1 is in repair.";
+  const all = new Set(listed.map((t) => t.id));
+  it("passes the right draft", () => {
+    expect(checkReply(draft, { tools: listed, profile: DefaultProfile }, all, 0, 0, "list all the tools", Infinity, {})).toBeNull();
+  });
+  it("still refuses the torque wrench said to be out on loan", () => {
+    expect(checkReply("The Torque Wrench 1/2in Drive is out on loan.", { tools: listed, profile: DefaultProfile }, all, 0, 0, "list all the tools", Infinity, {})?.kind).toBe("fact");
+  });
+});
