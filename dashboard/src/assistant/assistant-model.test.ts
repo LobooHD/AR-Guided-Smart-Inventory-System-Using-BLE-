@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { HEARTBEAT_STALE_MS, availability, availabilityLabel, questionProblem, thread, toMessage, toStatus, unanswered, type ChatMessage } from "./assistant-model";
+import {
+  DEFAULT_PROFILE, HEARTBEAT_STALE_MS, LIVE_STALE_MS, MEMORY_LIMITS, availability, availabilityLabel, byLearned, factProblem, liveStepFor, newestEpisodes,
+  profileProblem, questionProblem, thread, toEpisode, toFact, toLive, toMessage, toProfile, toStatus, unanswered, type ChatMessage,
+} from "./assistant-model";
 
 const at = (ms: number) => new Date(ms);
 // Firestore hands times over as Timestamp objects.
@@ -83,5 +86,44 @@ describe("questionProblem", () => {
   it("refuses an empty or too long one", () => {
     expect(questionProblem("  \n")).toBe("Type a question first.");
     expect(questionProblem("x".repeat(501))).toBe("Keep the question under 500 characters.");
+  });
+});
+
+describe("memory and settings", () => {
+  it("toProfile takes the saved settings, or the defaults with the person's first name", () => {
+    expect(toProfile(undefined, "Salem Alharbi")).toEqual({ ...DEFAULT_PROFILE, callMe: "Salem" });
+    expect(toProfile({ callMe: "Sal", assistantName: "", style: "brief", length: "loud", language: "ar", about: "Tech.", memoryOn: false })).toEqual({
+      ...DEFAULT_PROFILE, callMe: "Sal", style: "brief", language: "ar", about: "Tech.", memoryOn: false,
+    });
+  });
+  it("toFact, toEpisode and toLive refuse records they can't show", () => {
+    expect(toFact("f1", { text: "Likes short answers.", source: "you" })).toEqual({ id: "f1", text: "Likes short answers.", source: "you", createdAt: null });
+    expect(toFact("f2", { text: "x", source: "other" })?.source).toBe("ai");
+    expect(toFact("f3", { text: " " })).toBeNull();
+    expect(toEpisode("s1", { summary: "Asked about the drill.", messages: 4 })).toEqual({ id: "s1", summary: "Asked about the drill.", to: null, messages: 4 });
+    expect(toEpisode("s2", {})).toBeNull();
+    expect(toLive({ replyTo: "q1", step: "" })).toBeNull();
+    expect(toLive(undefined)).toBeNull();
+  });
+  it("liveStepFor shows the step only for that question and only while it is fresh", () => {
+    const live = { replyTo: "q1", step: "Looking up the drill", updatedAt: at(1000) };
+    expect(liveStepFor("q1", live, 2000)).toBe("Looking up the drill");
+    expect(liveStepFor("q2", live, 2000)).toBeNull();
+    expect(liveStepFor("q1", live, 1000 + LIVE_STALE_MS + 1)).toBeNull();
+    expect(liveStepFor("q1", null, 2000)).toBeNull();
+  });
+  it("profileProblem and factProblem say what is wrong", () => {
+    expect(profileProblem(DEFAULT_PROFILE)).toBeNull();
+    expect(profileProblem({ ...DEFAULT_PROFILE, about: "x".repeat(MEMORY_LIMITS.about + 1) })).toMatch(/About you/);
+    expect(factProblem("Checks the drill on Sundays.")).toBeNull();
+    expect(factProblem("")).toMatch(/Type/);
+    expect(factProblem("x".repeat(MEMORY_LIMITS.fact + 1))).toMatch(/under/);
+    expect(factProblem("my password is 1234")).toMatch(/passwords/);
+  });
+  it("orders facts as learned and conversations newest first", () => {
+    const f = (id: string, ms: number | null) => ({ id, text: id, source: "ai" as const, createdAt: ms === null ? null : at(ms) });
+    expect(byLearned([f("b", 2), f("pending", null), f("a", 1)]).map((x) => x.id)).toEqual(["a", "b", "pending"]);
+    const e = (id: string, ms: number) => ({ id, summary: id, to: at(ms), messages: 2 });
+    expect(newestEpisodes([e("old", 1), e("new", 3), e("mid", 2)]).map((x) => x.id)).toEqual(["new", "mid", "old"]);
   });
 });

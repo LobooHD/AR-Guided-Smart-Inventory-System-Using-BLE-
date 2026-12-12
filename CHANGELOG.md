@@ -16,6 +16,19 @@ on a tool's page the beacon's signal finishes the last metre.
 (supersedes ADR 0002).
 
 ### Added
+- AI assistant is now a conversational assistant with memory (Salem, 2026-12-12: "I want the
+  features of the frontier models inside of the assistant"),
+  [ADR 0011](docs/adr/0011-conversational-assistant-with-memory.md). It answers in its own words,
+  looks facts up with functions (`tool_info`, `past_checks`) and every reply is checked in code
+  against what it looked up, with the old template sentences as the fallback. It keeps the last 20
+  messages, remembers facts about each person (`remember`/`forget`, plus up to three picked when a
+  conversation ends) and a summary of each conversation after a 30-minute pause. Each person sets
+  what it calls them, its name, style, answer length, language, what it should know, and memory on
+  or off, and sees, adds and deletes every memory on the dashboard's Assistant page ("Your
+  assistant"). The chat shows what it is doing ("Looking up the Portable Power Drill").
+  New rules for `aiProfiles`, `aiMemory` and `aiChats/{uid}/live`, one index on `aiInspections`.
+  `GP_AI_CHAT_MODE=strict` keeps the old behaviour. 115 service tests, 168 dashboard tests,
+  memory rules tests; emulator run with a stand-in model passed. Not yet run with the real model.
 - AI assistant: a tool with no reference photo on the dashboard can use one kept on the PC
   (`ai/service/references/<tool id>.jpg`, git-ignored), so the drill check works without setup.
   A dashboard photo always wins (75 service tests).

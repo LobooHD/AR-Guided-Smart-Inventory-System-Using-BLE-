@@ -405,6 +405,78 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // What the assistant is doing for the question it is on ("Looking up the drill"), so the
+    // person sees more than "waiting". One document per chat, written only by the assistant.
+    match /aiChats/{uid}/live/{docId} {
+      allow read: if (isActive() && request.auth.uid == uid) || isAi();
+      allow create, update: if isAi()
+        && docId == 'now'
+        && hasExactly(request.resource.data, ['replyTo', 'step', 'updatedAt'])
+        && isFilledText(request.resource.data.replyTo, 200)
+        && isFilledText(request.resource.data.step, 120)
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // ---------- the assistant's memory (ADR 0011) ----------
+
+    function isOwnerOf(uid) {
+      return isActive() && request.auth.uid == uid;
+    }
+
+    // How a person wants their assistant: its name, what to call them, style, length, language,
+    // what they want it to know, and whether it may remember new things. Only they write it.
+    match /aiProfiles/{uid} {
+      allow read: if isOwnerOf(uid) || isAi();
+      allow create, update: if isOwnerOf(uid)
+        && hasExactly(request.resource.data, ['callMe', 'assistantName', 'style', 'length', 'language', 'about', 'memoryOn', 'updatedAt'])
+        && isText(request.resource.data.callMe, 40)
+        && isText(request.resource.data.assistantName, 30)
+        && request.resource.data.style in ['friendly', 'professional', 'brief']
+        && request.resource.data.length in ['short', 'normal', 'detailed']
+        && request.resource.data.language in ['auto', 'en', 'ar']
+        && isText(request.resource.data.about, 500)
+        && request.resource.data.memoryOn is bool
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isOwnerOf(uid);
+    }
+
+    // The assistant saves nothing new about someone who turned memory off.
+    function memoryOn(uid) {
+      return !exists(/databases/$(database)/documents/aiProfiles/$(uid))
+        || get(/databases/$(database)/documents/aiProfiles/$(uid)).data.memoryOn == true;
+    }
+
+    // What the assistant remembers about one person: short facts it learned or they added. They
+    // see and delete every one; nobody edits one; nobody else, admins included, reads them.
+    match /aiMemory/{uid}/facts/{factId} {
+      allow read: if isOwnerOf(uid) || isAi();
+      allow create: if hasExactly(request.resource.data, ['text', 'source', 'createdAt'])
+        && isFilledText(request.resource.data.text, 200)
+        && request.resource.data.createdAt == request.time
+        && ((isOwnerOf(uid) && request.resource.data.source == 'you')
+          || (isAi() && request.resource.data.source == 'ai' && memoryOn(uid)));
+      allow delete: if isOwnerOf(uid) || isAi();
+      allow update: if false;
+    }
+
+    // Summaries of earlier conversations, written by the assistant once each. The person may delete them.
+    match /aiMemory/{uid}/episodes/{episodeId} {
+      allow read: if isOwnerOf(uid) || isAi();
+      allow create: if isAi() && memoryOn(uid)
+        && hasExactly(request.resource.data, ['summary', 'from', 'to', 'messages', 'createdAt'])
+        && isFilledText(request.resource.data.summary, 600)
+        && request.resource.data.from is timestamp
+        && request.resource.data.to is timestamp
+        && request.resource.data.from <= request.resource.data.to
+        && request.resource.data.messages is int
+        && request.resource.data.messages > 0
+        && request.resource.data.messages <= 100
+        && request.resource.data.createdAt == request.time;
+      allow delete: if isOwnerOf(uid);
+      allow update: if false;
+    }
+
     // ---------- maintenance checks (ADR 0010) ----------
 
     // A photo small enough to sit inside a document (the limit is 1 MiB for the whole document).

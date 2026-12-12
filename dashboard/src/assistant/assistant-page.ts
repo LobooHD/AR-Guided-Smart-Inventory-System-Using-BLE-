@@ -1,13 +1,18 @@
-// The assistant page: whether the AI on the PC is running, and a private chat with it. For now
-// it answers one kind of question, where a tool is kept (its assigned place); the AR view on
-// the phone does the exact finding.
+// The assistant page: whether the AI on the PC is running, a private chat with it, and "Your
+// assistant": how it talks to you and what it remembers (ADR 0011). It states tool facts only from
+// the inventory (the place assigned to a tool, who has it, its checks); the AR view on the phone
+// does the exact finding.
 import { badge, emptyState, errorState, loadingState, pageHeader } from "../app/ui";
 import { Cleanup, el } from "../lib/dom";
 import { friendlyError } from "../lib/errors";
 import { formatWhen } from "../lib/format";
 import type { UserProfile } from "../lib/types";
-import { ASSISTANT_LIMITS, availability, availabilityLabel, questionProblem, thread, unanswered, type AssistantStatus, type Availability, type ChatMessage } from "./assistant-model";
+import {
+  ASSISTANT_LIMITS, DEFAULT_PROFILE, availability, availabilityLabel, liveStepFor, questionProblem, thread, unanswered,
+  type AssistantStatus, type Availability, type ChatMessage, type LiveStep,
+} from "./assistant-model";
 import type { AssistantRepo } from "./assistant-repo";
+import { createMemoryPanel } from "./memory-panel";
 
 export interface AssistantPage {
   element: HTMLElement;
@@ -25,10 +30,12 @@ export function createAssistantPage(ctx: { me: UserProfile; repo: AssistantRepo;
   let messages: ChatMessage[] | null = null;
   let chatError: unknown = null;
   let sending = false;
+  let live: LiveStep | null = null;
+  let assistantName: string = DEFAULT_PROFILE.assistantName;
 
   const statusSlot = el("div", { class: "assistant-status", role: "status" });
   const list = el("div", { class: "chat-list", role: "log", "aria-live": "polite", "aria-label": "Conversation" });
-  const input = el("textarea", { id: "assistant-question", rows: "2", maxlength: String(ASSISTANT_LIMITS.question), placeholder: "Where is the torque wrench?" });
+  const input = el("textarea", { id: "assistant-question", rows: "2", maxlength: String(ASSISTANT_LIMITS.question), placeholder: "Where's the drill, and when was it last checked?" });
   const send = el("button", { type: "submit", class: "primary" }, "Ask");
   const problem = el("p", { class: "error small", role: "alert" });
   problem.hidden = true;
@@ -73,7 +80,7 @@ export function createAssistantPage(ctx: { me: UserProfile; repo: AssistantRepo;
       return;
     }
     if (messages.length === 0) {
-      list.replaceChildren(emptyState("search", "Ask where a tool is", "The assistant answers with the place the tool is kept in, such as “middle of the room”. Use the AR view on the phone for the exact spot."));
+      list.replaceChildren(emptyState("search", "Ask anything about the tools", "Where a tool is kept, who has it, how its last checks went, or how to look after it. It remembers what you tell it. Use the AR view on the phone for the exact spot."));
       return;
     }
     const waiting = new Set(unanswered(messages).map((m) => m.id));
@@ -82,10 +89,12 @@ export function createAssistantPage(ctx: { me: UserProfile; repo: AssistantRepo;
         const bubble = el(
           "div",
           { class: `chat-message chat-${m.role}` },
-          el("p", { class: "chat-who" }, m.role === "user" ? "You" : "Assistant", el("span", { class: "muted small" }, ` · ${formatWhen(m.createdAt)}`)),
+          el("p", { class: "chat-who" }, m.role === "user" ? "You" : assistantName, el("span", { class: "muted small" }, ` · ${formatWhen(m.createdAt)}`)),
           el("p", { class: "chat-text", dir: "auto" }, m.text),
         );
-        return waiting.has(m.id) ? [bubble, el("p", { class: "chat-waiting muted small" }, "Waiting for the assistant...")] : [bubble];
+        if (!waiting.has(m.id)) return [bubble];
+        const step = liveStepFor(m.id, live, now());
+        return [bubble, el("p", { class: "chat-waiting muted small" }, step ? `${assistantName}: ${step}...` : `Waiting for ${assistantName}...`)];
       }),
     );
     list.scrollTop = list.scrollHeight;
@@ -148,6 +157,27 @@ export function createAssistantPage(ctx: { me: UserProfile; repo: AssistantRepo;
       },
     ),
   );
+  cleanup.add(
+    ctx.repo.watchLive(
+      ctx.me.uid,
+      (next) => {
+        live = next;
+        renderChat();
+      },
+      () => undefined,
+    ),
+  );
+  const memory = createMemoryPanel({
+    me: ctx.me,
+    repo: ctx.repo,
+    onName: (next) => {
+      if (next === assistantName) return;
+      assistantName = next;
+      renderChat();
+    },
+  });
+  cleanup.add(() => memory.destroy());
+
   // A heartbeat goes stale without any new data arriving, so look again now and then.
   const timer = setInterval(renderStatus, 15_000);
   cleanup.add(() => clearInterval(timer));
@@ -158,8 +188,13 @@ export function createAssistantPage(ctx: { me: UserProfile; repo: AssistantRepo;
   const element = el(
     "div",
     { class: "page-assistant" },
-    pageHeader("Assistant", "Ask where a tool is kept", statusSlot),
-    el("section", { class: "panel chat-panel", "aria-label": "Chat with the assistant" }, list, form, problem, el("p", { class: "muted small" }, "Only you and the assistant can read this conversation.")),
+    pageHeader("Assistant", "Ask anything about the tools. It remembers you.", statusSlot),
+    el(
+      "div",
+      { class: "assistant-layout" },
+      el("section", { class: "panel chat-panel", "aria-label": "Chat with the assistant" }, list, form, problem, el("p", { class: "muted small" }, "Only you and the assistant can read this conversation.")),
+      memory.element,
+    ),
   );
 
   return { element, update: () => undefined, destroy: () => cleanup.run() };

@@ -202,6 +202,60 @@ that chat. Messages are never edited or removed.
 The assistant finds new questions with one collection-group query on `messages` by `createdAt`
 (index override in `firestore.indexes.json`); the rules allow that query to the assistant only.
 
+### `aiChats/{uid}/live/now`
+
+What the assistant is doing for the question it is on, shown under the waiting question
+([ADR 0011](../adr/0011-conversational-assistant-with-memory.md)). Written only by the assistant;
+read by that person and the assistant.
+
+| Field | Type | Notes |
+|---|---|---|
+| `replyTo` | string | the question it is working on |
+| `step` | string (1 to 120) | "Looking up the Portable Power Drill" |
+| `updatedAt` | timestamp | server time |
+
+### `aiProfiles/{uid}`
+
+How a person wants their assistant (ADR 0011). Written only by that person; read by them and the
+assistant. Deleting it brings back the defaults.
+
+| Field | Type | Notes |
+|---|---|---|
+| `callMe` | string (≤ 40) | what it calls them; `""` for none |
+| `assistantName` | string (≤ 30) | default "Shelfinder" |
+| `style` | `"friendly"` \| `"professional"` \| `"brief"` | |
+| `length` | `"short"` \| `"normal"` \| `"detailed"` | |
+| `language` | `"auto"` \| `"en"` \| `"ar"` | auto: the language of the message |
+| `about` | string (≤ 500) | what it should know about them |
+| `memoryOn` | bool | false: the assistant may not add facts or summaries (enforced by the rules) |
+| `updatedAt` | timestamp | server time |
+
+### `aiMemory/{uid}/facts/{factId}`
+
+One thing the assistant remembers about a person. The person and the assistant read and delete
+them; nobody edits one; admins can't read them.
+
+| Field | Type | Notes |
+|---|---|---|
+| `text` | string (1 to 200) | one short sentence |
+| `source` | `"you"` \| `"ai"` | "you" only from the person, "ai" only from the assistant |
+| `createdAt` | timestamp | server time |
+
+### `aiMemory/{uid}/episodes/{episodeId}`
+
+A summary of one earlier conversation, written once by the assistant after a 30-minute pause
+(id `s-<id of the conversation's last message>`). The person reads and deletes them.
+
+| Field | Type | Notes |
+|---|---|---|
+| `summary` | string (1 to 600) | |
+| `from`, `to` | timestamp | first and last message of that conversation, `from ≤ to` |
+| `messages` | int (1 to 100) | |
+| `createdAt` | timestamp | server time |
+
+The assistant also reads `aiInspections` by `equipmentId` newest first (composite index in
+`firestore.indexes.json`) to tell a tool's latest checks.
+
 ### `trackingLogs/{logId}`
 Append-only history: every issue, return and condition change. Never edited or deleted.
 

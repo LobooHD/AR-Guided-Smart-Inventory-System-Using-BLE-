@@ -15,6 +15,12 @@ export const COLLECTIONS = {
   aiChats: "aiChats",
   /** Subcollection of aiChats/{uid}. */
   aiMessages: "messages",
+  /** Subcollection of aiChats/{uid}: one "now" document saying what the assistant is doing. */
+  aiLive: "live",
+  /** A person's assistant settings, by uid (ADR 0011). */
+  aiProfiles: "aiProfiles",
+  /** aiMemory/{uid}/facts and aiMemory/{uid}/episodes: what the assistant remembers (ADR 0011). */
+  aiMemory: "aiMemory",
   aiReferences: "aiReferences",
   aiInspections: "aiInspections",
 } as const;

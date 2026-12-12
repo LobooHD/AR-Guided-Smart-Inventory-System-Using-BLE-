@@ -15,12 +15,22 @@ export type ToolRecord = {
   holderName: string | null;
   /** The name of the place the tool is assigned to (its locations/{id} name), or null when none is set. */
   place: string | null;
+  /** The condition a technician set; undefined when the record has none. */
+  condition?: "good" | "damaged";
+  category?: string;
 };
 
 export type Ask = (request: ChatRequest) => Promise<ChatAnswer>;
 
 /** An earlier message in the same chat, oldest first, so follow-ups like "the drill" make sense. */
-export type Turn = { role: "user" | "assistant"; text: string };
+export type Turn = {
+  role: "user" | "assistant";
+  text: string;
+  /** The message's id in the chat, when known. */
+  id?: string;
+  /** Server time of the message in ms, when known; used to tell one session from the next. */
+  at?: number;
+};
 
 /** How many earlier messages go with a question. */
 export const HistoryTurns = 6;

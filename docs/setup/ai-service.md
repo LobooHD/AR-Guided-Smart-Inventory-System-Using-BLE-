@@ -31,6 +31,8 @@ positions.** Results: `docs/research/2026-12-11-ai-service-first-run.md`.
 | `GP_AI_LLM_URL`, `GP_AI_LLM_MODEL` | Optional. Default `http://127.0.0.1:8080`, `qwen3.8-27b`. Another machine is refused |
 | `GP_FIREBASE_EMULATOR_HOST`, `GP_FIRESTORE_EMULATOR_PORT`, `GP_AUTH_EMULATOR_PORT` | Optional, to use the emulators. The Firestore emulator and the model server both default to port 8080, so move one of them |
 | `GP_AI_LOG`, `GP_AI_HEARTBEAT_MS` | Optional. Default `logs/ai-service.jsonl`, 30000 |
+| `GP_AI_CHAT_MODE` | Optional. `agent` (default): the conversational assistant with memory ([ADR 0011](../adr/0011-conversational-assistant-with-memory.md)). `strict`: the model only picks a tool (ADR 0010) |
+| `GP_AI_TIME_ZONE` | Optional. The time zone for the dates it says; this PC's zone by default |
 
 ## Trying it on the emulators
 
@@ -54,8 +56,24 @@ and picks up questions from the last 10 minutes when it starts. Ctrl+C stops it.
 
 ## How an answer is made
 
-The model only chooses one of three functions; every word of the reply is built by code from the
-tool's record and its assigned place, so the model can't invent a place, a holder or a condition.
+The default is the conversational assistant ([ADR 0011](../adr/0011-conversational-assistant-with-memory.md)):
+
+- The prompt holds the fixed rules and the tool list first, then the person's settings, what it
+  remembers about them, summaries of their last six conversations, and the time. The last 20
+  messages of the chat follow, then the question.
+- The model may call `tool_info`, `past_checks`, `remember` and `forget`, up to four rounds, then
+  answers in its own words.
+- Before the reply is written, code checks it: it may name a place, a holder or a condition only
+  for tools looked up in this turn. A reply that breaks that is sent back once; if it still does,
+  the reply is the template sentence below for the tools looked up.
+- After the first answer that follows a pause of 30 minutes, the conversation before the pause is
+  summarised (with up to three facts worth keeping) into `aiMemory/{uid}`, unless the person
+  turned memory off.
+- While it works it writes what it is doing to `aiChats/{uid}/live/now`, which the dashboard shows.
+
+The strict mode (`GP_AI_CHAT_MODE=strict`) is the ADR 0010 behaviour: the model only chooses one
+of three functions; every word of the reply is built by code from the tool's record and its
+assigned place.
 
 - `where_is` for a tool, once per tool for up to three tools: one sentence each.
 - `which_tool` when the question fits several tools ("the wrench"): the reply asks which one, by name.
@@ -64,7 +82,8 @@ tool's record and its assigned place, so the model can't invent a place, a holde
 - More than three tools: "Ask about up to three tools at a time."
 - No function, an unknown function, an unknown id or any other mix: a fixed "ask me where a tool is" reply.
 
-The chat has no memory yet: each question is answered on its own.
+**Before the new chat works on the real project,** deploy the rules and the index:
+`firebase deploy --only firestore:rules,firestore:indexes --project <project>` from `firebase/`.
 
 ## How a maintenance check is labelled
 

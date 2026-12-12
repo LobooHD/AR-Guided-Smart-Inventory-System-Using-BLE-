@@ -23,10 +23,14 @@ export type ServiceConfig = {
   heartbeatMs: number;
   /** A folder of <tool id>.jpg photos used as the reference when a tool has none in the database. */
   referencesDir: string;
+  /** "agent": the conversational assistant with memory (ADR 0011). "strict": the model only picks a tool (ADR 0010). */
+  chatMode: "agent" | "strict";
+  /** For the dates the assistant says; this PC's zone unless GP_AI_TIME_ZONE is set. */
+  timeZone: string;
 };
 
 export const AiUid = "ai-assistant";
-export const Version = "0.1.0";
+export const Version = "0.2.0";
 
 type Env = Record<string, string | undefined>;
 
@@ -83,7 +87,15 @@ export function configFrom(env: Env): ServiceConfig {
     logPath: env.GP_AI_LOG?.trim() || "logs/ai-service.jsonl",
     heartbeatMs: Number(env.GP_AI_HEARTBEAT_MS ?? 30_000),
     referencesDir: env.GP_AI_REFERENCES_DIR?.trim() || "references",
+    chatMode: env.GP_AI_CHAT_MODE?.trim() === "strict" ? "strict" : "agent",
+    timeZone: env.GP_AI_TIME_ZONE?.trim() || Intl.DateTimeFormat().resolvedOptions().timeZone,
   };
+  if (env.GP_AI_CHAT_MODE?.trim() && !["agent", "strict"].includes(env.GP_AI_CHAT_MODE.trim())) problems.push('GP_AI_CHAT_MODE must be "agent" or "strict"');
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: config.timeZone });
+  } catch {
+    problems.push(`GP_AI_TIME_ZONE "${config.timeZone}" is not a time zone`);
+  }
   if (config.emulator && !(Number.isInteger(config.emulator.firestorePort) && Number.isInteger(config.emulator.authPort))) {
     problems.push("the emulator ports must be whole numbers");
   }

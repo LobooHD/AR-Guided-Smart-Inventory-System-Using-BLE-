@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { Replies, type ToolRecord } from "./answer.ts";
 import { configFrom } from "./config.ts";
-import { localReference, toolFrom } from "./firestore-store.ts";
+import { checkFrom, localReference, profileFrom, toolFrom } from "./firestore-store.ts";
+import { DefaultProfile, type Fact, type Profile } from "./agent.ts";
+import { Timestamp } from "firebase/firestore";
+import type { NewEpisode, Store } from "./service.ts";
 import type { ChatAnswer } from "./llm.ts";
 import { type CheckPhotos, type Label, Notes } from "./inspect.ts";
 import { memoryLogger } from "./log.ts";
@@ -20,7 +23,7 @@ function setup(options: { checks?: Record<string, CheckPhotos | null>; failLabel
   let mostActive = 0;
   const log = memoryLogger();
   const service = createService({
-    log, now: () => 0,
+    log, now: () => 0, mode: "strict",
     modelUp: options.modelUp ?? (async () => true),
     ask: async () => {
       asked++;
@@ -253,5 +256,105 @@ describe("localReference", () => {
     expect(await localReference(folder, "eq-power-drill")).toEqual(new Uint8Array([0xff, 0xd8, 1]));
     expect(await localReference(folder, "eq-pipe-wrench")).toBeNull();
     expect(await localReference(folder, "../eq-power-drill")).toBeNull();
+  });
+});
+
+describe("the conversational assistant in the loop", () => {
+  const min = 60_000;
+  const answer = (text: string, toolCalls: ChatAnswer["toolCalls"] = []): ChatAnswer => ({ text, toolCalls, finishReason: "stop", promptTokens: 0, completionTokens: 0, ms: 1 });
+
+  function agentSetup(options: { profile?: Profile; history?: { role: "user" | "assistant"; text: string; id: string; at: number }[]; answers: ChatAnswer[] }) {
+    const replies: string[] = [];
+    const episodes: { uid: string; episode: NewEpisode }[] = [];
+    const facts: { uid: string; text: string }[] = [];
+    const steps: string[] = [];
+    const known: Fact[] = [{ id: "f1", text: "Prefers short answers.", source: "you" }];
+    const log = memoryLogger();
+    const answers = [...options.answers];
+    const store: Store = {
+      async tools() { return [wrench]; },
+      async answered() { return false; },
+      async reply(_q, text) { replies.push(text); return true; },
+      async heartbeat() {},
+      async check() { return null; },
+      async label() {},
+      async history() { return options.history ?? []; },
+      async profile() { return options.profile ?? DefaultProfile; },
+      async memory() { return { facts: known, episodes: [] }; },
+      async remember(uid, text) { facts.push({ uid, text }); return `f${facts.length + 1}`; },
+      async forget() { return true; },
+      async addEpisode(uid, episode) { if (episodes.some((e) => e.episode.id === episode.id)) return false; episodes.push({ uid, episode }); return true; },
+      async checks() { return []; },
+      async activity(_uid, _q, step) { steps.push(step); },
+    };
+    const service = createService({ store, log, now: () => 200 * min, modelUp: async () => true, ask: async () => answers.shift() ?? answer("(none)"), timeZone: "Asia/Riyadh" });
+    return { service, replies, episodes, facts, steps, log };
+  }
+
+  it("answers in the model's own words after a lookup, and shows what it is doing", async () => {
+    const s = agentSetup({ answers: [answer("", [{ id: "a", name: "tool_info", arguments: '{"equipmentIds":["eq-1"]}' }]), answer("The Wrench is kept in the middle of the room.")] });
+    s.service.submit({ uid: "u1", id: "q1", text: "where's the wrench?", at: 200 * min });
+    await s.service.idle();
+    expect(s.replies).toEqual(["The Wrench is kept in the middle of the room."]);
+    expect(s.steps).toEqual(["Thinking", "Looking up the Wrench"]);
+  });
+
+  it("keeps a summary of the last conversation, and its facts, after the first answer of a new one", async () => {
+    const history = [
+      { role: "user" as const, text: "where's the wrench", id: "m1", at: 10 * min },
+      { role: "assistant" as const, text: "middle of the room", id: "reply-m1", at: 11 * min },
+    ];
+    const summary = answer(JSON.stringify({ summary: "The user asked where the wrench is.", facts: ["Works the Sunday shift.", "Prefers short answers."] }));
+    const s = agentSetup({ history, answers: [answer("Welcome back!"), summary] });
+    s.service.submit({ uid: "u1", id: "q2", text: "hi again", at: 200 * min });
+    await s.service.idle();
+    expect(s.replies).toEqual(["Welcome back!"]);
+    expect(s.episodes).toEqual([{ uid: "u1", episode: { id: "s-reply-m1", summary: "The user asked where the wrench is.", from: 10 * min, to: 11 * min, messages: 2 } }]);
+    expect(s.facts).toEqual([{ uid: "u1", text: "Works the Sunday shift." }]);
+    expect(s.log.lines.map((l) => l.kind)).toContain("episode");
+  });
+
+  it("keeps nothing new when the person turned memory off, or the conversation goes on", async () => {
+    const history = [
+      { role: "user" as const, text: "a", id: "m1", at: 10 * min },
+      { role: "assistant" as const, text: "b", id: "reply-m1", at: 11 * min },
+    ];
+    const off = agentSetup({ history, profile: { ...DefaultProfile, memoryOn: false }, answers: [answer("Hi!")] });
+    off.service.submit({ uid: "u1", id: "q2", text: "hi", at: 200 * min });
+    await off.service.idle();
+    const same = agentSetup({ history, answers: [answer("Hi!")] });
+    same.service.submit({ uid: "u1", id: "q2", text: "hi", at: 12 * min });
+    await same.service.idle();
+    expect([off.episodes, same.episodes]).toEqual([[], []]);
+  });
+});
+
+describe("reading memory records", () => {
+  it("profileFrom takes the defaults for anything missing or wrong", () => {
+    expect(profileFrom(undefined)).toEqual(DefaultProfile);
+    expect(profileFrom({ callMe: " Salem ", assistantName: "", style: "rude", length: "short", language: "ar", about: 5, memoryOn: false })).toEqual({
+      ...DefaultProfile, callMe: "Salem", length: "short", language: "ar", memoryOn: false,
+    });
+  });
+  it("checkFrom keeps the words and drops the photo, and refuses a broken record", () => {
+    const at = Timestamp.fromMillis(1000);
+    expect(checkFrom({ equipmentId: "eq-1", state: "checked", verdict: "good", aiSaw: "", photo: "bytes", requestedByName: "Salem", createdAt: at })).toEqual({
+      equipmentId: "eq-1", state: "checked", verdict: "good", aiSaw: "", note: "", requestedByName: "Salem", reviewedByName: "", createdAt: 1000,
+    });
+    expect(checkFrom({ state: "checked" })).toBeNull();
+    expect(checkFrom({ equipmentId: "eq-1", state: "gone" })).toBeNull();
+  });
+});
+
+describe("settings for the conversational assistant", () => {
+  const env = { GP_FIREBASE_PROJECT_ID: "p", GP_FIREBASE_API_KEY: "k", GP_AI_EMAIL: "e", GP_AI_PASSWORD: "x" };
+  it("talks by default, keeps the strict mode as an option, and refuses anything else", () => {
+    expect(configFrom(env).chatMode).toBe("agent");
+    expect(configFrom({ ...env, GP_AI_CHAT_MODE: "strict" }).chatMode).toBe("strict");
+    expect(() => configFrom({ ...env, GP_AI_CHAT_MODE: "wild" })).toThrow('"agent" or "strict"');
+  });
+  it("takes a time zone and refuses a wrong one", () => {
+    expect(configFrom({ ...env, GP_AI_TIME_ZONE: "Asia/Riyadh" }).timeZone).toBe("Asia/Riyadh");
+    expect(() => configFrom({ ...env, GP_AI_TIME_ZONE: "Mars/Olympus" })).toThrow("not a time zone");
   });
 });

@@ -9,10 +9,10 @@ import { createService } from "./service.ts";
 async function main(): Promise<void> {
   const config = configFrom(process.env);
   const log = fileLogger(config.logPath, new Date().toISOString().replace(/[:.]/g, "-"));
-  log.event("start", { model: config.llm.model });
+  log.event("start", { model: config.llm.model, mode: config.chatMode });
 
   const { store, listen, listenChecks } = await connect(config);
-  const service = createService({ store, ask: (request) => chat(config.llm, request), modelUp: () => modelUp(config.llm), log, now: Date.now });
+  const service = createService({ store, ask: (request) => chat(config.llm, request), modelUp: () => modelUp(config.llm), log, now: Date.now, mode: config.chatMode, timeZone: config.timeZone });
   await service.beat("ready");
   const timer = setInterval(() => void service.beat("ready"), config.heartbeatMs);
   const stopListening = listen(service.submit, (error) => log.event("listen-error", { error: String(error) }));

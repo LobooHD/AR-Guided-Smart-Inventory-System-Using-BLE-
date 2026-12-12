@@ -1,0 +1,290 @@
+import { describe, expect, it } from "vitest";
+import {
+  type AgentContext, type AgentDeps, AgentReplies, type CheckRecord, DefaultProfile, Limits, agentAnswer, canRemember, cleanReply,
+  functionsFor, groundingProblem, previousSession, summarizeSession, systemPrompt,
+} from "./agent.ts";
+import { Replies, type ToolRecord, type Turn } from "./answer.ts";
+import type { ChatAnswer, ChatRequest, Message } from "./llm.ts";
+import { memoryLogger } from "./log.ts";
+
+const drill: ToolRecord = { id: "eq-drill", name: "Portable Power Drill", status: "available", holderName: null, place: "middle of the room", condition: "good" };
+const torque: ToolRecord = { id: "eq-tw", name: "Torque Wrench", status: "issued", holderName: "Dana Saleh", place: "cabinet B" };
+const pipe: ToolRecord = { id: "eq-pw", name: "Pipe Wrench", status: "available", holderName: null, place: null };
+const tools = [drill, torque, pipe];
+
+const ctx = (more: Partial<AgentContext> = {}): AgentContext => ({
+  tools, profile: DefaultProfile, facts: [], episodes: [], history: [], now: new Date("2026-12-12T10:00:00Z"), timeZone: "Asia/Riyadh", ...more,
+});
+const text = (t: string): ChatAnswer => ({ text: t, toolCalls: [], finishReason: "stop", promptTokens: 1, completionTokens: 1, ms: 5 });
+const calls = (...c: [string, unknown][]): ChatAnswer => ({
+  text: "", toolCalls: c.map(([name, a], i) => ({ id: `c${i}`, name, arguments: JSON.stringify(a) })), finishReason: "tool_calls", promptTokens: 1, completionTokens: 1, ms: 5,
+});
+const check = (more: Partial<CheckRecord> = {}): CheckRecord => ({
+  equipmentId: "eq-drill", state: "reviewed", verdict: "attention", aiSaw: "no bit in the chuck", note: "Bit replaced", requestedByName: "Salem", reviewedByName: "Field Technician",
+  createdAt: Date.parse("2026-12-12T08:00:00Z"), ...more,
+});
+
+/** A scripted model: answers in order, and records every request. */
+function model(...answers: (ChatAnswer | Error)[]) {
+  const requests: ChatRequest[] = [];
+  const ask = async (r: ChatRequest) => {
+    requests.push(structuredClone(r));
+    const next = answers.shift();
+    if (!next) throw new Error("no more answers scripted");
+    if (next instanceof Error) throw next;
+    return next;
+  };
+  return { ask, requests };
+}
+
+function deps(ask: AgentDeps["ask"], more: Partial<AgentDeps> = {}) {
+  const remembered: string[] = [];
+  const forgotten: string[] = [];
+  const steps: string[] = [];
+  const log = memoryLogger();
+  const d: AgentDeps = {
+    ask, log,
+    checks: async (id, count) => [check({ equipmentId: id ?? "eq-drill" })].slice(0, count),
+    remember: async (t) => { remembered.push(t); return `f${remembered.length}`; },
+    forget: async (id) => { forgotten.push(id); return true; },
+    activity: (s) => steps.push(s),
+    ...more,
+  };
+  return { d, remembered, forgotten, steps, log };
+}
+
+describe("systemPrompt", () => {
+  it("carries the person's settings, memories, earlier conversations and the tool list", () => {
+    const prompt = systemPrompt(ctx({
+      profile: { ...DefaultProfile, callMe: "Salem", assistantName: "Rafiq", style: "brief", length: "short", language: "ar", about: "I run the HoD's workshop." },
+      facts: [{ id: "f1", text: "Checks the drill every Sunday.", source: "ai" }],
+      episodes: [{ id: "s-1", summary: "The user asked where the drill is.", at: Date.parse("2026-12-11T09:00:00Z") }],
+    }));
+    expect(prompt).toContain("Your name is Rafiq.");
+    expect(prompt.startsWith("You are the assistant of a university workshop")).toBe(true);
+    expect(prompt.trimEnd().endsWith("13:00 (Asia/Riyadh).")).toBe(true);
+    expect(prompt).toContain("Their name: Salem");
+    expect(prompt).toContain("Always reply in Arabic");
+    expect(prompt).toContain("one or two sentences");
+    expect(prompt).toContain("I run the HoD's workshop.");
+    expect(prompt).toContain("f1: Checks the drill every Sunday.");
+    expect(prompt).toContain("11 Dec 2026, 12:00: The user asked where the drill is.");
+    expect(prompt).toContain("eq-drill: Portable Power Drill\neq-tw: Torque Wrench");
+    expect(prompt).toContain("12 Dec 2026, 13:00 (Asia/Riyadh)");
+  });
+  it("gives no place, holder or condition: those come only from a function", () => {
+    expect(systemPrompt(ctx())).not.toMatch(/middle of the room|cabinet B|Dana/);
+  });
+  it("says memory is off when it is", () => {
+    expect(systemPrompt(ctx({ profile: { ...DefaultProfile, memoryOn: false } }))).toContain("Memory is off");
+  });
+});
+
+describe("functionsFor", () => {
+  const names = (c: AgentContext) => functionsFor(c).map((f) => (f as { function: { name: string } }).function.name);
+  it("offers lookups and remember; forget only when there is something to forget", () => {
+    expect(names(ctx())).toEqual(["tool_info", "past_checks", "remember"]);
+    expect(names(ctx({ facts: [{ id: "f1", text: "x", source: "ai" }] }))).toEqual(["tool_info", "past_checks", "remember", "forget"]);
+  });
+  it("offers no remember when memory is off", () => {
+    expect(names(ctx({ profile: { ...DefaultProfile, memoryOn: false } }))).toEqual(["tool_info", "past_checks"]);
+  });
+  it("closes tool ids to the inventory", () => {
+    expect(JSON.stringify(functionsFor(ctx()))).toContain('"enum":["eq-drill","eq-tw","eq-pw"]');
+  });
+});
+
+describe("agentAnswer", () => {
+  it("looks a tool up, then answers in its own words from the result", async () => {
+    const m = model(calls(["tool_info", { equipmentIds: ["eq-drill"] }]), text("Your drill is kept in the middle of the room, and its last check found no bit, which the technician fixed."));
+    const { d, steps } = deps(m.ask);
+    const reply = await agentAnswer("where's my drill and is it ok?", ctx(), d);
+    expect(reply).toBe("Your drill is kept in the middle of the room, and its last check found no bit, which the technician fixed.");
+    const second = m.requests[1]?.messages ?? [];
+    const result = second.find((x): x is Extract<Message, { role: "tool" }> => x.role === "tool");
+    expect(result?.tool_call_id).toBe("c0");
+    expect(JSON.parse(result?.content ?? "")).toEqual([
+      expect.objectContaining({ id: "eq-drill", keptAt: "middle of the room", status: "available", condition: "good", latestCheck: expect.objectContaining({ aiSaw: "no bit in the chuck", technicianNote: "Bit replaced" }) }),
+    ]);
+    expect(steps).toEqual(["Thinking", "Looking up the Portable Power Drill"]);
+  });
+
+  it("tells the holder and a tool with no place exactly as the record says", async () => {
+    const m = model(calls(["tool_info", { equipmentIds: ["eq-tw", "eq-pw", "eq-nope"] }]), text("ok"));
+    await agentAnswer("q", ctx(), deps(m.ask).d);
+    const result = m.requests[1]?.messages.find((x) => x.role === "tool");
+    expect(JSON.parse(String(result?.content))).toEqual([
+      expect.objectContaining({ id: "eq-tw", keptAt: "cabinet B", status: "issued to Dana Saleh" }),
+      expect.objectContaining({ id: "eq-pw", keptAt: "no place set yet", status: "available" }),
+    ]);
+  });
+
+  it("says a check could not be read rather than never checked", async () => {
+    const m = model(calls(["tool_info", { equipmentIds: ["eq-drill"] }]), text("ok"));
+    await agentAnswer("q", ctx(), deps(m.ask, { checks: async () => { throw new Error("index missing"); } }).d);
+    expect(String(m.requests[1]?.messages.find((x) => x.role === "tool")?.content)).toContain("could not be read right now");
+  });
+
+  it("chats freely when no tool fact is involved", async () => {
+    const m = model(text("Morning! Want me to check on anything before you start?"));
+    expect(await agentAnswer("good morning", ctx(), deps(m.ask).d)).toBe("Morning! Want me to check on anything before you start?");
+    expect(m.requests).toHaveLength(1);
+  });
+
+  it("sends back a reply that states a place it did not look up, then uses the grounded one", async () => {
+    const m = model(text("The drill is kept in cabinet B."), calls(["tool_info", { equipmentIds: ["eq-drill"] }]), text("It's in the middle of the room."));
+    const { d, log } = deps(m.ask);
+    expect(await agentAnswer("where's the drill?", ctx(), d)).toBe("It's in the middle of the room.");
+    expect(JSON.stringify(m.requests[1]?.messages.at(-1))).toContain("System check");
+    expect(log.lines.filter((l) => l.kind === "agent-reply").map((l) => l.problem)).toEqual(['names the place "cabinet B" without looking it up', null]);
+  });
+
+  it("falls back to the inventory's own sentences when the reply still isn't grounded", async () => {
+    const m = model(calls(["tool_info", { equipmentIds: ["eq-drill"] }]), text("The drill is stored in cabinet B."), text("Still cabinet B, it is kept there."));
+    expect(await agentAnswer("where's the drill?", ctx(), deps(m.ask).d)).toBe("The Portable Power Drill is kept here: middle of the room.");
+  });
+
+  it("says it couldn't check when nothing was looked up and the reply isn't grounded", async () => {
+    const m = model(text("It is located on the wall."), text("It is located on the wall."));
+    expect(await agentAnswer("where's the drill?", ctx(), deps(m.ask).d)).toBe(AgentReplies.cantCheck);
+  });
+
+  it("saves what the person asks it to remember", async () => {
+    const m = model(calls(["remember", { fact: "Salem checks the drill every Sunday." }]), text("Got it, I'll remember that."));
+    const { d, remembered, steps } = deps(m.ask);
+    expect(await agentAnswer("remember that I check the drill every sunday", ctx(), d)).toBe("Got it, I'll remember that.");
+    expect(remembered).toEqual(["Salem checks the drill every Sunday."]);
+    expect(steps).toContain("Saving that to memory");
+  });
+
+  it("never saves a secret, a duplicate, or anything when memory is off", async () => {
+    for (const [fact, c] of [
+      ["My password is hunter2", ctx()],
+      ["Checks the drill on Sundays.", ctx({ facts: [{ id: "f1", text: "checks the drill on sundays.", source: "ai" }] })],
+      ["Likes short answers.", ctx({ profile: { ...DefaultProfile, memoryOn: false } })],
+    ] as const) {
+      const m = model(calls(["remember", { fact }]), text("ok"));
+      const { d, remembered } = deps(m.ask);
+      await agentAnswer("q", c, d);
+      expect(remembered).toEqual([]);
+    }
+  });
+
+  it("forgets a memory by its id only", async () => {
+    const m = model(calls(["forget", { memoryId: "f1" }], ["forget", { memoryId: "f9" }]), text("Done, forgotten."));
+    const { d, forgotten } = deps(m.ask);
+    await agentAnswer("forget that", ctx({ facts: [{ id: "f1", text: "x", source: "ai" }] }), d);
+    expect(forgotten).toEqual(["f1"]);
+  });
+
+  it("answers an unknown function with an error instead of failing", async () => {
+    const m = model(calls(["issue_tool", { equipmentId: "eq-drill" }]), text("I can't issue tools, but you can in the app."));
+    expect(await agentAnswer("issue me the drill", ctx(), deps(m.ask).d)).toBe("I can't issue tools, but you can in the app.");
+    expect(String(m.requests[1]?.messages.at(-1)?.content)).toContain('There is no function \\"issue_tool\\"');
+  });
+
+  it("makes the model answer after the last round of lookups", async () => {
+    const lookup = () => calls(["past_checks", {}]);
+    const m = model(...Array.from({ length: Limits.rounds }, lookup), text("Here are the latest checks."));
+    expect(await agentAnswer("q", ctx(), deps(m.ask).d)).toBe("Here are the latest checks.");
+    expect(m.requests.at(-1)?.tools).toBeUndefined();
+    expect(m.requests[0]?.tools).toBeDefined();
+  });
+
+  it("sends the last chat turns before the question", async () => {
+    const history: Turn[] = Array.from({ length: 25 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", text: `m${i}` }));
+    const m = model(text("hi"));
+    await agentAnswer("and the other one?", ctx({ history }), deps(m.ask).d);
+    const sent = m.requests[0]?.messages ?? [];
+    expect(sent).toHaveLength(1 + Limits.chatTurns + 1);
+    expect(sent[1]).toEqual({ role: "assistant", content: "m5" });
+    expect(sent.at(-1)).toEqual({ role: "user", content: "and the other one?" });
+  });
+
+  it("asks for a longer answer when the person wants detail", async () => {
+    const m = model(text("hi"));
+    await agentAnswer("q", ctx({ profile: { ...DefaultProfile, length: "detailed" } }), deps(m.ask).d);
+    expect(m.requests[0]?.maxTokens).toBe(800);
+  });
+
+  it("says the model is down when it does not answer", async () => {
+    const m = model(new Error("timeout"));
+    expect(await agentAnswer("q", ctx(), deps(m.ask).d)).toBe(Replies.modelDown);
+  });
+
+  it("says there are no tools when the inventory is empty", async () => {
+    expect(await agentAnswer("q", ctx({ tools: [] }), deps(model().ask).d)).toBe(Replies.noTools);
+  });
+});
+
+describe("groundingProblem", () => {
+  const none = new Set<string>();
+  it("passes talk that states no tool fact", () => {
+    expect(groundingProblem("You're welcome! Anything else?", tools, none)).toBeNull();
+    expect(groundingProblem("To change a drill bit, unplug it first and open the chuck.", tools, none)).toBeNull();
+  });
+  it("refuses a place, a holder or a condition it did not look up", () => {
+    expect(groundingProblem("Try the middle of the room.", tools, none)).toMatch(/place/);
+    expect(groundingProblem("Dana Saleh has it.", tools, none)).toMatch(/holder/);
+    expect(groundingProblem("The drill is damaged.", tools, none)).toMatch(/condition of eq-drill/);
+    expect(groundingProblem("It is stored somewhere safe.", tools, none)).toMatch(/without looking/);
+  });
+  it("accepts the same facts once looked up", () => {
+    expect(groundingProblem("The torque wrench is kept in cabinet B; Dana Saleh has it.", tools, new Set(["eq-tw"]))).toBeNull();
+    expect(groundingProblem("The drill was checked this morning and is in good condition.", tools, new Set(["eq-drill"]))).toBeNull();
+  });
+  it("refuses a place claim that is not the place looked up", () => {
+    expect(groundingProblem("The drill is kept on the top shelf.", tools, new Set(["eq-drill"]))).toMatch(/not the one looked up/);
+  });
+  it("does not count a word shared by several tools as naming one", () => {
+    expect(groundingProblem("A wrench is broken if its jaw slips.", tools, none)).toBeNull();
+  });
+});
+
+describe("helpers", () => {
+  it("cleanReply drops hidden thinking and cuts long text at a sentence", () => {
+    expect(cleanReply("<think>hmm</think>\nHello.")).toBe("Hello.");
+    const long = cleanReply("This is one sentence. ".repeat(200));
+    expect(long.length).toBeLessThanOrEqual(Limits.replyChars);
+    expect(long.endsWith(".…")).toBe(true);
+  });
+  it("canRemember refuses empty, long and secret-looking text", () => {
+    expect(canRemember("Prefers Arabic.")).toBe(true);
+    expect(canRemember(" ")).toBe(false);
+    expect(canRemember("x".repeat(201))).toBe(false);
+    expect(canRemember("The api key is abc")).toBe(false);
+    expect(canRemember("كلمة السر 1234")).toBe(false);
+  });
+});
+
+describe("previousSession", () => {
+  const min = 60_000;
+  const t = (i: number, at: number): Turn => ({ role: i % 2 ? "assistant" : "user", text: `m${i}`, id: `m${i}`, at });
+  it("is the block before the pause when a question starts a new session", () => {
+    const history = [t(0, 0), t(1, 1 * min), t(2, 60 * min), t(3, 61 * min)];
+    expect(previousSession(history, 120 * min)?.map((x) => x.id)).toEqual(["m2", "m3"]);
+  });
+  it("is null when the question continues the session, or the block is a lone message", () => {
+    expect(previousSession([t(0, 0), t(1, min)], 5 * min)).toBeNull();
+    expect(previousSession([t(0, 0)], 120 * min)).toBeNull();
+    expect(previousSession([], 120 * min)).toBeNull();
+  });
+});
+
+describe("summarizeSession", () => {
+  const session: Turn[] = [{ role: "user", text: "where's the drill" }, { role: "assistant", text: "middle of the room" }];
+  const log = memoryLogger();
+  it("keeps the summary and the new, safe facts", async () => {
+    const m = model(text(JSON.stringify({ summary: "The user asked where the drill is.", facts: ["Prefers short answers.", "My password is x", "Works Sundays."] })));
+    expect(await summarizeSession(session, [{ id: "f1", text: "works sundays.", source: "ai" }], { ask: m.ask, log })).toEqual({
+      summary: "The user asked where the drill is.", facts: ["Prefers short answers."],
+    });
+    expect(m.requests[0]?.schema?.name).toBe("session_memory");
+    expect(String(m.requests[0]?.messages[1]?.content)).toBe("User: where's the drill\nAssistant: middle of the room");
+  });
+  it("is null when the model fails or answers badly", async () => {
+    expect(await summarizeSession(session, [], { ask: model(new Error("down")).ask, log })).toBeNull();
+    expect(await summarizeSession(session, [], { ask: model(text("not json")).ask, log })).toBeNull();
+    expect(await summarizeSession(session, [], { ask: model(text('{"summary":"","facts":[]}')).ask, log })).toBeNull();
+  });
+});

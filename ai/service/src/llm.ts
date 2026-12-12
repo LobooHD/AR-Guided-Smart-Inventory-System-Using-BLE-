@@ -3,13 +3,18 @@
 
 import type { LlmConfig } from "./config.ts";
 
-export type ToolCall = { name: string; arguments: string };
+/** One function the model asked for. id ties the result message to it (llama-server sends one). */
+export type ToolCall = { id?: string; name: string; arguments: string };
 
 export type ContentPart =
   | { type: "text"; text: string }
   | { type: "image_url"; image_url: { url: string } };
 
-export type Message = { role: "system" | "user" | "assistant"; content: string | ContentPart[] };
+export type Message =
+  | { role: "system" | "user"; content: string | ContentPart[] }
+  | { role: "assistant"; content: string | null; tool_calls?: { id: string; type: "function"; function: { name: string; arguments: string } }[] }
+  /** The result of one function the model asked for, sent back so it can answer from it. */
+  | { role: "tool"; tool_call_id: string; content: string };
 
 export type ChatRequest = {
   messages: Message[];
@@ -73,12 +78,12 @@ async function post(config: LlmConfig, body: Record<string, unknown>): Promise<R
 
 /** The parts of a whole (not streamed) answer the bench uses. */
 export function readAnswer(data: unknown, ms: number): ChatAnswer {
-  const d = data as { choices?: { message?: { content?: string | null; tool_calls?: { function?: { name?: string; arguments?: string } }[] }; finish_reason?: string }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } };
+  const d = data as { choices?: { message?: { content?: string | null; tool_calls?: { id?: string; function?: { name?: string; arguments?: string } }[] }; finish_reason?: string }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } };
   const choice = d?.choices?.[0];
   if (!choice?.message) throw new LlmError("the answer has no message");
   return {
     text: choice.message.content ?? "",
-    toolCalls: (choice.message.tool_calls ?? []).map((c) => ({ name: c.function?.name ?? "", arguments: c.function?.arguments ?? "" })),
+    toolCalls: (choice.message.tool_calls ?? []).map((c) => ({ ...(c.id ? { id: c.id } : {}), name: c.function?.name ?? "", arguments: c.function?.arguments ?? "" })),
     finishReason: choice.finish_reason ?? "",
     promptTokens: d.usage?.prompt_tokens ?? 0,
     completionTokens: d.usage?.completion_tokens ?? 0,
