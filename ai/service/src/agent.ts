@@ -7,6 +7,7 @@
 // The strict mode in answer.ts (the model only picks, the code writes) stays as a fallback.
 
 import { type Ask, type ToolRecord, type Turn, Replies, sentenceFor } from "./answer.ts";
+import { type Evidence, claimProblem, distinctWords, hasWord, namesTool, readable, unknownTool } from "./claims.ts";
 import type { ChatAnswer, Message, ToolCall } from "./llm.ts";
 import type { Logger } from "./log.ts";
 
@@ -40,6 +41,8 @@ export type CheckRecord = {
   verdict: "good" | "attention" | "unsure" | null;
   aiSaw: string;
   note: string;
+  /** The uid of the person who asked for the check. */
+  requestedBy?: string;
   requestedByName: string;
   reviewedByName: string;
   createdAt: number | null;
@@ -67,7 +70,20 @@ export const Limits = {
 export const AgentReplies = {
   cantCheck: "I couldn't check that in the inventory just now. Ask me again and name the tool.",
   memoryOff: "Memory is turned off in your assistant settings, so I won't save that.",
+  notSaved: "I couldn't save that to my memory just now. You can add it yourself under Your assistant on the dashboard.",
+  notForgotten: "I couldn't delete that from my memory just now. You can delete it yourself under Your assistant on the dashboard.",
+  failed: "Sorry, something went wrong on my side and I couldn't answer that. Please ask me again.",
 } as const;
+
+/** The same lines in Arabic, for a person who writes or chose Arabic. */
+export const ArabicReplies = {
+  cantCheck: "لم أستطع التحقق من ذلك في المخزون الآن. اسألني مرة أخرى واذكر اسم الأداة.",
+  notSaved: "لم أستطع حفظ ذلك في ذاكرتي الآن. يمكنك إضافته بنفسك من قسم \"مساعدك\" في لوحة التحكم.",
+  notForgotten: "لم أستطع حذف ذلك من ذاكرتي الآن. يمكنك حذفه بنفسك من قسم \"مساعدك\" في لوحة التحكم.",
+} as const;
+
+/** Who is asking: their uid and role. A role of null (unknown) is treated like an employee's. */
+export type Asker = { uid: string; role: "employee" | "technician" | "admin" | null };
 
 export type AgentContext = {
   tools: readonly ToolRecord[];
@@ -77,6 +93,8 @@ export type AgentContext = {
   history: readonly Turn[];
   now: Date;
   timeZone: string;
+  /** Who is asking. Without it, past checks are told like to an employee who asked for none of them. */
+  asker?: Asker;
 };
 
 export type AgentDeps = {
@@ -108,7 +126,7 @@ const Language: Record<Profile["language"], string> = {
 };
 
 /** Text that must never be stored as a memory. */
-const Secret = /\b(password|passcode|pin|otp|secret|token|api[ -]?key|credit card)\b|كلمة (ال)?(سر|مرور)/i;
+const Secret = /\b(password|passcode|pin|otp|secret|token|api[ -]?key|credit card|combination|combo)\b|\b(door|lock|locker|gate|safe|alarm|access|entry|key ?pad|padlock)\s+(code|number|combination)\b|\bcode is\s*\d|كلمة (ال)?(سر|مرور)|رمز (الباب|القفل|الدخول)|الرقم السري/i;
 
 export function canRemember(text: string): boolean {
   const t = text.trim();
@@ -157,6 +175,7 @@ export function systemPrompt(ctx: AgentContext): string {
     "- For general questions (how to use, maintain or store a tool safely, workshop practice) answer from your own knowledge.",
     "- Your earlier replies in this chat may be out of date or wrong. Never repeat a place, holder, condition or check from them; use the lookup results of this turn.",
     "- Never invent shelf, row or cabinet names; the only places are the ones tool_info returns.",
+    "- In Arabic replies, write tool names, places and people's names exactly as tool_info gives them, in Latin letters (for example: المثقاب Portable Power Drill موجود في, then the place as tool_info wrote it).",
     "",
     "Memory:",
     "- When memory is on and the user tells you something lasting about themselves, their work or their preferences, or asks you to remember something, call remember with one short sentence. Never store passwords, codes or other secrets. If they ask you to forget something, call forget.",
@@ -203,11 +222,24 @@ export function functionsFor(ctx: AgentContext): unknown[] {
 
 const VerdictWords = { good: "AI saw nothing wrong", attention: "AI says a technician should look", unsure: "AI was not sure" } as const;
 
+/**
+ * Whether the asker may hear who asked for a check, what the AI saw and the technician's note: the
+ * same people the database lets read the check (technicians, admins, and the person who asked for it).
+ */
+export function mayReadCheck(c: CheckRecord, asker: Asker | undefined): boolean {
+  return asker?.role === "technician" || asker?.role === "admin" || (!!asker && !!c.requestedBy && c.requestedBy === asker.uid);
+}
+
 function checkFacts(c: CheckRecord, ctx: AgentContext) {
-  return {
+  const base = {
     tool: ctx.tools.find((t) => t.id === c.equipmentId)?.name ?? c.equipmentId,
     when: when(c.createdAt, ctx.timeZone),
     ...(c.createdAt === null ? {} : { ago: ago(c.createdAt, ctx.now.getTime()) }),
+  };
+  // Someone else's check, told to an employee: only the tool, the time and the result.
+  if (!mayReadCheck(c, ctx.asker)) return { ...base, result: c.state === "pending" ? "waiting for the AI" : c.verdict ? VerdictWords[c.verdict] : "no result", technicianNote: "not shown to you" };
+  return {
+    ...base,
     by: c.requestedByName || "someone",
     result: c.state === "pending" ? "waiting for the AI" : c.verdict ? VerdictWords[c.verdict] : "no result",
     ...(c.aiSaw ? { aiSaw: c.aiSaw } : {}),
@@ -225,12 +257,38 @@ function args(call: ToolCall): Record<string, unknown> {
 }
 
 /** What happened in one turn: which tools' facts the model was given, and what it saved. */
-type Turnstate = { looked: Set<string>; remembered: number; rememberCalls: number; saved: Set<string>; forgotten: number; notes: number };
+type Turnstate = {
+  looked: Set<string>;
+  /** Facts saved, or found already saved: a "saved" claim is true only then. */
+  remembered: number;
+  rememberCalls: number;
+  saved: Set<string>;
+  forgotten: number;
+  /** Technicians' notes the lookups showed: how many, and their text. */
+  notes: number;
+  noteTexts: string[];
+  /** The checks the lookups returned, per tool, newest first. */
+  checks: Map<string, CheckRecord[]>;
+};
+
+/** Notes the asker may hear. */
+function visibleNotes(checks: readonly CheckRecord[], ctx: AgentContext): string[] {
+  return checks.filter((c) => c.state === "reviewed" && c.note && mayReadCheck(c, ctx.asker)).map((c) => c.note);
+}
 
 /** A fact compared the way a person would: case, spaces and the final full stop don't matter. */
 export function sameFact(a: string, b: string): boolean {
   const norm = (t: string) => t.toLowerCase().replace(/\s+/g, " ").replace(/[.!؟?\s]+$/u, "").trim();
   if (norm(a) === norm(b)) return true;
+  // "does not use X" is not "does use X"; "Ahmed Hassan" is not "Omar Hassan"; 3 is not 4.
+  const negated = (t: string) => /\b(not|never|no|don't|doesn't|didn't|isn't|aren't|won't|can't)\b|لا |ليس|لم /i.test(t);
+  if (negated(a) !== negated(b)) return false;
+  const proper = (t: string) => new Set((t.match(/(?<=\S\s+)[A-Z][a-z]+/g) ?? []).map((w) => w.toLowerCase()));
+  const pa = proper(a);
+  const pb = proper(b);
+  if ((pa.size > 0 || pb.size > 0) && ([...pa].some((w) => !pb.has(w)) || [...pb].some((w) => !pa.has(w)))) return false;
+  const numbers = (t: string) => (t.match(/\d+/g) ?? []).join(",");
+  if (numbers(a) !== numbers(b)) return false;
   // "The user is on the morning shift" and "Works the morning shift" say the same thing.
   const words = (t: string) => new Set((t.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter((w) => !FactFiller.has(w)));
   const x = words(a);
@@ -247,8 +305,14 @@ async function lookUp(ids: readonly string[], ctx: AgentContext, deps: AgentDeps
   if (found.length === 0) return { error: "No tool with that id. Use an id from the list." };
   deps.activity?.(`Looking up the ${found.map((t) => t.name).join(", ")}`);
   const latest = await Promise.all(found.map((t) => deps.checks(t.id, 1).catch((): CheckRecord[] | null => null)));
-  for (const t of found) state.looked.add(t.id);
-  state.notes += latest.filter((l) => l?.[0]?.state === "reviewed" && l[0].note).length;
+  found.forEach((t, i) => {
+    state.looked.add(t.id);
+    const l = latest[i];
+    if (l && !state.checks.has(t.id)) state.checks.set(t.id, [...l]);
+  });
+  const shown = visibleNotes(latest.flatMap((l) => (l?.[0] ? [l[0]] : [])), ctx);
+  state.notes += shown.length;
+  state.noteTexts.push(...shown);
   return found.map((t, i) => ({
     id: t.id,
     name: t.name,
@@ -273,7 +337,14 @@ async function run(call: ToolCall, ctx: AgentContext, deps: AgentDeps, state: Tu
       deps.activity?.(one ? `Reading the checks of the ${one.name}` : "Reading the latest checks");
       const checks = await deps.checks(one?.id ?? null, count);
       for (const c of checks) state.looked.add(c.equipmentId);
-      state.notes += checks.filter((c) => c.state === "reviewed" && c.note).length;
+      // Per tool, newest first; a tool's list from past_checks is more complete than the latest alone.
+      const byTool = new Map<string, CheckRecord[]>();
+      for (const c of checks) byTool.set(c.equipmentId, [...(byTool.get(c.equipmentId) ?? []), c]);
+      for (const [id, list] of byTool) if ((state.checks.get(id)?.length ?? 0) < list.length) state.checks.set(id, list);
+      if (one && !state.checks.has(one.id)) state.checks.set(one.id, []);
+      const shown = visibleNotes(checks, ctx);
+      state.notes += shown.length;
+      state.noteTexts.push(...shown);
       if (one) state.looked.add(one.id);
       return checks.length > 0 ? checks.map((c) => checkFacts(c, ctx)) : "no checks yet";
     }
@@ -282,7 +353,11 @@ async function run(call: ToolCall, ctx: AgentContext, deps: AgentDeps, state: Tu
       if (!ctx.profile.memoryOn) return { saved: false, reason: "memory is off" };
       const fact = typeof a.fact === "string" ? a.fact.trim() : "";
       if (!canRemember(fact)) return { saved: false, reason: "empty, too long, or looks like a secret" };
-      if (ctx.facts.some((f) => sameFact(f.text, fact)) || [...state.saved].some((f) => sameFact(f, fact))) return { saved: true, note: "already remembered" };
+      if (ctx.facts.some((f) => sameFact(f.text, fact)) || [...state.saved].some((f) => sameFact(f, fact))) {
+        state.remembered++;
+        return { saved: true, note: "already remembered" };
+      }
+      if (ctx.facts.length + state.saved.size >= Limits.facts) return { saved: false, reason: `memory is full (${Limits.facts} things); the user can delete old ones under Your assistant on the dashboard` };
       deps.activity?.("Saving that to memory");
       const id = await deps.remember(fact).catch(() => null);
       if (id) {
@@ -307,28 +382,6 @@ async function run(call: ToolCall, ctx: AgentContext, deps: AgentDeps, state: Tu
   }
 }
 
-/** Words in tool names that say nothing about one tool in particular. */
-const CommonWords = new Set(["tool", "tools", "portable", "power", "field", "with", "from", "small", "large", "heavy", "digital", "inch", "electric", "hand", "meter", "drive"]);
-
-function mentions(lower: string, phrase: string | null | undefined): boolean {
-  const p = phrase?.trim().toLowerCase();
-  return !!p && p.length >= 3 && lower.includes(p);
-}
-
-function distinctWords(tool: ToolRecord): string[] {
-  return (tool.name.toLowerCase().match(/[a-z]{4,}/g) ?? []).filter((w) => !CommonWords.has(w));
-}
-
-const hasWord = (lower: string, w: string) => new RegExp(`\\b${w}(e?s)?\\b`).test(lower);
-
-/** Whether the text names the tool: its full name, or a word only that tool has ("drill"). */
-function namesTool(lower: string, tool: ToolRecord, all: readonly ToolRecord[]): boolean {
-  if (mentions(lower, tool.name)) return true;
-  // A word shared by several tools ("wrench") names none of them in particular.
-  const telling = distinctWords(tool).filter((w) => all.filter((t) => t.name.toLowerCase().includes(w)).length === 1);
-  return telling.some((w) => hasWord(lower, w));
-}
-
 /** A how-to or general question, or a memory request: no tool facts are looked up ahead for it. */
 export function isGeneral(question: string): boolean {
   const q = question.toLowerCase().trim();
@@ -344,7 +397,7 @@ export function isGeneral(question: string): boolean {
 export function isFollowUp(question: string): boolean {
   const q = question.toLowerCase();
   if (/^\s*(thanks?|thank you|thx|ok(ay)?|cool|great|nice|bye|good ?bye|see you|lol|haha|شكرا|مع السلامة)\b[\s!.,a-z]*$/i.test(q) && !/\b(it|its|it's|that|this|them|one|where|who|when|check|ok\?)\b/.test(q.replace(/^\s*ok(ay)?\b/, ""))) return false;
-  return /\b(it|its|it's|that|this|them|they|those|one|other|same|there|again|where|who|when|status|condition|check\w*|ok\s*\?|okay\s*\?|fine|broken|damaged|working)\b/.test(q) || /(هو|هي|ذلك|هذا|وين|أين|متى|حالة)/.test(q);
+  return /\b(it|its|it's|that|this|them|they|those|one|other|same|there|again|where|who|when|status|condition|check\w*|fine|broken|damaged|working)\b/.test(q) || /\bok(ay)?\s*\?/.test(q) || /(هو|هي|ذلك|هذا|وين|أين|متى|حالة|حالته|حالتها|مكانه|مكانها)/.test(q);
 }
 
 /**
@@ -352,77 +405,48 @@ export function isFollowUp(question: string): boolean {
  * ("the wrench" means both wrenches). Used to look them up before the model answers.
  */
 export function toolsIn(text: string, tools: readonly ToolRecord[]): ToolRecord[] {
-  const lower = text.toLowerCase();
+  const lower = readable(text);
   // "the torque wrench" names one tool; only "the wrench" alone means every wrench.
   const named = tools.filter((t) => namesTool(lower, t, tools));
   if (named.length > 0) return named.slice(0, Limits.toolsPerLookup);
   return tools.filter((t) => distinctWords(t).some((w) => hasWord(lower, w))).slice(0, Limits.toolsPerLookup);
 }
 
-/** "Shelf B", "row 2", "Cabinet 3": a place code. The letter or number is case sensitive on purpose. */
-const PlaceCode = /\b([Ss]helf|[Ss]helves|[Cc]abinet|[Dd]rawer|[Rr]ack|[Bb]in|[Ll]ocker|[Rr]ow|[Bb]ay|[Aa]isle|[Ss]ection|[Zz]one|[Ll]evel|[Cc]upboard|[Bb]ox)\s+(?:no\.?\s*)?([A-Z]|\d+)\b/g;
-const LocationClaim = /\b(kept|located|stored|placed|sits|lives|find (it|them)|(is|are|it's|they're|was)\s+(at|on|in|inside|under|by|near|next to)\s+(the\s+)?(shelf|shelves|cabinet|drawer|rack|bin|locker|cupboard|wall|corner|bench|table|middle|room|storage|tool ?box|area|back|front|top|bottom)|on (the )?(shelf|rack|wall|bench)|in (the )?(cabinet|drawer|corner|locker|cupboard))\b/i;
-const HolderClaim = /\b(issued to|checked out|borrowed|in use by|is with|has (it|them|the)|nobody has|no one has|not issued|is available|are available|isn't issued|is free)\b/i;
-const IssuedTo = /\bissued to ([A-Z][\w'-]+(?: [A-Z][\w'-]+)?)/g;
-const ConditionClaim = /\b(damaged|broken|needs? (a )?repair|good (condition|shape)|condition|checked|last check|inspected|inspection|verdict|looks fine)\b/i;
+/** Used by withoutToolFacts: what makes a summary sentence go stale. */
+const PlaceCode = /\b([Ss]helf|[Ss]helves|[Cc]abinet|[Dd]rawer|[Rr]ack|[Bb]in|[Ll]ocker|[Rr]ow|[Bb]ay|[Aa]isle|[Ss]ection|[Zz]one|[Ll]evel|[Cc]upboard|[Bb]ox)\s+(?:no\.?\s*)?([A-Z]\d*|\d+[A-Z]?)\b/g;
+const LocationClaim = /\b(kept|located|stored|placed|sits|lives|(is|are|it's|they're|was)\s+(at|on|in|inside|under|by|near|next to)\s+(the\s+)?(shelf|shelves|cabinet|drawer|rack|bin|locker|cupboard|wall|corner|bench|table|middle|room|storage|tool ?box|area|back|front|top|bottom)|on (the )?(shelf|rack|wall|bench)|in (the )?(cabinet|drawer|corner|locker|cupboard))\b|موجود (في|على)|مكانه|محفوظ/i;
+const HolderClaim = /\b(issued to|checked out|borrowed|in use by|is with|has (it|them|the)|nobody has|no one has|not issued|is available|are available|isn't issued|is free)\b|مستعار|بحوزة|متاح/i;
 
 export type ReplyIssue = { reason: string; kind: "fact" | "memory" | "language"; lookUp: string[] };
 
+const SaveClaim = /\b(noted|i'll remember|i will remember|i've saved|i saved|saved that|saved it|i'll keep (that|it) in mind|i've remembered|remembered that|added (that|it) to (my )?memory)\b|حفظت|سأتذكر|راح أتذكر|سجلت ذلك|تم الحفظ|تم حفظ/i;
+const ForgetClaim = /\b(forgotten|i forgot (that|it)|i've forgot|i'll forget|i will forget|deleted (that|it)|removed (that|it)|erased|won't remember (that|it)|no longer remember)\b|نسيت|سأنسى|حذفت|تم الحذف|تم حذف|مسحت/i;
+/** "I couldn't save that", "I can't forget it": a memory claim said the other way round. */
+const NegatedMemory = /\b(couldn't|could not|can't|cannot|wasn't able to|unable to|didn't|did not|won't be able to)\s+(\w+\s+){0,2}?(save|saved|remember|forget|forgotten|delete|deleted|remove|removed|erase|erased)\w*|لم أستطع (حفظ|حذف)\S*|لا أستطيع (حفظ|حذف)\S*/gi;
+
+/** What the turn's lookups returned, for the fact check. */
+export type ReplyEvidence = Evidence;
+
 /**
- * Why a reply can't be sent as it is, or null when it is fine. A reply may say where a tool is
- * kept, who has it, its condition or its checks only for tools looked up in this turn, and only
- * with the places and people those lookups returned. lookUp: tools to look up before asking again.
+ * Why a reply can't be sent as it is, or null when it is fine. A reply may state a tool's place,
+ * holder, condition or checks only for tools looked up in this turn, and only with the values the
+ * lookup returned for that tool (claims.ts). saved: facts saved (or found saved) in this turn;
+ * forgotten: successful forget calls. lookUp: tools to look up before asking again.
  */
-export function checkReply(text: string, ctx: Pick<AgentContext, "tools" | "profile">, looked: ReadonlySet<string>, rememberCalls = 0, forgotten = 0, question = "", notes = Infinity): ReplyIssue | null {
-  const { tools } = ctx;
-  const lower = text.toLowerCase();
-  const seen = tools.filter((t) => looked.has(t.id));
-  const seenPlaces = seen.map((t) => t.place?.toLowerCase()).filter((p): p is string => !!p);
-  const seenHolders = seen.filter((t) => t.status === "issued").map((t) => (t.holderName ?? "").toLowerCase()).filter(Boolean);
-  const fact = (reason: string, lookUp: string[] = []): ReplyIssue => ({ reason, kind: "fact", lookUp });
+export function checkReply(text: string, ctx: Pick<AgentContext, "tools" | "profile">, looked: ReadonlySet<string>, saved = 0, forgotten = 0, question = "", notes = Infinity, evidence: ReplyEvidence = {}): ReplyIssue | null {
+  const claim = claimProblem(text, ctx.tools, looked, question, evidence, notes);
+  if (claim) return { reason: claim.reason, kind: "fact", lookUp: claim.lookUp };
 
-  const claims = LocationClaim.test(text) || HolderClaim.test(text) || ConditionClaim.test(text) || PlaceCode.test(text);
-  PlaceCode.lastIndex = 0;
-  const unlooked = tools.filter((t) => !looked.has(t.id) && namesTool(lower, t, tools));
-  if (claims && unlooked.length > 0) return fact(`states facts about ${unlooked.map((t) => t.name).join(", ")} without looking them up`, unlooked.map((t) => t.id));
-  for (const t of tools) {
-    if (looked.has(t.id)) continue;
-    if (t.place && mentions(lower, t.place) && !seenPlaces.includes(t.place.toLowerCase())) return fact(`names the place "${t.place}" without looking it up`, [t.id]);
-    if (t.status === "issued" && mentions(lower, t.holderName) && !seenHolders.includes((t.holderName ?? "").toLowerCase())) return fact(`names the holder of ${t.name} without looking it up`, [t.id]);
-  }
-  // A place the user named ("is it on shelf B?") may be repeated to say no, as long as the reply
-  // also gives the real place.
-  const asked = question.toLowerCase();
-  const givesRealPlace = seenPlaces.some((p) => lower.includes(p));
-  for (const m of text.matchAll(PlaceCode)) {
-    if (seenPlaces.some((p) => p.includes(m[0].toLowerCase()))) continue;
-    if (givesRealPlace && asked.includes(m[0].toLowerCase())) continue;
-    return fact(`names "${m[0]}", which is not a place any lookup returned`);
-  }
-  for (const m of text.matchAll(IssuedTo)) {
-    const name = (m[1] ?? "").toLowerCase();
-    if (!seenHolders.some((h) => h.startsWith(name) || name.startsWith(h))) return fact(`says a tool is issued to ${m[1]}, which no lookup returned`);
-  }
-  if ((LocationClaim.test(text) || HolderClaim.test(text) || ConditionClaim.test(text)) && seen.length === 0) {
-    // "Is it ok?" with no tool named: the answer needs the tool looked up first.
-    if (LocationClaim.test(text) || HolderClaim.test(text)) return fact("states a place or holder without looking anything up");
-    if (/\b(it|its|it's|this|that|the tool)\b/i.test(text) && ConditionClaim.test(text) && /\b(is|was|looks|has been)\b/i.test(text) && !/\bif\b/i.test(text)) {
-      return fact("states a condition or check without looking anything up");
-    }
-  }
-  if (LocationClaim.test(text) && seen.some((t) => t.place) && !seenPlaces.some((p) => lower.includes(p))) return fact("states a place that is not the one looked up");
-  if (notes === 0 && /\b(technician'?s? (note|review)|note (from|by) (the|a) technician|reviewed by|was reviewed|technician (said|wrote|noted|confirmed|cleared|fixed|replaced|signed off)|note overrides)\b/i.test(text)) {
-    return fact("mentions a technician's note or review that no check has");
-  }
   const name = ctx.profile.assistantName.trim();
-  if (name && /\b(your name|who are you)\b|اسمك|من أنت/i.test(question) && !text.includes(name) && !/[\u0600-\u06FF]/.test(name)) {
-    if (!/[\u0600-\u06FF]/.test(text)) return { reason: `doesn't give its name, ${name}`, kind: "language", lookUp: [] };
+  if (name && /\b(your name|who are you)\b|اسمك|من أنت/i.test(question) && !text.includes(name) && !/[؀-ۿ]/.test(name)) {
+    if (!/[؀-ۿ]/.test(text)) return { reason: `doesn't give its name, ${name}`, kind: "language", lookUp: [] };
   }
 
-  if (ctx.profile.memoryOn && rememberCalls === 0 && /\b(noted|i'll remember|i will remember|i've saved|i saved|saved that|i'll keep (that|it) in mind|i've remembered|remembered that|added (that|it) to (my )?memory)\b/i.test(text)) {
-    return { reason: "says it saved something without calling remember", kind: "memory", lookUp: [] };
+  const plain = text.replace(NegatedMemory, " ");
+  if (saved === 0 && SaveClaim.test(plain)) {
+    return { reason: ctx.profile.memoryOn ? "says it saved something without a successful remember call" : "says it saved something, but memory is off", kind: "memory", lookUp: [] };
   }
-  if (forgotten === 0 && /\b(forgotten|i forgot (that|it)|i've forgot|deleted (that|it)|removed (that|it)|erased|won't remember (that|it)|no longer remember)\b/i.test(text) && !/\b(nothing|no memory|not (saved|remembered)|couldn't|could not|can't)\b/i.test(text)) {
+  if (forgotten === 0 && ForgetClaim.test(plain) && !/\b(nothing|no memory|not (saved|remembered))\b/i.test(text)) {
     return { reason: "says it forgot something without a successful forget call", kind: "memory", lookUp: [] };
   }
   const arabic = (text.match(/[؀-ۿ]/g) ?? []).length;
@@ -447,13 +471,39 @@ export function cleanReply(raw: string): string {
   return `${end > Limits.replyChars / 2 ? cut.slice(0, end + 1) : cut}…`;
 }
 
-/** The sentences of a draft that pass the fact check on their own; null when none do. */
-export function safeSentences(text: string, ctx: Pick<AgentContext, "tools" | "profile">, looked: ReadonlySet<string>): string | null {
+/** What a turn knows when it checks a sentence on its own. */
+export type SentenceCheck = { saved?: number; forgotten?: number; question?: string; notes?: number; evidence?: ReplyEvidence };
+
+/**
+ * The sentences of a draft that pass every check on their own (a wrong language aside); null when
+ * none do. The same checks as the whole reply, with the turn's real memory and note counts.
+ */
+export function safeSentences(text: string, ctx: Pick<AgentContext, "tools" | "profile">, looked: ReadonlySet<string>, known: SentenceCheck = {}): string | null {
+  const ok = (x: string) => {
+    const issue = checkReply(x, ctx, looked, known.saved ?? 0, known.forgotten ?? 0, known.question ?? "", known.notes ?? 0, known.evidence ?? {});
+    return !issue || issue.kind === "language";
+  };
   const sentences = text.match(/[^.!?؟\n]+[.!?؟]*/g)?.map((x) => x.trim()).filter(Boolean) ?? [];
-  const kept = sentences.filter((x) => checkReply(x, ctx, looked, 1, 1)?.kind !== "fact");
-  if (kept.length === 0 || kept.length === sentences.length) return kept.length === 0 ? null : kept.join(" ");
+  const kept = sentences.filter(ok);
+  if (kept.length === 0) return null;
   const joined = kept.join(" ");
-  return joined.length >= 20 && checkReply(joined, ctx, looked, 1, 1)?.kind !== "fact" ? joined : null;
+  if (kept.length === sentences.length) return joined;
+  return joined.length >= 20 && ok(joined) ? joined : null;
+}
+
+/** Whether a person writes in Arabic, or chose it. */
+export function wantsArabic(profile: Profile, question: string): boolean {
+  if (profile.language !== "auto") return profile.language === "ar";
+  const arabic = (question.match(/[؀-ۿ]/g) ?? []).length;
+  const letters = (question.match(/[A-Za-z؀-ۿ]/g) ?? []).length || 1;
+  return arabic / letters > 0.5;
+}
+
+/** The inventory's own sentence about a tool, in Arabic; names and places as written. */
+export function arabicSentenceFor(tool: ToolRecord): string {
+  const held = tool.status === "issued" ? ` وهي مستعارة حالياً لدى ${tool.holderName ?? "شخص ما"}.` : "";
+  if (!tool.place) return `الأداة ${tool.name} ليس لها مكان محدد بعد.${held}`;
+  return `الأداة ${tool.name} مكانها: ${tool.place}.${held}`;
 }
 
 /** Fixed help lines of the old strict mode ("Ask me, for example, \"Where is the torque wrench?\""). */
@@ -479,7 +529,9 @@ export async function agentAnswer(question: string, ctx: AgentContext, deps: Age
   ];
   const functions = functionsFor(ctx);
   const maxTokens = Length[ctx.profile.length].tokens;
-  const state: Turnstate = { looked: new Set(), remembered: 0, rememberCalls: 0, saved: new Set(), forgotten: 0, notes: 0 };
+  const state: Turnstate = { looked: new Set(), remembered: 0, rememberCalls: 0, saved: new Set(), forgotten: 0, notes: 0, noteTexts: [], checks: new Map() };
+  const evidence = (): ReplyEvidence => ({ checks: state.checks, notes: state.noteTexts, nowMs: ctx.now.getTime(), timeZone: ctx.timeZone });
+  const arabic = wantsArabic(ctx.profile, question);
   let corrections = 0;
   let calls = 0;
   let lastText = "";
@@ -499,11 +551,13 @@ export async function agentAnswer(question: string, ctx: AgentContext, deps: Age
   // up before the model says anything, so it never has to answer from memory. A question about
   // checks gets the latest checks too (of that tool, or of every tool).
   const named = toolsIn(question, ctx.tools);
-  const recent = ctx.history.slice(-2).map((t) => t.text).join("\n");
+  const recent = usefulHistory(ctx.history).slice(-2).map((t) => t.text).join("\n");
   // A how-to question or a "remember/forget" request needs no tool facts handed over.
   const general = isGeneral(question);
-  const ahead = general ? [] : named.length > 0 ? named : isFollowUp(question) ? toolsIn(recent, ctx.tools) : [];
-  const aboutChecks = !general && /\b(check|checks|checked|inspect\w*|wrong|problem|issue|fault|damage\w*|verdict)\b/i.test(question) || /فحص|مشكل|عطل/.test(question);
+  // "where is the hammer?" after a drill question is about a hammer, not the drill.
+  const stranger = named.length === 0 && unknownTool(question, ctx.tools) !== null;
+  const ahead = general ? [] : named.length > 0 ? named : isFollowUp(question) && !stranger ? toolsIn(recent, ctx.tools) : [];
+  const aboutChecks = !general && /\b(check\w*|inspect\w*|wrong|problems?|issues?|faults?|faulty|damage\w*|verdicts?|broken|repairs?|lately|recently)\b/i.test(question) || /فحص|مشكل|عطل|تلف|خلل/.test(question);
   if (ahead.length > 0) await lookUpFor(ahead.map((t) => t.id), "first");
   if (aboutChecks) await callFor("past_checks", ahead.length === 1 ? { equipmentId: ahead[0]?.id, count: 5 } : { count: 5 }, "checks");
 
@@ -527,7 +581,7 @@ export async function agentAnswer(question: string, ctx: AgentContext, deps: Age
       continue;
     }
     const text = cleanReply(answer.text);
-    const issue: ReplyIssue | null = text === "" ? { reason: "is empty", kind: "fact", lookUp: [] } : checkReply(text, ctx, state.looked, state.rememberCalls, state.forgotten, question, state.notes);
+    const issue: ReplyIssue | null = text === "" ? { reason: "is empty", kind: "fact", lookUp: [] } : checkReply(text, ctx, state.looked, state.remembered, state.forgotten, question, state.notes, evidence());
     deps.log.event("agent-reply", { round, calls, looked: [...state.looked], remembered: state.remembered, problem: issue?.reason ?? null, ms: Math.round(answer.ms), chars: text.length });
     if (!issue) return text;
     lastText = text;
@@ -546,15 +600,25 @@ export async function agentAnswer(question: string, ctx: AgentContext, deps: Age
           : "Use only the places, people, conditions and checks in the lookup results above; if you need another tool's facts, call tool_info.";
     messages.push({ role: "user", content: `(System check, not from the user: your draft ${issue.reason}. ${fix} Then answer my last message again. Do not mention this check.)` });
   }
-  // A reply that is only in the wrong language or skipped memory is still true: send it.
-  if (lastIssue && lastIssue.kind !== "fact" && lastText) return lastText;
+  // A reply that is only in the wrong language is still true: send it.
+  if (lastIssue?.kind === "language" && lastText) return lastText;
+  const known: SentenceCheck = { saved: state.remembered, forgotten: state.forgotten, question, notes: state.notes, evidence: evidence() };
+  const safe = safeSentences(lastText, ctx, state.looked, known);
+  // A false "saved" or "forgotten": the rest of the reply, or a plain line that says what happened.
+  if (lastIssue?.kind === "memory") {
+    deps.log.event("agent-fallback", { looked: [...state.looked], problem: lastIssue.reason, kept: safe ? "sentences" : "memory-line" });
+    if (safe) return safe;
+    const forget = /forg/.test(lastIssue.reason);
+    if (!ctx.profile.memoryOn && !forget) return AgentReplies.memoryOff;
+    return arabic ? (forget ? ArabicReplies.notForgotten : ArabicReplies.notSaved) : forget ? AgentReplies.notForgotten : AgentReplies.notSaved;
+  }
   // Still not grounded. For a question about tools: only what the inventory says about them.
   // Otherwise (a recap, a chat): the sentences of the draft that state nothing unchecked.
   const seen = ctx.tools.filter((t) => state.looked.has(t.id));
-  const safe = safeSentences(lastText, ctx, state.looked);
-  deps.log.event("agent-fallback", { looked: seen.map((t) => t.id), problem: lastIssue?.reason ?? null, kept: safe ? "sentences" : named.length > 0 ? "template" : "none" });
+  deps.log.event("agent-fallback", { looked: seen.map((t) => t.id), problem: lastIssue?.reason ?? null, kept: safe ? "sentences" : seen.length > 0 ? "template" : "none" });
   if (named.length === 0 && safe) return safe;
-  return seen.length > 0 ? seen.map((t) => sentenceFor(t)).join("\n") : AgentReplies.cantCheck;
+  if (seen.length === 0) return arabic ? ArabicReplies.cantCheck : AgentReplies.cantCheck;
+  return cleanReply(seen.map((t) => (arabic ? arabicSentenceFor(t) : sentenceFor(t))).join("\n"));
 }
 
 /**
@@ -597,6 +661,14 @@ export function withoutToolFacts(summary: string): string {
   return kept.join(" ").trim();
 }
 
+/** "forget that...", "don't remember...", "انس...": a request to forget. */
+const ForgetAsk = /\b(forget|don't remember|do not remember|stop remembering|delete|remove)\b|انس|احذف|امسح/i;
+
+/** The words of a fact that carry its meaning, for comparing it with a request. */
+function contentWords(text: string): string[] {
+  return (text.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []).map((w) => w.replace(/(ing|s)$/, "")).filter((w) => !FactFiller.has(w) && w.length >= 3);
+}
+
 /** Summarises a finished session and picks the facts worth keeping. null when the model fails. */
 export async function summarizeSession(session: readonly Turn[], known: readonly Fact[], deps: { ask: Ask; log: Logger }): Promise<SessionSummary | null> {
   const transcript = session.map((t) => `${t.role === "user" ? "User" : "Assistant"}: ${t.text}`).join("\n");
@@ -624,8 +696,14 @@ export async function summarizeSession(session: readonly Turn[], known: readonly
     const summary = typeof parsed.summary === "string" ? withoutToolFacts(parsed.summary).slice(0, Limits.episodeChars) : "";
     if (!summary) return null;
     const facts: string[] = [];
+    // What the user asked to forget in this conversation never comes back through its summary.
+    const forgetAsks = session.filter((t) => t.role === "user" && ForgetAsk.test(t.text)).map((t) => new Set(contentWords(t.text)));
+    const askedToForget = (fact: string) => {
+      const words = contentWords(fact);
+      return words.length > 0 && forgetAsks.some((ask) => words.every((w) => ask.has(w)));
+    };
     for (const f of Array.isArray(parsed.facts) ? parsed.facts : []) {
-      if (typeof f !== "string" || !canRemember(f.trim())) continue;
+      if (typeof f !== "string" || !canRemember(f.trim()) || askedToForget(f)) continue;
       if ([...known.map((k) => k.text), ...facts].some((k) => sameFact(k, f))) continue;
       facts.push(f.trim());
     }

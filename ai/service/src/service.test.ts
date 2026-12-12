@@ -140,10 +140,26 @@ describe("service loop", () => {
     let checks = 0;
     const s = setup({ modelUp: async () => { checks++; throw new Error("boom"); } });
     await s.service.beat("busy");
-    await s.service.beat("stopping");
     expect(checks).toBe(0);
     await s.service.beat("ready");
-    expect(s.beats).toEqual(["busy", "stopping", "degraded"]);
+    await s.service.beat("stopping");
+    // Nothing is written after "stopping": a late timer beat must not say "ready" again.
+    await s.service.beat("ready");
+    expect(checks).toBe(1);
+    expect(s.beats).toEqual(["busy", "degraded", "stopping"]);
+  });
+  it("never writes ready over busy while a job runs, and says degraded while a listener is down", async () => {
+    let release: () => void = () => undefined;
+    const s = setup({ ask: () => new Promise((resolve) => { release = () => resolve({ text: "Hello!", toolCalls: [], finishReason: "stop", promptTokens: 1, completionTokens: 1, ms: 1 }); }) });
+    s.service.submit(q("q1"));
+    await new Promise((r) => setTimeout(r, 5));
+    await s.service.beat("ready");
+    expect(s.beats.at(-1)).toBe("busy");
+    release();
+    await s.service.idle();
+    s.service.setListening(false);
+    await s.service.beat("ready");
+    expect(s.beats.at(-1)).toBe("degraded");
   });
   it("logs how long a question is, never what it says", async () => {
     const s = setup();

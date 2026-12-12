@@ -13,7 +13,9 @@ const pipe: ToolRecord = { id: "eq-pw", name: "Pipe Wrench", status: "available"
 const tools = [drill, torque, pipe];
 
 const ctx = (more: Partial<AgentContext> = {}): AgentContext => ({
-  tools, profile: DefaultProfile, facts: [], episodes: [], history: [], now: new Date("2026-12-12T10:00:00Z"), timeZone: "Asia/Riyadh", ...more,
+  tools, profile: DefaultProfile, facts: [], episodes: [], history: [], now: new Date("2026-12-12T10:00:00Z"), timeZone: "Asia/Riyadh",
+  // A technician asks, so past checks come with names and notes (an employee gets only their own).
+  asker: { uid: "tech-1", role: "technician" }, ...more,
 });
 const text = (t: string): ChatAnswer => ({ text: t, toolCalls: [], finishReason: "stop", promptTokens: 1, completionTokens: 1, ms: 5 });
 const calls = (...c: [string, unknown][]): ChatAnswer => ({
@@ -435,7 +437,7 @@ describe("fewer unasked facts", () => {
 describe("fourth real-model run fixes (2026-12-12)", () => {
   it("sends back a technician's note that no check has", async () => {
     const unreviewed = { ...check(), state: "checked" as const, note: "" };
-    const draft = "Employee One checked it yesterday and the AI flagged a missing bit, but the technician's note overrides that.";
+    const draft = "Employee One checked it this morning and the AI flagged a missing bit, but the technician's note overrides that.";
     const m = model(calls(["past_checks", { equipmentId: "eq-drill" }]), text(draft), text("Salem checked it 3 hours ago; the AI flagged a missing bit, and no technician has reviewed it yet."));
     const { d } = deps(m.ask, { checks: async () => [unreviewed] });
     expect(await agentAnswer("who checked the thing last?", ctx(), d)).toBe("Salem checked it 3 hours ago; the AI flagged a missing bit, and no technician has reviewed it yet.");

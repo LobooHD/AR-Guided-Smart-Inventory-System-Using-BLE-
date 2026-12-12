@@ -126,6 +126,9 @@ service cloud.firestore {
       // Everyone reads their own profile. Technicians and admins read every profile (the dashboard's
       // User Management board). Employees read employees and technicians, never an admin: a list
       // query from an employee must ask for those two roles only, or it is refused as a whole.
+      // The assistant reads one person's profile for their role, so it tells past checks only to
+      // those the aiInspections rules let read them (review 2026-12-12). It reads no lists.
+      allow get: if isAi();
       allow read: if (signedIn() && request.auth.uid == uid)
         || isTechnician()
         || (isActive() && resource.data.role in ['employee', 'technician']);
@@ -392,6 +395,8 @@ service cloud.firestore {
       allow create: if isActive() && request.auth.uid == uid
           && hasExactly(request.resource.data, ['role', 'text', 'createdAt'])
           && request.resource.data.role == 'user'
+          // "reply-..." ids are the assistant's: a person taking one would block its answer.
+          && !messageId.matches('reply-.*')
           && isFilledText(request.resource.data.text, 500)
           && request.resource.data.createdAt == request.time
         || isAi()

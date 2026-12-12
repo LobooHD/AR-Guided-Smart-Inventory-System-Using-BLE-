@@ -2,7 +2,7 @@
 // once, and keep the heartbeat fresh. All database access goes through Store, so the loop is
 // tested without Firebase.
 
-import { type CheckRecord, DefaultProfile, type Fact, type Episode, type Profile, agentAnswer, previousSession, summarizeSession } from "./agent.ts";
+import { AgentReplies, type Asker, type CheckRecord, DefaultProfile, type Fact, type Episode, Limits, type Profile, agentAnswer, previousSession, summarizeSession } from "./agent.ts";
 import { type Ask, type ToolRecord, type Turn, answerQuestion } from "./answer.ts";
 import { type CheckPhotos, type Label, inspect } from "./inspect.ts";
 import type { Logger } from "./log.ts";
@@ -42,6 +42,8 @@ export type Store = {
   checks?(equipmentId: string | null, count: number): Promise<CheckRecord[]>;
   /** What the assistant is doing for this question, shown while the person waits. */
   activity?(uid: string, questionId: string, step: string): Promise<void>;
+  /** The asker's role (users/{uid}), or null when it can't be read: then they are told checks like an employee. */
+  role?(uid: string): Promise<Asker["role"]>;
 };
 
 export type ServiceDeps = {
@@ -55,12 +57,26 @@ export type ServiceDeps = {
   mode?: "agent" | "strict";
   /** For the dates the assistant says. Defaults to this PC's time zone. */
   timeZone?: string;
+  /** How long before a failed question or check is tried again (doubled each time). Default 5 s. */
+  retryMs?: number;
 };
+
+/** How many times a question or check is tried before the person gets an apology (or the check "unsure"). */
+export const MaxAttempts = 3;
 
 export function createService(deps: ServiceDeps) {
   const queue: (() => Promise<void>)[] = [];
   const seen = new Set<string>();
+  const attempts = new Map<string, number>();
   let working: Promise<void> | null = null;
+  // Set while the loop works, so the timer's "ready" never covers a job in progress.
+  let busy = false;
+  let stopped = false;
+  // False while a database listener is down: the dashboard then says the assistant can't hear questions.
+  let listening = true;
+  // When each person last asked with memory off: that conversation is never summarised later.
+  const memoryOffAt = new Map<string, number>();
+  const retryMs = deps.retryMs ?? 5_000;
   const mode = deps.mode ?? "agent";
   const timeZone = deps.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -73,20 +89,41 @@ export function createService(deps: ServiceDeps) {
     return true;
   }
 
+  /**
+   * A job failed: it may be queued again under the same key after a pause, up to MaxAttempts times.
+   * Resolves true when it will be tried again.
+   */
+  function retryLater(key: string, again: () => void): boolean {
+    const tries = (attempts.get(key) ?? 0) + 1;
+    attempts.set(key, tries);
+    seen.delete(key);
+    if (tries >= MaxAttempts) return false;
+    const timer = setTimeout(again, retryMs * 2 ** (tries - 1));
+    (timer as { unref?: () => void }).unref?.();
+    return true;
+  }
+
   let wasUp = true;
-  const beat = async (state: State) => {
-    try {
-      let shown = state;
-      if (state === "ready") {
-        const up = await deps.modelUp().catch(() => false);
-        if (up !== wasUp) deps.log.event(up ? "model-up" : "model-down");
-        wasUp = up;
-        if (!up) shown = "degraded";
+  let beating: Promise<void> = Promise.resolve();
+  /** Writes the heartbeat. Beats go out one at a time, in order; nothing follows "stopping". */
+  const beat = (state: State): Promise<void> => {
+    beating = beating.then(async () => {
+      if (stopped) return;
+      if (state === "stopping") stopped = true;
+      try {
+        let shown: State = state === "ready" && busy ? "busy" : state;
+        if (shown === "ready") {
+          const up = await deps.modelUp().catch(() => false);
+          if (up !== wasUp) deps.log.event(up ? "model-up" : "model-down");
+          wasUp = up;
+          if (!up || !listening) shown = "degraded";
+        }
+        await deps.store.heartbeat(shown);
+      } catch (error) {
+        deps.log.event("heartbeat-error", { error: String(error) });
       }
-      await deps.store.heartbeat(shown);
-    } catch (error) {
-      deps.log.event("heartbeat-error", { error: String(error) });
-    }
+    });
+    return beating;
   };
 
   async function handle(question: Question): Promise<void> {
@@ -99,6 +136,7 @@ export function createService(deps: ServiceDeps) {
       }
       const history = deps.store.history ? await deps.store.history(question).catch(() => []) : [];
       const tools = await deps.store.tools();
+      const key = `${question.uid}/${question.id}`;
       if (mode === "strict") {
         const text = await answerQuestion(question.text, tools, { ask: deps.ask, log: deps.log }, history);
         const written = await deps.store.reply(question, text);
@@ -107,25 +145,39 @@ export function createService(deps: ServiceDeps) {
       }
       const { text, profile, facts } = await converse(question, tools, history);
       const written = await deps.store.reply(question, text);
+      attempts.delete(key);
       deps.log.event(written ? "answered" : "already-answered", { question: question.id, ms: deps.now() - started, chars: text.length });
-      // The first question after a pause: keep a summary of the conversation before it, after answering.
+      if (!profile.memoryOn) memoryOffAt.set(question.uid, question.at ?? deps.now());
+      // The first question after a pause: keep a summary of the conversation before it, after
+      // answering; never one held while memory was off.
       const before = written && profile.memoryOn ? previousSession(history, question.at ?? deps.now()) : null;
+      const offAt = memoryOffAt.get(question.uid);
+      const heldWithMemoryOff = before && offAt !== undefined && offAt >= (before[0]?.at ?? 0);
       const lastId = before?.at(-1)?.id;
-      if (before && lastId && deps.store.addEpisode) enqueue(`episode/${question.uid}/${lastId}`, () => keep(question.uid, `s-${lastId}`, before, facts));
+      if (before && lastId && !heldWithMemoryOff && deps.store.addEpisode) enqueue(`episode/${question.uid}/${lastId}`, () => keep(question.uid, `s-${lastId}`, before, facts));
     } catch (error) {
-      deps.log.event("question-error", { question: question.id, error: String(error) });
+      const key = `${question.uid}/${question.id}`;
+      const again = retryLater(key, () => submitQuestion(question));
+      deps.log.event("question-error", { question: question.id, error: String(error), retry: again });
+      // Out of tries: an apology, so the person isn't left waiting with no answer.
+      if (!again) {
+        attempts.delete(key);
+        seen.add(key);
+        await deps.store.reply(question, AgentReplies.failed).catch((e: unknown) => deps.log.event("question-error", { question: question.id, error: String(e), apology: true }));
+      }
     }
   }
 
   async function converse(question: Question, tools: ToolRecord[], history: Turn[]) {
     const s = deps.store;
-    const [profile, memory] = await Promise.all([
+    const [profile, memory, role] = await Promise.all([
       s.profile ? s.profile(question.uid).catch(() => DefaultProfile) : DefaultProfile,
       s.memory ? s.memory(question.uid).catch(() => ({ facts: [], episodes: [] })) : { facts: [], episodes: [] },
+      s.role ? s.role(question.uid).catch(() => null) : Promise.resolve(null),
     ]);
     const text = await agentAnswer(
       question.text,
-      { tools, profile, facts: memory.facts, episodes: memory.episodes, history, now: new Date(deps.now()), timeZone },
+      { tools, profile, facts: memory.facts, episodes: memory.episodes, history, now: new Date(deps.now()), timeZone, asker: { uid: question.uid, role } },
       {
         ask: deps.ask,
         log: deps.log,
@@ -153,7 +205,8 @@ export function createService(deps: ServiceDeps) {
       const to = session.at(-1)?.at ?? from;
       const added = await deps.store.addEpisode(uid, { id, summary: summary.summary, from, to, messages: session.length });
       let saved = 0;
-      if (added && deps.store.remember) for (const fact of summary.facts) if (await deps.store.remember(uid, fact).catch(() => null)) saved++;
+      const room = Math.max(0, Limits.facts - now.length);
+      if (added && deps.store.remember) for (const fact of summary.facts.slice(0, room)) if (await deps.store.remember(uid, fact).catch(() => null)) saved++;
       deps.log.event(added ? "episode" : "episode-exists", { uid, episode: id, messages: session.length, facts: saved });
     } catch (error) {
       deps.log.event("episode-error", { uid, episode: id, error: String(error) });
@@ -170,34 +223,56 @@ export function createService(deps: ServiceDeps) {
       }
       const label = await inspect(check, { ask: deps.ask, log: deps.log });
       await deps.store.label(id, label);
+      attempts.delete(`check/${id}`);
       deps.log.event("checked", { check: id, verdict: label.verdict, ms: deps.now() - started });
     } catch (error) {
-      deps.log.event("check-error", { check: id, error: String(error) });
+      const key = `check/${id}`;
+      const again = retryLater(key, () => submitCheck(id));
+      deps.log.event("check-error", { check: id, error: String(error), retry: again });
+      // Out of tries: "unsure", so a technician looks instead of the check waiting forever.
+      if (!again) {
+        attempts.delete(key);
+        seen.add(key);
+        await deps.store.label(id, { verdict: "unsure", aiSaw: "The AI check could not be run. A technician should look at the photo." })
+          .catch((e: unknown) => deps.log.event("check-error", { check: id, error: String(e), unsure: true }));
+      }
     }
   }
 
   async function drain(): Promise<void> {
     do {
+      busy = true;
       await beat("busy");
       for (let next = queue.shift(); next; next = queue.shift()) await next();
+      busy = false;
       await beat("ready");
     } while (queue.length > 0);
     working = null;
   }
 
+  /** Queues a question. The same question id from the same person is taken only once. */
+  function submitQuestion(question: Question): void {
+    // Logged before the loop can start, so the log reads in order.
+    if (seen.has(`${question.uid}/${question.id}`)) return;
+    deps.log.event("question", { question: question.id, chars: question.text.length });
+    enqueue(`${question.uid}/${question.id}`, () => handle(question));
+  }
+
+  /** Queues a maintenance check by its id. The same check is taken only once. */
+  function submitCheck(id: string): void {
+    if (seen.has(`check/${id}`)) return;
+    deps.log.event("check", { check: id });
+    enqueue(`check/${id}`, () => look(id));
+  }
+
   return {
-    /** Queues a question. The same question id from the same person is taken only once. */
-    submit(question: Question): void {
-      // Logged before the loop can start, so the log reads in order.
-      if (seen.has(`${question.uid}/${question.id}`)) return;
-      deps.log.event("question", { question: question.id, chars: question.text.length });
-      enqueue(`${question.uid}/${question.id}`, () => handle(question));
-    },
-    /** Queues a maintenance check by its id. The same check is taken only once. */
-    submitCheck(id: string): void {
-      if (seen.has(`check/${id}`)) return;
-      deps.log.event("check", { check: id });
-      enqueue(`check/${id}`, () => look(id));
+    submit: submitQuestion,
+    submitCheck,
+    /** Whether the database listeners are running; while one is down the heartbeat says "degraded". */
+    setListening(ok: boolean): void {
+      if (ok === listening) return;
+      listening = ok;
+      void beat("ready");
     },
     /** Resolves when nothing is queued or being answered. */
     async idle(): Promise<void> {

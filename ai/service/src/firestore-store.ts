@@ -59,6 +59,7 @@ export function checkFrom(data: Record<string, unknown>): CheckRecord | null {
     verdict: data.verdict === "good" || data.verdict === "attention" || data.verdict === "unsure" ? data.verdict : null,
     aiSaw: text(data.aiSaw),
     note: text(data.note),
+    ...(typeof data.requestedBy === "string" ? { requestedBy: data.requestedBy } : {}),
     requestedByName: text(data.requestedByName),
     reviewedByName: text(data.reviewedByName),
     createdAt: millis(data.createdAt),
@@ -127,9 +128,17 @@ export async function connect(config: ServiceConfig): Promise<{
       // The latest messages of this chat; the ones before the question, oldest first.
       // Twice the chat turns sent, so a whole session before a pause can be summarised.
       const recent = await getDocs(query(collection(db, "aiChats", question.uid, "messages"), orderBy("createdAt", "desc"), limit(Limits.chatTurns * 2 + 2)));
-      const docs = recent.docs.map((d) => ({ id: d.id, data: d.data() })).reverse();
-      const at = docs.findIndex((d) => d.id === question.id);
-      const before = at >= 0 ? docs.slice(0, at) : docs.filter((d) => d.id !== `reply-${question.id}`);
+      let docs = recent.docs.map((d) => ({ id: d.id, data: d.data() })).reverse();
+      let at = docs.findIndex((d) => d.id === question.id);
+      if (at < 0) {
+        // An older question (replayed after a pause): the messages before its own time, never the
+        // newer ones, which it didn't see.
+        if (question.at === undefined) return [];
+        const older = await getDocs(query(collection(db, "aiChats", question.uid, "messages"), where("createdAt", "<", Timestamp.fromMillis(question.at)), orderBy("createdAt", "desc"), limit(Limits.chatTurns * 2 + 2)));
+        docs = older.docs.map((d) => ({ id: d.id, data: d.data() })).reverse();
+        at = docs.length;
+      }
+      const before = docs.slice(0, at);
       return before
         .filter((d) => (d.data.role === "user" || d.data.role === "assistant") && typeof d.data.text === "string")
         .map((d): Turn => {
@@ -179,6 +188,12 @@ export async function connect(config: ServiceConfig): Promise<{
         ? query(all, orderBy("createdAt", "desc"), limit(count))
         : query(all, where("equipmentId", "==", equipmentId), orderBy("createdAt", "desc"), limit(count));
       return (await getDocs(latest)).docs.map((d) => checkFrom(d.data())).filter((c): c is CheckRecord => c !== null);
+    },
+    async role(uid) {
+      // Needs the rule that lets the assistant read users/{uid}; until it is deployed the read is
+      // refused and the person is told checks like an employee (the safe side).
+      const role = (await getDoc(doc(db, "users", uid))).data()?.role;
+      return role === "employee" || role === "technician" || role === "admin" ? role : null;
     },
     async activity(uid, questionId, step) {
       await setDoc(doc(db, "aiChats", uid, "live", "now"), { replyTo: questionId, step: step.slice(0, 120), updatedAt: serverTimestamp() });

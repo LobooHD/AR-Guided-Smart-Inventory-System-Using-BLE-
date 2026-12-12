@@ -49,8 +49,9 @@ describe("what the assistant may read", () => {
     await assertFails(getDoc(doc(as(AI), `beacons/${BEACON["available-good"]}`)));
   });
 
-  it("does not read people's profiles, tracking logs or condition notes", async () => {
-    await assertFails(getDoc(doc(as(AI), `users/${UID.employee}`)));
+  it("does not list people's profiles or read tracking logs or condition notes", async () => {
+    // One profile, for the asker's role (review 2026-12-12), but never the list.
+    await assertSucceeds(getDoc(doc(as(AI), `users/${UID.employee}`)));
     await assertFails(getDocs(collection(as(AI), "users")));
     await assertFails(getDocs(collection(as(AI), "trackingLogs")));
     await assertFails(getDocs(collection(as(AI), "equipment/available-good/conditionNotes")));
@@ -174,6 +175,8 @@ describe("chat", () => {
     await assertFails(setDoc(doc(db, message(UID.employee, "reply-q1")), answer("q1")));
     await assertFails(setDoc(doc(db, message(UID.employee, "g")), question({ role: "assistant" })));
     await assertFails(setDoc(doc(as(UID.admin), message(UID.employee, "reply-q1")), answer("q1")));
+    // Nor take the id of the answer with a question of their own, which would block the real answer.
+    await assertFails(setDoc(doc(db, message(UID.employee, "reply-q1")), question()));
   });
 
   it("lets the assistant read a chat and answer a question once", async () => {
