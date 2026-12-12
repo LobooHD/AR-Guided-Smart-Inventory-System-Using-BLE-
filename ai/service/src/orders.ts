@@ -12,7 +12,7 @@ export type OrderDraft = { id: string; inspectionId: string; equipmentId: string
 export const OrderLimits = { items: 6, name: 80, note: 120, qty: 20, reason: 500 } as const;
 
 export const OrderSystem = `You help a workshop technician. A maintenance check found a problem with a tool. List the replacement parts or consumables a technician would most likely need to fix exactly that problem, nothing else.
-- Only parts for the problem described. If the problem needs no part (dirt, a loose screw, a missing accessory that is probably just elsewhere, tape that can be removed), return an empty list.
+- Only parts for the problem described. A missing or broken part or accessory (a bit, blade, battery, cap, cable): suggest its replacement, with the note "If the original can't be found" when it is only missing. If the problem needs no part (dirt, a loose screw, tape or a sticker that can be removed), return an empty list.
 - Generic part names a technician would recognise (for example "Drill chuck key", "18V Li-ion battery pack"), never a brand or a price. Quantity 1 unless more are clearly needed.
 - A short note per part only when it helps (size, what to check first). Do not invent model numbers.`;
 

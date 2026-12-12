@@ -307,6 +307,12 @@ on a tool's page the beacon's signal finishes the last metre.
   `tags/{chipId}`, the `nfcTagId` field and the dashboard's chip line.
 
 ### Fixed
+- Real-model run 11: nine right replies were refused by the fact check and replaced (actions like
+  "mark it damaged", Gulf Arabic "ما تم فحصه", list headings, "Employee One" vs "Employee Two",
+  the person who ran a check, "what can you do?"); a fallback never drops that a tool is damaged or
+  cuts a how-to step. The assistant knows the current dashboard pages, part orders and alerts, and
+  lists part orders waiting in its overview. A missing part now gets a replacement in the draft
+  order. [Notes](docs/research/2026-12-12-conversational-assistant-eleventh-run.md)
 - An Arabic question whose draft answer is sent back by the fact check is asked again for an
   Arabic answer (real-model run 10, #21: an Arabic how-to got an English reply).
 - CI: the Android plugin job could not start (`gradlew` was not marked executable), and the

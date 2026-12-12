@@ -106,7 +106,10 @@ export function clauses(text: string): string[] {
   // "Shelf no. 7" is one place, not the end of a sentence.
   const joined = text.replace(/\b([Nn]o)\.\s*(?=\d)/g, "$1 ");
   const sentences = joined.match(/[^.!?؟\n]+[.!?؟]*/g)?.map((x) => x.trim()).filter(Boolean) ?? [];
-  return sentences.flatMap((s) => s.split(/[,;:،؛]|\s(?:and|but|while|whereas|so|ثم|لكن|بينما)\s/i).map((x) => x.trim()).filter(Boolean));
+  // "**Never checked:** Field Toolbox, ...": a short heading belongs to the list after it, not to
+  // the tool talked about before it (run 11, #32).
+  const headed = sentences.map((s) => s.replace(/^([^:,;\n]{1,40}):(?!\s*$)/, (whole, head: string) => (head.trim().split(/\s+/).length <= 5 ? `${head} ` : whole)));
+  return headed.flatMap((s) => s.split(/[,;:،؛]|\s(?:and|but|while|whereas|so|ثم|لكن|بينما)\s/i).map((x) => x.trim()).filter(Boolean));
 }
 
 const Negation = /(\bnot\b|n't\b|\bno longer\b|\bnever\b|\bnor\b|\bhasn't\b|\bhaven't\b|ليس|ليست|لست|مو\s|مش\s|غير\s|لا\s|لم\s|لن\s)[^.,;]{0,20}$/i;
@@ -170,7 +173,13 @@ const UnsureVerdict = /\b(not sure|unsure|couldn't tell|could not tell|wasn't su
 /** "it was checked", "has been inspected": a check claimed, whatever its result. */
 const CheckedClaim = /\b(is|was|were|has been|have been|got|it's|they're)\s+(\w+\s+)?(checked|inspected|scanned)\b|تم فحص|فُحص|فحص(ه|ها) (اليوم|أمس)/i;
 /** "It has never been checked", "no checks yet", "لم يُفحص": the tool has no check, a claim the lookup can prove or not. */
-const NeverChecked = /\b(never|not yet|hasn't|has not|haven't|have not|wasn't|was not|isn't|is not)\b[^.,;]{0,20}\b(checked|inspected|scanned)\b|\bno (ai )?(checks?|inspections?)( yet| so far| on record)?\b|لم يُ?فحص|لم يتم فحص|لا يوجد (أي )?فحص|لا توجد (أي )?فحوصات/i;
+const NeverChecked = /\b(never|not yet|hasn't|has not|haven't|have not|wasn't|was not|isn't|is not)\b[^.,;]{0,20}\b(checked|inspected|scanned)\b|\bno (ai )?(checks?|inspections?)( yet| so far| on record)?\b|لم يُ?فحص|لم يتم فحص|لا يوجد (أي )?فحص|لا توجد (أي )?فحوصات|(^|\s)و?ما\s*(تم|صار)\s*فحص|(^|\s)و?ما\s*(ان|ات)فحص|(^|\s)و?ماتم\s*فحص/i;
+
+/** A button or an action, not a condition: "mark it damaged", "use Report damage", "Mark repaired" (run 11, #19). */
+const ConditionAction = /\b(mark|marking|flag|set|report)\s+(it|them|this|that|the\s+[\w\s/-]{1,40}?)?\s*(as\s+)?(damaged|broken|faulty|good|repaired)\b|\breport damage\b|\bmark repaired\b/gi;
+
+/** Talking about what the assistant can do, about tools in general: "I can tell you where a tool is kept" (run 11, #66, #72). */
+const Capability = /\b(i can|i'll|i will|can tell you|can help|help you|ask me)\b|\b(a|any|each|every) tool\b|أستطيع|يمكنني|أقدر|اسألني/i;
 /** "the other tools", "the rest": the tools other than the ones just talked about. */
 const TheOthers = /\b(the )?(other|rest|remaining)\b( (ones?|tools?|items?|of (them|the tools)))?|\bالباقي|البقية|الأخرى|الباقية/i;
 const LatestOnly = /\b(last|latest|most recent|newest)\b|آخر|اخر/i;
@@ -215,13 +224,20 @@ export function claimProblem(text: string, tools: readonly ToolRecord[], looked:
     const saysAvailable = !NotAvailable.test(clause) && (AvailableClaim.test(clause) || notIssued);
     const saysIssued = NotAvailable.test(clause) || (IssuedClaim.test(clause.replace(NotIssued, " ")) && !saysAvailable);
     NotIssued.lastIndex = 0;
-    const holderSaid = holders.filter((h) => mentions(lower, h) || mentions(lower, h.split(" ")[0]));
+    // A first name alone counts only when no other full name starts with it ("Employee One" is not
+    // "Employee Two", run 11, #47).
+    const otherFull = (h: string) => {
+      const first = h.split(" ")[0] ?? "";
+      return [...clause.matchAll(new RegExp(`\\b${escape(first)}\\s+([A-Z0-9][\\w'-]*)`, "g"))].some((m) => `${first} ${m[1]}`.toLowerCase() !== h.toLowerCase());
+    };
+    const holderSaid = holders.filter((h) => mentions(lower, h) || (mentions(lower, h.split(" ")[0]) && !otherFull(h)));
     const toolWords = new Set(tools.flatMap((t) => t.name.toLowerCase().split(/\s+/)));
     // "The Gas Detector has never been checked": a tool's words are no person's name.
     const issuedTo = [...clause.matchAll(IssuedTo), ...clause.matchAll(PersonHas)].map((m) => m[1] ?? "")
       .filter((n) => n && !NotAName.has(n.toLowerCase().split(" ")[0] ?? "") && !n.toLowerCase().split(" ").every((w) => toolWords.has(w)));
-    const goodSpans = [...clause.matchAll(GoodCondition)];
-    const withoutGood = clause.replace(GoodCondition, " ");
+    const stated = clause.replace(ConditionAction, " ");
+    const goodSpans = [...stated.matchAll(GoodCondition)];
+    const withoutGood = stated.replace(GoodCondition, " ");
     const badSpans = [...withoutGood.matchAll(BadCondition)].filter((m) => !negatedAt(withoutGood, m.index ?? 0) && !Generic.test(withoutGood.slice(0, m.index ?? 0)));
     // "It was checked an hour ago, and nothing wrong was flagged": the second clause is about the check too.
     const verdictWords = UnsureVerdict.test(clause) || AttentionVerdict.test(clause) || GoodVerdict.test(clause);
@@ -234,7 +250,7 @@ export function claimProblem(text: string, tools: readonly ToolRecord[], looked:
     const times = aboutCheck ? [...clause.matchAll(TimeClaim)].map((m) => m[0].toLowerCase()) : [];
     const checkedAt = clause.search(CheckedClaim);
     // "It hasn't been checked", "لم يتم فحصه": no check claimed.
-    const checked = checkedAt >= 0 && !negatedAt(clause, checkedAt);
+    const checked = checkedAt >= 0 && !negatedAt(clause, checkedAt) && !neverChecked;
     // "No technician has reviewed it", "it hasn't been reviewed by a technician": no note claimed.
     const noteAt = clause.search(NoteClaim);
     const claimsNote = noteAt >= 0 && !negatedAt(clause, noteAt) && !NoReview.test(clause);
@@ -278,6 +294,8 @@ export function claimProblem(text: string, tools: readonly ToolRecord[], looked:
         return problem(`names the holder of ${held.map((t) => t.name).join(", ")} without looking it up`, held.map((t) => t.id).slice(0, 5));
       }
       for (const name of issuedTo) return problem(`says a tool is issued to ${name}, which no lookup returned`);
+      // Nothing looked up, no place or person named, in a reply about what the assistant can do.
+      if ((locates || saysAvailable || saysIssued) && codes.length === 0 && Capability.test(text)) continue;
       if (locates || saysAvailable || saysIssued) return problem("states a place or holder without looking anything up");
       if (codes.length > 0) return problem(`names "${codes[0]?.text}", which is not a place any lookup returned`);
       return problem("states a condition or check without looking anything up");
@@ -309,8 +327,9 @@ export function claimProblem(text: string, tools: readonly ToolRecord[], looked:
     }
     if (locates && NoPlace.test(clause) && !holds((t) => !t.place)) return problem(`says ${names} has no place, but the lookup gives one`);
 
-    // Holders.
-    for (const h of holderSaid) {
+    // Holders. The person who ran a check is named as that, not as the tool's holder (run 11, #65).
+    const checkPerson = aboutCheck && !saysIssued && issuedTo.length === 0;
+    for (const h of checkPerson ? [] : holderSaid) {
       const at = lower.indexOf(h.toLowerCase().split(" ")[0] ?? "");
       if (negatedAt(lower, at)) continue;
       if (subjects.some((t) => t.status === "issued" && t.holderName === h)) continue;

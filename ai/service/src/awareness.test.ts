@@ -32,10 +32,13 @@ describe("the app guide", () => {
   it("names the person and their role, and shows the dashboard only to staff", () => {
     const tech = appGuide("technician", "Salem").join("\n");
     expect(tech).toMatch(/Salem, a technician/);
-    expect(tech).toMatch(/Maintenance checks/);
+    expect(tech).toMatch(/Checks: tabs Needs review, All checks and Part orders/);
+    expect(tech).toMatch(/Approve order/);
+    expect(tech).toMatch(/Alerts \(technicians and admins\)/);
     const employee = appGuide("employee", "Lina").join("\n");
     expect(employee).toMatch(/Lina, an employee/);
-    expect(employee).not.toMatch(/Equipment Management/);
+    expect(employee).not.toMatch(/Dashboard on a computer|Approve order|Alerts \(/);
+    expect(employee).toMatch(/a technician handles parts/);
     expect(employee).toMatch(/Never tell an employee to open the dashboard/);
   });
   it("treats an unreadable role as an employee", () => {
@@ -60,6 +63,18 @@ describe("overview", () => {
     expect(JSON.stringify(o.checksWaitingForReview)).toMatch(/cracked housing/);
     expect(JSON.stringify(o.damagedTools)).toMatch(/Gas Detector/);
     expect(o.neverChecked).toEqual(["Portable H2S Gas Detector"]);
+  });
+  it("gives a technician the part orders waiting, and an employee none", async () => {
+    const r = run([call("overview"), say("A part order for the Portable Power Drill is waiting for you.")], checks);
+    r.deps.orders = async () => [{ equipmentId: "eq-drill", equipmentName: "Portable Power Drill", items: [{ name: "Drill bit set", qty: 1 }], draftedAt: now - 600_000 }];
+    await agentAnswer("what needs my attention?", ctx({ uid: "t1", role: "technician", name: "Salem" }), r.deps);
+    expect(JSON.stringify(r.overview().partOrdersWaiting)).toMatch(/Drill bit set ×1/);
+    const e = run([call("overview"), say("Avoid the Portable H2S Gas Detector for now.")], checks);
+    let asked = false;
+    e.deps.orders = async () => { asked = true; return []; };
+    await agentAnswer("anything I should know?", ctx({ uid: "e1", role: "employee", name: "Lina Haddad" }), e.deps);
+    expect(asked).toBe(false);
+    expect(e.overview().partOrdersWaiting).toBeUndefined();
   });
   it("gives an employee the damaged tools and their own tools, never the review queue", async () => {
     const r = run([call("overview"), say("Avoid the Portable H2S Gas Detector for now. You have the Pipe Wrench 24in.")], checks);

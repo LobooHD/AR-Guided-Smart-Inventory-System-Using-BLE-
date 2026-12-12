@@ -2,7 +2,7 @@
 // once, and keep the heartbeat fresh. All database access goes through Store, so the loop is
 // tested without Firebase.
 
-import { AgentReplies, type Asker, type CheckRecord, DefaultProfile, type Fact, type Episode, Limits, type Profile, agentAnswer, previousSession, summarizeSession } from "./agent.ts";
+import { AgentReplies, type Asker, type WaitingOrder, type CheckRecord, DefaultProfile, type Fact, type Episode, Limits, type Profile, agentAnswer, previousSession, summarizeSession } from "./agent.ts";
 import { type Ask, type ToolRecord, type Turn, answerQuestion } from "./answer.ts";
 import { type CheckPhotos, type Label, inspect } from "./inspect.ts";
 import type { Logger } from "./log.ts";
@@ -34,6 +34,8 @@ export type Store = {
   label(id: string, label: Label): Promise<void>;
   /** Writes a part-order draft for a check, once. Resolves false if it was already there. */
   draftOrder?(order: OrderDraft): Promise<boolean>;
+  /** Part orders still waiting for a technician, newest first. */
+  waitingOrders?(): Promise<WaitingOrder[]>;
   /** Every phone registered for check alerts. */
   alertTargets?(): Promise<PushTarget[]>;
   /** Removes a phone's registration that Firebase says will never work again. */
@@ -206,6 +208,7 @@ export function createService(deps: ServiceDeps) {
         },
         forget: (id) => (s.forget ? s.forget(question.uid, id) : Promise.resolve(false)),
         activity: (step) => void s.activity?.(question.uid, question.id, step).catch(() => undefined),
+        ...(s.waitingOrders ? { orders: () => (s.waitingOrders as () => Promise<WaitingOrder[]>)() } : {}),
       },
     );
     return { text, profile, facts: memory.facts };

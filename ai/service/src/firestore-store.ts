@@ -234,6 +234,19 @@ export async function connect(config: ServiceConfig): Promise<{
       });
       return true;
     },
+    async waitingOrders() {
+      // Drafts only; sorted here, so the query needs no composite index.
+      const snapshot = await getDocs(query(collection(db, "partOrders"), where("state", "==", "draft"), limit(20)));
+      return snapshot.docs.flatMap((d) => {
+        const data = d.data();
+        if (typeof data.equipmentId !== "string" || !Array.isArray(data.items)) return [];
+        const items = data.items.flatMap((i: unknown) => {
+          const item = i as { name?: unknown; qty?: unknown };
+          return typeof item.name === "string" && typeof item.qty === "number" ? [{ name: item.name, qty: item.qty }] : [];
+        });
+        return [{ equipmentId: data.equipmentId, equipmentName: typeof data.equipmentName === "string" ? data.equipmentName : "", items, draftedAt: millis(data.draftedAt) }];
+      }).sort((a, b) => (b.draftedAt ?? 0) - (a.draftedAt ?? 0));
+    },
     async alertTargets() {
       const snapshot = await getDocs(collection(db, "pushTokens"));
       return snapshot.docs.flatMap((d) => {

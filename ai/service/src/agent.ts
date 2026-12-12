@@ -113,7 +113,12 @@ export type AgentDeps = {
   forget(id: string): Promise<boolean>;
   /** What the assistant is doing, for the "typing" line on the dashboard. Never awaited. */
   activity?(step: string): void;
+  /** Part orders still waiting for a technician's decision, newest first. */
+  orders?(): Promise<WaitingOrder[]>;
 };
+
+/** A drafted part order no technician has decided yet. */
+export type WaitingOrder = { equipmentId: string; equipmentName: string; items: { name: string; qty: number }[]; draftedAt: number | null };
 
 const Style: Record<Profile["style"], string> = {
   friendly: "Be warm and natural, like a helpful colleague in the workshop. Light humour is fine.",
@@ -222,7 +227,7 @@ export function functionsFor(ctx: AgentContext): unknown[] {
   const list = [
     fn("tool_info", "The facts about one or more tools: the place it is kept, whether it is issued and to whom, its condition and its latest check.", { equipmentIds: { type: "array", items: id, minItems: 1, maxItems: Limits.toolsPerLookup } }, ["equipmentIds"]),
     fn("past_checks", "The latest maintenance checks, newest first: of one tool, or of every tool when no id is given.", { equipmentId: id, count: { type: "integer", minimum: 1, maximum: Limits.checksPerLookup } }, []),
-    fn("overview", "What needs attention now, for this user: checks waiting for a technician's review, damaged tools, tools never checked (an employee gets the damaged tools and the tools they have out).", {}, []),
+    fn("overview", "What needs attention now, for this user: checks waiting for a technician's review, part orders waiting for approval, damaged tools, tools never checked (an employee gets the damaged tools and the tools they have out).", {}, []),
   ];
   if (ctx.profile.memoryOn) list.push(fn("remember", "Save one short sentence to remember about the user in later conversations.", { fact: { type: "string", maxLength: Limits.factChars } }, ["fact"]));
   if (ctx.facts.length > 0) list.push(fn("forget", "Delete one thing you remember about the user.", { memoryId: { type: "string", enum: ctx.facts.map((f) => f.id) } }, ["memoryId"]));
@@ -249,7 +254,8 @@ function checkFacts(c: CheckRecord, ctx: AgentContext) {
   if (!mayReadCheck(c, ctx.asker)) return { ...base, result: c.state === "pending" ? "waiting for the AI" : c.verdict ? VerdictWords[c.verdict] : "no result", technicianNote: "not shown to you" };
   return {
     ...base,
-    by: c.requestedByName || "someone",
+    // "you" only when the account matches, never because two people share a name.
+    by: c.requestedBy && ctx.asker?.uid && c.requestedBy === ctx.asker.uid ? "the user you are talking to" : c.requestedByName || "someone",
     result: c.state === "pending" ? "waiting for the AI" : c.verdict ? VerdictWords[c.verdict] : "no result",
     ...(c.aiSaw ? { aiSaw: c.aiSaw } : {}),
     ...(c.state === "reviewed" && c.note ? { technicianNote: c.note, noteBy: c.reviewedByName || "a technician" } : { technicianNote: "none" }),
@@ -359,12 +365,16 @@ async function overview(ctx: AgentContext, deps: AgentDeps, state: Turnstate): P
   });
   const never = tools.filter((_, i) => latest[i] !== null && (latest[i]?.length ?? 0) === 0).map((t) => t.name);
   const unread = tools.filter((_, i) => latest[i] === null).map((t) => t.name);
+  const orders = deps.orders ? await deps.orders().catch((): WaitingOrder[] | null => null) : [];
   return {
     checksWaitingForReview: waiting.length > 0 ? waiting : "none",
+    partOrdersWaiting: orders === null ? "could not be read" : orders.length > 0
+      ? orders.slice(0, 5).map((o) => ({ tool: o.equipmentName, parts: o.items.map((i) => `${i.name} ×${i.qty}`).join(", "), drafted: o.draftedAt === null ? "recently" : ago(o.draftedAt, ctx.now.getTime()) }))
+      : "none",
     damagedTools: damaged.length > 0 ? damaged : "none",
     neverChecked: never.length > 0 ? never : "none",
     ...(unread.length > 0 ? { couldNotRead: unread } : {}),
-    whereToAct: "Reviews: Maintenance checks on the dashboard. Condition: the tool's panel in Equipment Management. A new check: Check with camera on the tool's page in the phone app.",
+    whereToAct: "Reviews and part orders: Checks on the dashboard (Needs review, Part orders). Condition: the tool's panel in Tools (Report damage, Mark repaired). A new check: Check with camera on the tool's page in the phone app.",
   };
 }
 
@@ -613,7 +623,7 @@ export function wantsArabic(profile: Profile, question: string): boolean {
 
 /** The inventory's own sentence about a tool, in Arabic; names and places as written. */
 export function arabicSentenceFor(tool: ToolRecord): string {
-  const held = tool.status === "issued" ? ` وهي مستعارة حالياً لدى ${tool.holderName ?? "شخص ما"}.` : "";
+  const held = (tool.status === "issued" ? ` وهي مستعارة حالياً لدى ${tool.holderName ?? "شخص ما"}.` : "") + (tool.condition === "damaged" ? " وهي مسجلة تالفة." : "");
   if (!tool.place) return `الأداة ${tool.name} ليس لها مكان محدد بعد.${held}`;
   return `الأداة ${tool.name} مكانها: ${tool.place}.${held}`;
 }
@@ -726,6 +736,15 @@ export async function agentAnswer(question: string, ctx: AgentContext, deps: Age
   }
   // A reply that is only in the wrong language is still true: send it.
   if (lastIssue?.kind === "language" && lastText) return lastText;
+  // A draft refused only for naming a tool that wasn't looked up (a how-to that says "the drill"):
+  // look it up in code and check the same draft again, rather than cutting steps out of it (run 11, #21).
+  if (lastIssue?.kind === "fact" && lastText && lastIssue.lookUp.some((id) => !state.looked.has(id))) {
+    await lookUpFor(lastIssue.lookUp.filter((id) => !state.looked.has(id)), "final");
+    const again = checkReply(lastText, ctx, state.looked, state.remembered, state.forgotten, question, state.notes, evidence());
+    deps.log.event("agent-final-lookup", { problem: again?.reason ?? null });
+    if (!again || again.kind === "language") return lastText;
+    lastIssue = again;
+  }
   const known: SentenceCheck = { saved: state.remembered, forgotten: state.forgotten, question, notes: state.notes, evidence: evidence() };
   const safe = safeSentences(lastText, ctx, state.looked, known);
   // A false "saved" or "forgotten": the rest of the reply, or a plain line that says what happened.
@@ -747,7 +766,8 @@ export async function agentAnswer(question: string, ctx: AgentContext, deps: Age
     const lost = seen.filter((t) => toolsIn(lastText, [t]).length > 0 && toolsIn(safe, [t]).length === 0);
     if (lost.length === 0 || !aboutChecks) return safe;
     const lines = lost.slice(0, 3).map((t) => (arabic ? arabicSentenceFor(t) : conditionSentence(t, state.checks.get(t.id), ctx.now.getTime())));
-    return cleanReply([...lines, safe].join("\n"));
+    // What was lost goes after the reply, so its own opening line still comes first.
+    return cleanReply([safe, ...lines].join("\n"));
   }
   // A recap that couldn't be checked: the stored summary of the last conversation, which keeps no
   // tool facts (summarizeSession), never a list of tool places.
@@ -757,7 +777,8 @@ export async function agentAnswer(question: string, ctx: AgentContext, deps: Age
     return arabic ? ArabicReplies.noRecap : AgentReplies.noRecap;
   }
   if (seen.length === 0) return arabic ? ArabicReplies.cantCheck : AgentReplies.cantCheck;
-  return cleanReply(seen.map((t) => (arabic ? arabicSentenceFor(t) : sentenceFor(t))).join("\n"));
+  // A damaged tool is said to be damaged, never only where it is (run 11, #31).
+  return cleanReply(seen.map((t) => (arabic ? arabicSentenceFor(t) : `${sentenceFor(t)}${t.condition === "damaged" ? " It is marked damaged." : ""}`)).join("\n"));
 }
 
 /**
