@@ -60,3 +60,20 @@ describe("#32 a fallback that drops the damaged tool puts it back, written by co
     expect(reply).toMatch(/Portable H2S Gas Detector is marked damaged/);
   });
 });
+
+describe("run 10 #21: an Arabic how-to sent back for a tool fact is answered in Arabic", () => {
+  it("the note that sends the draft back asks for Arabic", async () => {
+    const asked: string[] = [];
+    const answers = [
+      { text: "The Portable Power Drill is in the middle of the room. Open the battery cover.", toolCalls: [], finishReason: "stop", promptTokens: 1, completionTokens: 1, ms: 1 },
+      { text: "افتح غطاء البطارية واسحبها، ثم ركّب البطارية الجديدة.", toolCalls: [], finishReason: "stop", promptTokens: 1, completionTokens: 1, ms: 1 },
+    ];
+    const drill = { id: "eq-drill", name: "Portable Power Drill", status: "available" as const, holderName: null, place: "middle of the room", condition: "good" as const };
+    const reply = await agentAnswer("كيف أغير البطارية؟", { tools: [drill], profile: DefaultProfile, facts: [], episodes: [], history: [], now: new Date(0), timeZone: "UTC", asker: { uid: "t", role: "technician" } }, {
+      ask: async (r) => { asked.push(JSON.stringify(r.messages.at(-1))); const a = answers.shift(); if (!a) throw new Error("no more"); return a; },
+      log: memoryLogger(), checks: async () => [], remember: async () => "f", forget: async () => true,
+    });
+    expect(reply).toContain("البطارية");
+    expect(asked[1]).toMatch(/Write the answer in Arabic/);
+  });
+});

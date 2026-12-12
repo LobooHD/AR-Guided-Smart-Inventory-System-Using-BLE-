@@ -720,7 +720,9 @@ export async function agentAnswer(question: string, ctx: AgentContext, deps: Age
         : issue.kind === "memory" ? "Call remember with the fact first, then answer."
           : issue.kind === "language" ? `Write the whole reply in ${arabic ? "Arabic (names and places as the lookup gives them)" : "English"}.`
           : "Use only the places, people, conditions and checks in the lookup results above; if you need another tool's facts, call tool_info.";
-    messages.push({ role: "user", content: `(System check, not from the user: your draft ${issue.reason}. ${fix} Then answer my last message again. Do not mention this check.)` });
+    // The check is written in English; an Arabic question still gets its answer in Arabic (run 10, #21).
+    const inLanguage = arabic && issue.kind !== "language" ? " Write the answer in Arabic." : "";
+    messages.push({ role: "user", content: `(System check, not from the user: your draft ${issue.reason}. ${fix}${inLanguage} Then answer my last message again. Do not mention this check.)` });
   }
   // A reply that is only in the wrong language is still true: send it.
   if (lastIssue?.kind === "language" && lastText) return lastText;
