@@ -431,3 +431,36 @@ describe("fewer unasked facts", () => {
     );
   });
 });
+
+describe("fourth real-model run fixes (2026-12-12)", () => {
+  it("sends back a technician's note that no check has", async () => {
+    const unreviewed = { ...check(), state: "checked" as const, note: "" };
+    const draft = "Employee One checked it yesterday and the AI flagged a missing bit, but the technician's note overrides that.";
+    const m = model(calls(["past_checks", { equipmentId: "eq-drill" }]), text(draft), text("Salem checked it 3 hours ago; the AI flagged a missing bit, and no technician has reviewed it yet."));
+    const { d } = deps(m.ask, { checks: async () => [unreviewed] });
+    expect(await agentAnswer("who checked the thing last?", ctx(), d)).toBe("Salem checked it 3 hours ago; the AI flagged a missing bit, and no technician has reviewed it yet.");
+    expect(String(m.requests[2]?.messages.at(-1)?.content)).toContain("technician's note or review that no check has");
+  });
+  it("allows a note that a check really has", () => {
+    expect(checkReply("The technician's note says the bit was replaced.", ctx(), new Set(["eq-drill"]), 0, 0, "", 1)).toBeNull();
+  });
+  it("hands over no tool facts for a how-to question or a memory request", async () => {
+    for (const q of ["how do I change the drill bit?", "remember that I check the drill every Sunday", "how should I store the torque wrench?"]) {
+      const m = model(calls(["remember", { fact: "Checks the drill every Sunday." }]), text("Sure."));
+      await agentAnswer(q, ctx(), deps(m.ask).d);
+      expect(m.requests[0]?.messages.some((x) => x.role === "tool")).toBe(false);
+    }
+    const asked = model(text("It's in the middle of the room."));
+    await agentAnswer("how do I find where the drill is kept?", ctx(), deps(asked.ask).d);
+    expect(asked.requests[0]?.messages.some((x) => x.role === "tool")).toBe(true);
+  });
+  it("treats facts that say the same thing as the same", () => {
+    expect(sameFact("The user is on the morning shift.", "The user works the morning shift")).toBe(true);
+    expect(sameFact("The user is on the morning shift.", "The user is on the night shift.")).toBe(false);
+  });
+  it("asks again when it doesn't give its name", () => {
+    const named = ctx({ profile: { ...DefaultProfile, assistantName: "Nour" } });
+    expect(checkReply("I'm the inventory assistant, I don't have a name.", named, new Set(), 0, 0, "what's your name?")?.kind).toBe("language");
+    expect(checkReply("I'm Nour!", named, new Set(), 0, 0, "what's your name?")).toBeNull();
+  });
+});
