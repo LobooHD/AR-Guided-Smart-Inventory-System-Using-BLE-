@@ -4,7 +4,7 @@
     "indexes": "firestore.indexes.json"
   },
   "hosting": {
-    "public": "../dashboard/dist",
+    "public": "hosting-dist",
     "ignore": ["firebase.json", "**/.*"],
     "headers": [
       {

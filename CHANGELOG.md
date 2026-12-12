@@ -307,6 +307,11 @@ on a tool's page the beacon's signal finishes the last metre.
   `tags/{chipId}`, the `nfcTagId` field and the dashboard's chip line.
 
 ### Fixed
+- Dashboard hosting deploy (found while going live, 2026-12-12): `firebase deploy --only hosting`
+  from `firebase/` failed with "../dashboard/dist is outside of project directory". Hosting now
+  serves `firebase/hosting-dist/` (git-ignored), and `npm run deploy:hosting -- --project <id>` in
+  `firebase/` copies `dashboard/dist` there first (`scripts/copy-dashboard.mjs`, refuses when no
+  build exists). Headers are unchanged; checked on the hosting emulator (200, full CSP).
 - Real-model run 12: more right replies kept (controls like "the Damaged switch", Gulf "ما خربان",
   "four tools have never been checked", tab names, "needs your review" for an unsure check, a how-to's
   "in its place"); "what needs my attention?" falls back to the tools that need someone; questions

@@ -60,7 +60,9 @@ something rules cannot do (sending email, scheduled reports, aggregations), we a
 ## Operational notes
 
 - Deploy rules: `npx firebase deploy --only firestore` from `firebase/` (after tests pass).
-- Deploy dashboard: `npm run build` in `dashboard/`, then `npx firebase deploy --only hosting`.
+- Deploy dashboard: `npm run build` in `dashboard/`, then `npm run deploy:hosting -- --project <project>`
+  from `firebase/` (it copies `dashboard/dist` to `firebase/hosting-dist/`, because the Firebase CLI
+  refuses a hosting folder outside `firebase/`).
   `firebase.json` adds a strict Content-Security-Policy and HSTS. `connect-src` lists only the
   hosts the built dashboard calls (Firestore, Identity Toolkit, Secure Token); adding App Check,
   reCAPTCHA, Storage or Analytics means widening it. `/` and `/index.html` are `no-cache` so a
