@@ -147,3 +147,17 @@ describe("run 2efeb60 #16: a count after a list is about no one tool", () => {
     expect(checkReply("The Torque Wrench 1/2in Drive is out on loan.", { tools: listed, profile: DefaultProfile }, all, 0, 0, "list all the tools", Infinity, {})?.kind).toBe("fact");
   });
 });
+
+describe("live 21:20Z: who can use the phone app and the dashboard", () => {
+  it("says it per person: staff use both, employees the phone only, a turned-off account nothing", async () => {
+    const d = deps([say("Everyone with an active account can use the phone app; Administrator and Field Technician can also open the dashboard.")]);
+    await agentAnswer("name all the users that have access to dashboard, users that can access the application", ctx(), d);
+    const p = result(d, "people") as { access: string; people: { name: string; canUse: string }[] };
+    const by = Object.fromEntries(p.people.map((x) => [x.name, x.canUse]));
+    expect(by["Admin User"]).toBe("the phone app and the dashboard");
+    expect(by["Field Technician"]).toBe("the phone app and the dashboard");
+    expect(by["Employee One"]).toBe("the phone app only");
+    expect(by["Old Account"]).toMatch(/turned off/);
+    expect(p.access).toMatch(/Everyone with an account that is on can sign in to the phone app/);
+  });
+});

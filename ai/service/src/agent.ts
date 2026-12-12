@@ -419,12 +419,16 @@ async function people(ctx: AgentContext, deps: AgentDeps, state: Turnstate): Pro
       return {
         name: p.name || "(no name set)",
         role: p.role,
+        // Said outright: the model once put admins and technicians under "phone app only" for
+        // employees and left them out of the app (live chat, 2026-12-12).
+        canUse: !p.active ? "nothing: the account is turned off, so they can't sign in" : p.role === "employee" ? "the phone app only" : "the phone app and the dashboard",
         ...(p.uid === ctx.asker?.uid ? { note: "this is the user you are talking to" } : {}),
         ...(staff ? { account: p.active ? "on" : "turned off" } : {}),
         toolsOut: out.length > 0 ? out : "none",
       };
     }),
     ...(staff ? {} : { note: "Admins are not listed for employees." }),
+    access: "Everyone with an account that is on can sign in to the phone app. Technicians and admins can also open the dashboard; employees can't.",
     whereToAct: "People on the dashboard (admins add people, change roles and turn accounts off).",
   };
 }

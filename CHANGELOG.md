@@ -316,7 +316,9 @@ on a tool's page the beacon's signal finishes the last metre.
   active employees and technicians, like the users rules. The rules now let the assistant account
   list `users` (needs a rules deploy). The assistant no longer says an admin set its name: staff
   set it under Assistant > Your assistant on the dashboard; an employee is told the phone app has
-  no rename setting yet (real-model run on 2efeb60: 39 replies, all correct, 1 harmless fallback); the fallback came from "1 is out on loan" after a list being read as about the last tool, now fixed).
+  no rename setting yet. Each person in the people list now says what they can use (phone app and
+  dashboard, phone app only, or nothing when turned off): the model had put admins and technicians
+  under "phone app only (employees)" (live chat 21:20Z) (real-model run on 2efeb60: 39 replies, all correct, 1 harmless fallback); the fallback came from "1 is out on loan" after a list being read as about the last tool, now fixed).
 - Dashboard hosting deploy (found while going live, 2026-12-12): `firebase deploy --only hosting`
   from `firebase/` failed with "../dashboard/dist is outside of project directory". Hosting now
   serves `firebase/hosting-dist/` (git-ignored), and `npm run deploy:hosting -- --project <id>` in
