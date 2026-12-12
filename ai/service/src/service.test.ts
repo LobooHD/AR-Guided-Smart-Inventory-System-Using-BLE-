@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Replies, type ToolRecord } from "./answer.ts";
 import { configFrom } from "./config.ts";
-import { toolFrom } from "./firestore-store.ts";
+import { localReference, toolFrom } from "./firestore-store.ts";
 import type { ChatAnswer } from "./llm.ts";
 import { type CheckPhotos, type Label, Notes } from "./inspect.ts";
 import { memoryLogger } from "./log.ts";
@@ -240,5 +240,18 @@ describe("maintenance checks in the loop", () => {
     await s.service.idle();
     expect(s.mostActive()).toBe(1);
     expect(s.labels.map((l) => l.id)).toEqual(["c1", "c2"]);
+  });
+});
+
+describe("localReference", () => {
+  it("reads <folder>/<tool id>.jpg, and nothing for a missing file or an odd id", async () => {
+    const { mkdtemp, writeFile } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const folder = await mkdtemp(join(tmpdir(), "refs-"));
+    await writeFile(join(folder, "eq-power-drill.jpg"), new Uint8Array([0xff, 0xd8, 1]));
+    expect(await localReference(folder, "eq-power-drill")).toEqual(new Uint8Array([0xff, 0xd8, 1]));
+    expect(await localReference(folder, "eq-pipe-wrench")).toBeNull();
+    expect(await localReference(folder, "../eq-power-drill")).toBeNull();
   });
 });

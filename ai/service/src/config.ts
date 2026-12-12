@@ -21,6 +21,8 @@ export type ServiceConfig = {
   account: { email: string; password: string };
   logPath: string;
   heartbeatMs: number;
+  /** A folder of <tool id>.jpg photos used as the reference when a tool has none in the database. */
+  referencesDir: string;
 };
 
 export const AiUid = "ai-assistant";
@@ -80,6 +82,7 @@ export function configFrom(env: Env): ServiceConfig {
     account: { email: need("GP_AI_EMAIL"), password: need("GP_AI_PASSWORD") },
     logPath: env.GP_AI_LOG?.trim() || "logs/ai-service.jsonl",
     heartbeatMs: Number(env.GP_AI_HEARTBEAT_MS ?? 30_000),
+    referencesDir: env.GP_AI_REFERENCES_DIR?.trim() || "references",
   };
   if (config.emulator && !(Number.isInteger(config.emulator.firestorePort) && Number.isInteger(config.emulator.authPort))) {
     problems.push("the emulator ports must be whole numbers");

@@ -16,6 +16,9 @@ on a tool's page the beacon's signal finishes the last metre.
 (supersedes ADR 0002).
 
 ### Added
+- AI assistant: a tool with no reference photo on the dashboard can use one kept on the PC
+  (`ai/service/references/<tool id>.jpg`, git-ignored), so the drill check works without setup.
+  A dashboard photo always wins (75 service tests).
 - AI assistant chat feels like a conversation (Salem, 2026-12-12: "this is not a real convo"): the
   last six messages of the chat go with each question, so "the drill" after "which one do you
   mean?" works; thanks, greetings and "what can you do" get a short reply in the model's own words,

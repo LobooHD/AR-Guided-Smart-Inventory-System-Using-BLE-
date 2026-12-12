@@ -2,6 +2,8 @@
 // ordinary client SDK, so the security rules apply to everything it does (ADR 0010); it holds
 // no service-account key.
 
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { initializeApp } from "firebase/app";
 import { connectAuthEmulator, getAuth, signInWithEmailAndPassword } from "firebase/auth";
 import {
@@ -31,6 +33,20 @@ export function photoFrom(value: unknown): Uint8Array | null {
   if (!(value instanceof Bytes)) return null;
   const bytes = value.toUint8Array();
   return bytes.length > 0 ? bytes : null;
+}
+
+/**
+ * The reference photo kept on this PC for a tool (<folder>/<tool id>.jpg), used when nobody has set
+ * one on the dashboard, so a demo tool can be checked straight away. A dashboard photo wins.
+ */
+export async function localReference(folder: string, equipmentId: string): Promise<Uint8Array | null> {
+  if (!/^[A-Za-z0-9_-]+$/.test(equipmentId)) return null;
+  try {
+    const bytes = await readFile(join(folder, `${equipmentId}.jpg`));
+    return bytes.length > 0 ? new Uint8Array(bytes) : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function connect(config: ServiceConfig): Promise<{
@@ -90,7 +106,7 @@ export async function connect(config: ServiceConfig): Promise<{
       const photo = photoFrom(data?.photo);
       if (!data || data.state !== "pending" || !photo || typeof data.equipmentId !== "string") return null;
       const reference = await getDoc(doc(db, "aiReferences", data.equipmentId));
-      return { photo, reference: photoFrom(reference.data()?.photo) };
+      return { photo, reference: photoFrom(reference.data()?.photo) ?? (await localReference(config.referencesDir, data.equipmentId)) };
     },
     async label(id, label) {
       // The rules refuse this unless the check is still pending, so a check is labelled once.

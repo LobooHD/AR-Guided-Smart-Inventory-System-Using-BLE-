@@ -75,6 +75,9 @@ before a restart) and takes them in the same queue as questions, one at a time.
 2. It sends both to the model with the instructions measured in the bench's damage test against a
    reference photo (`ai/service/src/inspect.ts`, copied from `ai/bench/src/benches.ts`; change both
    together and measure again).
+   If nobody has set one on the dashboard, it uses `references/<tool id>.jpg` in `ai/service`
+   (or the folder in `GP_AI_REFERENCES_DIR`), kept on the PC and out of git, so a demo tool can be
+   checked straight away. A photo set on the dashboard always wins.
 3. The code turns the answer into the label: `good` stays `good`, `damaged` becomes `attention`
    (a technician should look), and everything else becomes `unsure`: the model said unsure, the
    answer was not readable, the model failed, or the tool has no reference photo yet.
