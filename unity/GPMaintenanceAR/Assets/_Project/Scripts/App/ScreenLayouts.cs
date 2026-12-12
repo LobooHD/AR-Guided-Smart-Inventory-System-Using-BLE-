@@ -16,5 +16,8 @@ namespace GP.App
         public VisualTreeAsset equipmentRow;
         public VisualTreeAsset maintenanceCheck;
         public VisualTreeAsset assistant;
+
+        /// <summary>The check alert banner shown over every screen. Optional: without it, alerts that come in while the app is open show nothing.</summary>
+        public VisualTreeAsset banner;
     }
 }

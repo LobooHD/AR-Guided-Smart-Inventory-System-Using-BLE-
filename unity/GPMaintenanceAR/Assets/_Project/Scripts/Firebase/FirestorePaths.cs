@@ -21,5 +21,6 @@ namespace GP.Firebase
         public const string AiStatus = "aiStatus";
         public const string AiStatusAssistant = "assistant";
         public const string AiProfiles = "aiProfiles";
+        public const string PushTokens = "pushTokens";
     }
 }

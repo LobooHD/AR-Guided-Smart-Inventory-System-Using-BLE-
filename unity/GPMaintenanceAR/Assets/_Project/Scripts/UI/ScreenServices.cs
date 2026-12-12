@@ -1,5 +1,6 @@
 using System;
 using GP.Core.Domain;
+using GP.Core.Push;
 using GP.Core.Services;
 using GP.UI.Components;
 
@@ -13,8 +14,10 @@ namespace GP.UI
     {
         public ScreenServices(SessionStartup session, IEquipmentRepository equipment, IPositionsRepository positions,
             IBeaconScanner beacons, NearbyBeacons nearby, string phoneBeaconId, IArFinder arFinder,
-            IChecksRepository checks, IAssistantRepository assistant, Action<Action<bool>> requestCamera, Func<IToolDetector> toolDetector = null)
+            IChecksRepository checks, IAssistantRepository assistant, Action<Action<bool>> requestCamera, Func<IToolDetector> toolDetector = null,
+            PushSession push = null)
         {
+            Push = push ?? new PushSession(null);
             // Loaded the first time the live view is opened, not at start-up: the model is a few MB on the GPU.
             _toolDetector = new Lazy<IToolDetector>(() =>
                 toolDetector?.Invoke() ?? new NullToolDetector("Live view isn't available on this phone."));
@@ -35,6 +38,9 @@ namespace GP.UI
 
         /// <summary>Maintenance checks: send a photo of a tool and follow the assistant's label.</summary>
         public IChecksRepository Checks { get; }
+
+        /// <summary>This phone's registration for check alerts (technicians and admins). Never null.</summary>
+        public PushSession Push { get; }
 
         /// <summary>The person's chats with the assistant on the workshop PC.</summary>
         public IAssistantRepository Assistant { get; }

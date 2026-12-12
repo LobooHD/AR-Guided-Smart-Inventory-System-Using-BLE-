@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using GP.Core.Domain;
+using GP.Core.Push;
 using GP.Core.Services;
 using GP.UI.Components;
 using UnityEngine;
@@ -11,7 +12,9 @@ namespace GP.UI.Screens
     /// <summary>
     /// The maintenance check (the HoD's workflow): show a tool to the camera, send a photo, and see what
     /// the assistant on the workshop PC made of it, with the tool's maintenance instructions. The label
-    /// is a suggestion for a technician; it never changes the tool's condition. Opened from a tool's page.
+    /// is a suggestion for a technician; it never changes the tool's condition. Opened from a tool's page
+    /// with the tool's id. Opened with an <see cref="OpenCheck"/> (a check alert was tapped), it shows that
+    /// check as it was sent instead: its photo, the label and any technician's note, with no camera.
     /// Two ways to send the photo:
     /// - Photo: the person taps "Take photo".
     /// - Live: the drill detector runs on the phone on every frame and draws a box with its score around
@@ -40,8 +43,8 @@ namespace GP.UI.Screens
         public static bool PauseWhenIdle = false;
 
         private readonly ScreenServices _services;
-        private Label _tool, _hint, _verdict, _explanation, _note, _instructions, _error, _speed;
-        private VisualElement _preview, _result, _instructionsCard, _layer;
+        private Label _title, _tool, _hint, _verdict, _explanation, _note, _instructions, _error, _speed;
+        private VisualElement _preview, _result, _instructionsCard, _layer, _mode;
         private Button _shoot, _again, _photoMode, _liveMode;
         private Image _image;
         private readonly List<VisualElement> _boxes = new List<VisualElement>();
@@ -95,6 +98,8 @@ namespace GP.UI.Screens
             _again = Q<Button>("again");
             _photoMode = Q<Button>("mode-photo");
             _liveMode = Q<Button>("mode-live");
+            _title = Q<Label>("title");
+            _mode = Q<VisualElement>("mode");
 
             // A square frame, so the camera picture can be turned without spilling over.
             _image = new Image { scaleMode = ScaleMode.ScaleAndCrop };
@@ -173,6 +178,12 @@ namespace GP.UI.Screens
             var token = ++_token;
             _run++;
             _visible = true;
+            if (argument is OpenCheck saved)
+            {
+                ShowSaved(token, saved);
+                return;
+            }
+            ShowSavedLayout(false);
             _equipmentId = argument as string;
             StartPreparing();
             // Live is kept from the last visit, unless the detector can't run.
@@ -189,20 +200,26 @@ namespace GP.UI.Screens
             // The camera starts now, not after the tool's name and instructions have come from the
             // server: those two waits were added to the time before the picture showed.
             StartOver();
+            await LoadTool(token, _equipmentId);
+        }
+
+        // The tool's name, then its maintenance instructions; both for this visit only.
+        private async System.Threading.Tasks.Task LoadTool(int token, string equipmentId)
+        {
             try
             {
-                var item = await _services.Equipment.GetAsync(_equipmentId);
+                var item = await _services.Equipment.GetAsync(equipmentId);
                 if (token != _token) return;
-                _tool.text = item?.Name ?? _equipmentId;
+                _tool.text = item?.Name ?? equipmentId;
             }
             catch (Exception)
             {
-                if (token == _token) _tool.text = _equipmentId;
+                if (token == _token) _tool.text = equipmentId;
             }
 
             try
             {
-                var instructions = await _services.Checks.GetInstructionsAsync(_equipmentId);
+                var instructions = await _services.Checks.GetInstructionsAsync(equipmentId);
                 if (token != _token) return;
                 _instructions.text = instructions;
                 SetVisible(_instructionsCard, !string.IsNullOrWhiteSpace(instructions));
@@ -211,6 +228,68 @@ namespace GP.UI.Screens
             {
                 // The instructions are extra; the check works without them.
             }
+        }
+
+        // ---------- a check that was already sent (opened from an alert) ----------
+
+        private void ShowSaved(int token, OpenCheck saved)
+        {
+            _equipmentId = string.IsNullOrEmpty(saved.EquipmentId) ? null : saved.EquipmentId;
+            Reset();
+            ShowSavedLayout(true);
+            SetVisible(_instructionsCard, false);
+            _tool.text = _equipmentId == null ? string.Empty : "Loading...";
+            _hint.text = "Loading the check…";
+            var toolLoading = _equipmentId != null;
+            if (toolLoading) _ = LoadTool(token, _equipmentId);
+
+            _watch = _services.Checks.Watch(saved.InspectionId, check =>
+            {
+                if (token != _token || check == null) return;
+                SetVisible(_hint, false);
+                ShowError(null);
+                ShowSavedPhoto(check.Photo);
+                ShowCheck(check);
+                // The alert didn't say which tool: the check does.
+                if (toolLoading || string.IsNullOrEmpty(check.EquipmentId)) return;
+                toolLoading = true;
+                _equipmentId = check.EquipmentId;
+                _ = LoadTool(token, check.EquipmentId);
+            }, error =>
+            {
+                if (token != _token) return;
+                SetVisible(_hint, false);
+                ShowError(error is RepositoryException { Reason: RepositoryFailure.NotFound }
+                    ? "This check was removed."
+                    : FailureText.ForLoad(error, "Couldn't load this check. Check your connection."));
+            });
+        }
+
+        // The camera controls are hidden for a saved check, and its photo is shown whole.
+        private void ShowSavedLayout(bool saved)
+        {
+            if (_title != null) _title.text = saved ? "Maintenance check" : "Check condition";
+            SetVisible(_mode, !saved);
+            if (saved)
+            {
+                SetVisible(_shoot, false);
+                SetVisible(_again, false);
+            }
+            _image.scaleMode = saved ? ScaleMode.ScaleToFit : ScaleMode.ScaleAndCrop;
+        }
+
+        private void ShowSavedPhoto(byte[] jpeg)
+        {
+            // The photo never changes; it is decoded once per visit.
+            if (_still != null || jpeg == null || jpeg.Length == 0) return;
+            var photo = new Texture2D(2, 2);
+            if (!photo.LoadImage(jpeg))
+            {
+                UnityEngine.Object.Destroy(photo);
+                return;
+            }
+            _still = photo;
+            _image.image = photo;
         }
 
         public override void OnHide()

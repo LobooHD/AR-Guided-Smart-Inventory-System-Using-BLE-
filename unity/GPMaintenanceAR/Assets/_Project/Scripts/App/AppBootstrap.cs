@@ -1,6 +1,7 @@
 using System;
 using GP.AR;
 using GP.Core.Domain;
+using GP.Core.Push;
 using GP.Core.Services;
 using GP.Infrastructure.Android;
 using GP.Infrastructure.Demo;
@@ -30,6 +31,10 @@ namespace GP.App
         private int _phoneMinor;
         private bool _askedForBeacons;
         private bool _recheckingSession;
+        private IPushService _push;
+        private GP.UI.Components.CheckBanner _banner;
+        private OpenCheck _pendingCheck;
+        private bool _ready, _askingForAlerts, _alertChannelMade;
 
         private async void Start()
         {
@@ -39,7 +44,7 @@ namespace GP.App
             ScreenServices services;
             try
             {
-                var (auth, equipment, positions, checks, assistant) = await BackendFactory.CreateAsync();
+                var (auth, equipment, positions, checks, assistant, push) = await BackendFactory.CreateAsync();
                 if (auth == null)
                 {
                     ShowFatal("Shelfinder couldn't start. Reinstall the app or ask your admin.");
@@ -53,11 +58,15 @@ namespace GP.App
                 var phoneBeaconId = BeaconId.ForPhone(_phoneMinor);
                 services = new ScreenServices(session, equipment, positions, _beacons, nearby, phoneBeaconId,
                     CameraView(positions, nearby, phoneBeaconId),
-                    checks, assistant, AndroidPermissionGate.RequestCamera, ToolDetector);
+                    checks, assistant, AndroidPermissionGate.RequestCamera, ToolDetector, new PushSession(push));
                 _services = services;
                 router = BuildRouter(services);
                 router.Navigated += OnNavigated;
                 _router = router;
+
+                // Alerts may come on FCM's thread; the tap that started the app is handed over right here.
+                _push = push;
+                _push.AlertReceived += alert => MainThreadDispatcher.Post(() => OnAlert(alert));
 
                 _beaconCoordinator = new BeaconCoordinator(_beacons, services, router);
             }
@@ -79,6 +88,7 @@ namespace GP.App
                 Debug.LogException(e);
                 services.CurrentUser = null;
             }
+            _ready = true;
             router.Navigate(services.CurrentUser != null ? ScreenId.Home : ScreenId.Login, clearHistory: true);
         }
 
@@ -132,6 +142,8 @@ namespace GP.App
             if (layouts.arFinder != null) router.Register(ScreenId.ArFinder, layouts.arFinder, new ArFinderScreen(services));
             router.Register(ScreenId.MaintenanceCheck, layouts.maintenanceCheck, new MaintenanceCheckScreen(services));
             router.Register(ScreenId.Assistant, layouts.assistant, new AssistantScreen(services));
+            if (layouts.banner != null) _banner = new GP.UI.Components.CheckBanner(host, layouts.banner);
+            else Debug.LogWarning("GP: this scene has no alert banner layout. Run GP > Build Main Scene to add it.");
             return router;
         }
 
@@ -151,21 +163,118 @@ namespace GP.App
             {
                 StopBeacons();
                 _services.Nearby.Clear();
+                _banner?.Hide();
                 return;
             }
-            if (screen != ScreenId.Home || _services.CurrentUser == null || !_beacons.IsSupported) return;
+            if (screen != ScreenId.Home || _services.CurrentUser == null) return;
 
+            // Every signed-in session passes Home: register for check alerts (once a sign-in), and open
+            // a check whose alert was tapped before anyone was signed in. After this navigation, not in it.
+            RegisterForAlerts(_services.CurrentUser);
+            MainThreadDispatcher.Post(OpenPendingCheck);
+
+            // One permission dialog at a time: the notification question waits for Bluetooth's.
+            if (!_beacons.IsSupported)
+            {
+                AskForAlertsOnce();
+                return;
+            }
             if (_beacons.HasPermission)
             {
                 StartBeacons();
+                AskForAlertsOnce();
                 return;
             }
-            if (_askedForBeacons) return;
+            if (_askedForBeacons)
+            {
+                AskForAlertsOnce();
+                return;
+            }
             _askedForBeacons = true;
             _beacons.RequestPermissions(granted =>
             {
                 if (granted && _services.CurrentUser != null) StartBeacons();
+                AskForAlertsOnce();
             });
+        }
+
+        // ---------- check alerts ----------
+
+        private async void RegisterForAlerts(UserProfile user)
+        {
+            if (!PushPolicy.ShouldRegister(user)) return;
+            if (!_alertChannelMade)
+            {
+                _alertChannelMade = true;
+                AndroidNotifications.EnsureChecksChannel();
+            }
+            try
+            {
+                if (await _services.Push.SignedInAsync(user)) Debug.Log("GP: this phone gets check alerts.");
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"GP: couldn't sign this phone up for check alerts ({e.GetType().Name}); trying again when Home opens.");
+            }
+        }
+
+        private async void AlertsProfileChanged(UserProfile fresh)
+        {
+            try
+            {
+                await _services.Push.ProfileChangedAsync(fresh);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"GP: couldn't update this phone's check alerts ({e.GetType().Name}).");
+            }
+        }
+
+        // Right after a technician or admin signs in, once per installation. A "no" is not asked again.
+        private void AskForAlertsOnce()
+        {
+            var user = _services.CurrentUser;
+            if (_askingForAlerts || !PushPolicy.ShouldAskForPermission(user, AndroidNotifications.ApiLevel,
+                    AndroidNotifications.Allowed, AndroidNotifications.AskedBefore)) return;
+            _askingForAlerts = true;
+            AndroidNotifications.Ask(granted =>
+            {
+                _askingForAlerts = false;
+                Debug.Log(granted ? "GP: check alerts allowed." : "GP: check alerts not allowed; not asking again.");
+            });
+        }
+
+        private void OnAlert(CheckAlert alert)
+        {
+            if (alert == null || _services == null) return;
+            if (alert.Tapped)
+            {
+                _pendingCheck = alert.Check;
+                OpenPendingCheck();
+                return;
+            }
+            // While the app is open Android shows nothing, so the banner does; not on the sign-in screen.
+            var user = _services.CurrentUser;
+            if (!_ready || _banner == null || !PushPolicy.ShouldRegister(user) || _screen == ScreenId.Login) return;
+            if (_router.IsShowing(ScreenId.MaintenanceCheck, alert.Check)) return;
+            var check = alert.Check;
+            _banner.Show(alert.Title, alert.Body, () => OpenCheck(check));
+        }
+
+        // A tapped alert waits until the app has started and a technician or admin is signed in.
+        private void OpenPendingCheck()
+        {
+            if (_pendingCheck == null || !_ready || _router == null || !PushPolicy.ShouldRegister(_services.CurrentUser)) return;
+            if (_router.Current == ScreenId.Login) return;
+            var check = _pendingCheck;
+            _pendingCheck = null;
+            OpenCheck(check);
+        }
+
+        private void OpenCheck(OpenCheck check)
+        {
+            if (_router == null || _services.CurrentUser == null || _router.IsShowing(ScreenId.MaintenanceCheck, check)) return;
+            _router.Navigate(ScreenId.MaintenanceCheck, check);
         }
 
         // Listening and broadcasting go together: while the phone hears the tools, the room's
@@ -215,8 +324,13 @@ namespace GP.App
                 if (fresh != null)
                 {
                     _services.CurrentUser = fresh;
+                    // A new technician starts getting alerts; one who is no longer stops.
+                    if (fresh.Role != before.Role || fresh.Active != before.Active) AlertsProfileChanged(fresh);
                     return;
                 }
+                // The account is already signed out here, so the phone's registration may stay on the
+                // server; at least this phone stops keeping it up to date.
+                _ = _services.Push.SigningOutAsync(before, TimeSpan.Zero);
                 _services.CurrentUser = null;
                 _router.Navigate(ScreenId.Login, SignedOutNotice.Instance, clearHistory: true);
             }
@@ -295,6 +409,7 @@ namespace GP.App
         private void OnDestroy()
         {
             _beaconCoordinator?.Dispose();
+            (_push as IDisposable)?.Dispose();
             _services?.ReleaseToolDetector();
             (_beacons as IDisposable)?.Dispose();
         }

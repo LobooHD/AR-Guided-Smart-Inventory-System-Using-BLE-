@@ -27,8 +27,10 @@ namespace GP.Core.Domain
         /// <summary>Same limit as firestore.rules: the photo sits inside the document.</summary>
         public const int MaxPhotoBytes = 700 * 1024;
 
-        public MaintenanceCheck(string id, string equipmentId, CheckState state, CheckVerdict verdict, string aiSaw, string note, string reviewedByName)
+        public MaintenanceCheck(string id, string equipmentId, CheckState state, CheckVerdict verdict, string aiSaw, string note, string reviewedByName,
+            byte[] photo = null)
         {
+            Photo = photo;
             Id = id;
             EquipmentId = equipmentId;
             State = state;
@@ -45,6 +47,9 @@ namespace GP.Core.Domain
         public string AiSaw { get; }
         public string Note { get; }
         public string ReviewedByName { get; }
+
+        /// <summary>The JPEG that was sent, when the check was read back from the server; null otherwise.</summary>
+        public byte[] Photo { get; }
 
         /// <summary>The state as stored; anything unknown counts as pending (shown as still waiting).</summary>
         public static CheckState ParseState(string value) =>

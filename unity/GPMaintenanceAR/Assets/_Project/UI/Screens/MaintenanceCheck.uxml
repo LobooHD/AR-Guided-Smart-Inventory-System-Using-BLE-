@@ -3,7 +3,7 @@
     <ui:VisualElement name="maintenance-check" class="gp-screen">
         <ui:Button name="back" text="Back" class="gp-button" style="align-self: flex-start;" />
         <ui:ScrollView class="gp-grow gp-scroll" touch-scroll-type="Clamped" vertical-scroller-visibility="Hidden">
-            <ui:Label text="Check condition" class="gp-title" />
+            <ui:Label name="title" text="Check condition" class="gp-title" />
             <ui:Label name="tool" class="gp-label" />
             <ui:VisualElement name="mode" class="gp-mode-switch">
                 <ui:Button name="mode-photo" text="Photo" class="gp-button gp-button--selected" />

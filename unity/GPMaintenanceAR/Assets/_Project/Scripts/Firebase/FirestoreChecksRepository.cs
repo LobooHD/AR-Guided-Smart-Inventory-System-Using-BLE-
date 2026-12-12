@@ -46,7 +46,13 @@ namespace GP.Firebase
             var stopped = false;
             var registration = _db.Collection(FirestorePaths.AiInspections).Document(checkId).Listen(snapshot =>
             {
-                if (stopped || !snapshot.Exists) return;
+                if (stopped) return;
+                if (!snapshot.Exists)
+                {
+                    // Only the server can say a check is gone; the phone's copy may simply not have it yet.
+                    if (!snapshot.Metadata.IsFromCache) onError?.Invoke(new RepositoryException(RepositoryFailure.NotFound));
+                    return;
+                }
                 try
                 {
                     var d = snapshot.ToDictionary();
@@ -57,7 +63,8 @@ namespace GP.Firebase
                         MaintenanceCheck.ParseVerdict(Text(d, "verdict")),
                         Text(d, "aiSaw"),
                         Text(d, "note"),
-                        Text(d, "reviewedByName")));
+                        Text(d, "reviewedByName"),
+                        d.TryGetValue("photo", out var photo) && photo is Blob blob ? blob.ToBytes() : null));
                 }
                 catch (Exception e)
                 {

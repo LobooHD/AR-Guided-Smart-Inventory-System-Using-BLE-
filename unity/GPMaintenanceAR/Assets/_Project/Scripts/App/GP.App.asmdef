@@ -17,6 +17,11 @@
       "define": "GP_FIREBASE"
     },
     {
+      "name": "com.google.firebase.messaging",
+      "expression": "13.0.0",
+      "define": "GP_FIREBASE_MESSAGING"
+    },
+    {
       "name": "com.unity.ai.inference",
       "expression": "2.0.0",
       "define": "GP_INFERENCE"

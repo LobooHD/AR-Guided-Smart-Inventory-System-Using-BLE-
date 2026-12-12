@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using GP.Core.Domain;
+using GP.Core.Push;
 using GP.Core.Services;
 using GP.UI.Components;
 using UnityEngine.UIElements;
@@ -18,7 +19,8 @@ namespace GP.UI.Screens
     {
         private readonly ScreenServices _services;
         private Label _greeting, _role, _profileName, _summary, _scanHint;
-        private Button _avatar;
+        private Button _avatar, _signOut;
+        private bool _signingOut;
         private VisualElement _profile, _scanState, _nearby, _myEquipment, _myList;
         private readonly Dictionary<StatusTab, Label> _counts = new Dictionary<StatusTab, Label>();
         private IDisposable _watch;
@@ -51,7 +53,8 @@ namespace GP.UI.Screens
             }
             _avatar.focusable = false;
             _avatar.clicked += () => SetVisible(_profile, _profile.ClassListContains("gp-hidden"));
-            Q<Button>("sign-out").clicked += SignOut;
+            _signOut = Q<Button>("sign-out");
+            _signOut.clicked += SignOut;
             TabBar.Bind(Root, Router, ScreenId.Home);
 
             // Bluetooth and Location can be switched off and on from the quick settings without the app
@@ -214,12 +217,28 @@ namespace GP.UI.Screens
             return parts.Length == 1 ? first : first + char.ToUpperInvariant(parts[parts.Length - 1][0]);
         }
 
-        private void SignOut()
+        // The phone's alert registration goes first, while the account may still delete it (a few
+        // seconds at most without signal; then the sign-out goes on anyway).
+        private async void SignOut()
         {
-            SetVisible(_profile, false);
-            _services.Session.SignOut();
-            _services.CurrentUser = null;
-            Router.Navigate(ScreenId.Login, clearHistory: true);
+            if (_signingOut) return;
+            _signingOut = true;
+            _signOut.SetEnabled(false);
+            _signOut.text = "Signing out…";
+            try
+            {
+                await _services.Push.SigningOutAsync(_services.CurrentUser, PushSession.SignOutWait);
+            }
+            finally
+            {
+                _signingOut = false;
+                _signOut.SetEnabled(true);
+                _signOut.text = "Sign out";
+                SetVisible(_profile, false);
+                _services.Session.SignOut();
+                _services.CurrentUser = null;
+                Router.Navigate(ScreenId.Login, clearHistory: true);
+            }
         }
     }
 }

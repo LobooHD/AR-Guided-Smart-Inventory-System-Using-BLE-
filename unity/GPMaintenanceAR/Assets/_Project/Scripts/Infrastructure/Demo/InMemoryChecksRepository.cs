@@ -20,7 +20,7 @@ namespace GP.Infrastructure.Demo
             if (jpeg == null || jpeg.Length == 0 || jpeg.Length > MaintenanceCheck.MaxPhotoBytes)
                 throw new ArgumentException("The photo is too large to send. Try again.");
             var id = Guid.NewGuid().ToString("N");
-            _checks[id] = new MaintenanceCheck(id, equipmentId, CheckState.Pending, CheckVerdict.None, null, null, null);
+            _checks[id] = new MaintenanceCheck(id, equipmentId, CheckState.Pending, CheckVerdict.None, null, null, null, jpeg);
             Label(id);
             await Task.Yield();
             return id;
@@ -30,7 +30,7 @@ namespace GP.Infrastructure.Demo
         {
             await Task.Delay(2000);
             var old = _checks[id];
-            var labelled = new MaintenanceCheck(id, old.EquipmentId, CheckState.Checked, CheckVerdict.Unsure, "demo data: there is no assistant in the Editor", null, null);
+            var labelled = new MaintenanceCheck(id, old.EquipmentId, CheckState.Checked, CheckVerdict.Unsure, "demo data: there is no assistant in the Editor", null, null, old.Photo);
             _checks[id] = labelled;
             Changed?.Invoke(labelled);
         }
@@ -43,6 +43,7 @@ namespace GP.Infrastructure.Demo
             }
             Changed += OnChanged;
             if (_checks.TryGetValue(checkId, out var now)) onChanged(now);
+            else onError?.Invoke(new RepositoryException(RepositoryFailure.NotFound));
             return new Unsubscribe(() => Changed -= OnChanged);
         }
 

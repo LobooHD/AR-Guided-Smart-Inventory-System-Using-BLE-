@@ -594,3 +594,28 @@
 .gp-chat-row-delete:hover, .gp-chat-row-delete:focus { background-color: rgba(0, 0, 0, 0); color: var(--gp-color-text-muted); }
 .gp-chat-row-delete:active, .gp-chat-row-delete:hover:active { background-color: var(--gp-color-border); color: var(--gp-color-danger); }
 .gp-chat-confirm { flex-shrink: 0; margin-top: var(--gp-space-sm); margin-bottom: 0; }
+
+/* ---------- check alert banner: at the top while the app is open, hides by itself ---------- */
+
+.gp-banner {
+    flex-direction: row;
+    align-items: center;
+    min-height: var(--gp-touch-min);
+    padding: var(--gp-space-sm) var(--gp-space-md);
+    background-color: var(--gp-color-raised);
+    border-width: var(--gp-border-width);
+    border-color: var(--gp-color-border-strong);
+    border-radius: var(--gp-radius);
+    opacity: 1;
+    translate: 0 0;
+    transition-property: opacity, translate, background-color;
+    transition-duration: 0.2s;
+    transition-timing-function: ease-out-cubic;
+}
+.gp-banner--away { opacity: 0; translate: 0 -48px; }
+.gp-banner:active { background-color: var(--gp-color-border-strong); }
+/* Same dot as the status lines; amber, because a check asks for a look, not an emergency. */
+.gp-banner-dot { width: 24px; height: 24px; border-radius: 12px; flex-shrink: 0; margin-right: var(--gp-space-md); background-color: var(--gp-color-warning); }
+.gp-banner-text { flex-grow: 1; flex-shrink: 1; overflow: hidden; }
+.gp-banner-title { font-size: var(--gp-font-sm); -unity-font-style: bold; color: var(--gp-color-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gp-banner-body { font-size: var(--gp-font-xs); color: var(--gp-color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; }

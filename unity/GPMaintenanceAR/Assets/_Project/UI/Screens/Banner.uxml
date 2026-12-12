@@ -1,0 +1,10 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Style src="../Theme/Theme.uss" />
+    <ui:VisualElement name="banner" class="gp-banner gp-banner--away">
+        <ui:VisualElement class="gp-banner-dot" />
+        <ui:VisualElement class="gp-banner-text">
+            <ui:Label name="banner-title" class="gp-banner-title" />
+            <ui:Label name="banner-body" class="gp-banner-body" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

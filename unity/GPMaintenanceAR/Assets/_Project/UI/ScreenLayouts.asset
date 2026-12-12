@@ -21,3 +21,4 @@ MonoBehaviour:
   equipmentRow: {fileID: 9197481963319205126, guid: d14fad6dd81a3cb438a8f18217868799, type: 3}
   maintenanceCheck: {fileID: 9197481963319205126, guid: 7244a31491014b9b8df86b517ad11ad1, type: 3}
   assistant: {fileID: 9197481963319205126, guid: 0d84c6968bac47f0850f6d4646db7394, type: 3}
+  banner: {fileID: 9197481963319205126, guid: 0dd156b8ff4447229f654f518a4ba20f, type: 3}

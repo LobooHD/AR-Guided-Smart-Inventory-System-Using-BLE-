@@ -8,6 +8,21 @@ Add your change under **Unreleased** in the same pull request as the code.
 
 ## [Unreleased]
 
+**Check alerts on technicians' phones.** When the assistant labels a maintenance check "Needs a look"
+or "Not sure", technicians and admins can now get a phone notification. Tapping it opens that check:
+the photo that was sent, the label and any technician's note (the check screen now has a "look at a
+sent check" mode, with no camera). If the app is open when an alert arrives, a small banner slides in at
+the top with the tool and one line; tapping it opens the check, and it goes away by itself after about
+6 seconds. Right after a technician or admin signs in, Android 13 and newer asks once whether the app may
+show notifications; a "no" is not asked again. Alerts come in a "Maintenance checks" notification
+channel. Signing out turns alerts off for that phone. Employees are never signed up. The phone keeps one
+registration per installation in `pushTokens/{uid}_{device}` (uid, token, platform, updatedAt), written
+again when Firebase hands out a new token; the server that sends the alerts is a separate change. Needs
+the Firebase messaging package (`com.google.firebase.messaging-13.17.0.tgz` in `ThirdParty/`); without
+it the app runs as before, with no alerts. New in Core, unit tested: `PushDevice`, `PushPolicy`,
+`CheckAlert`, `PushSession`. Demo backend: `NullPushService` (no alerts in the Editor).
+**Not compiled in Unity, not tested on a phone.**
+
 **Assistant chat in the phone app.** A fourth tab, Assistant: the same private chats as the
 dashboard's Assistant page (`aiChats/{uid}`). Replies are plain text with the assistant's name above
 (`aiProfiles/{uid}.assistantName`, "Shelfinder" by default), questions sit in a soft bubble on the
