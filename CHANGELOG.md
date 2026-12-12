@@ -21,7 +21,12 @@ on a tool's page the beacon's signal finishes the last metre.
   up to 6 parts, generic names, no brands or prices; none when no part is needed) into
   `partOrders/order-<checkId>`. A technician or admin edits the parts and approves or rejects it,
   once; employees never see orders; nothing goes to a supplier and nobody deletes an order. New
-  rules with 7 tests (417 rules tests), 335 service tests. Dashboard screen to follow. Not deployed.
+  rules with 7 tests (417 rules tests), 335 service tests. Not deployed.
+- Part-order card for the dashboard (`dashboard/src/orders/`): the parts with − / + quantity, remove
+  and add (whole numbers 1 to 20, at most 6 parts, no duplicate names), an optional note, Approve
+  order and Reject. Once decided it is read only and shows who decided; if someone else decided first
+  it says so. Also a list of drafts first, then decided orders. 37 new tests (270 dashboard tests).
+  Built but not placed on the checks page yet.
 - The assistant knows the app and who it is talking to (Salem, 2026-12-12): the person's name and
   role (from `users/{uid}`), what the dashboard and the phone app can do for that role
   (`ai/service/src/app-guide.ts`; employees are never sent to the dashboard), and what it is (fact
