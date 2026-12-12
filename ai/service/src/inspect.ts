@@ -69,7 +69,7 @@ export function labelFrom(text: string): Label {
   }
   const v = value as { verdict?: unknown; findings?: unknown } | null;
   if (typeof v !== "object" || v === null) return { verdict: "unsure", aiSaw: Notes.noAnswer };
-  const findings = Array.isArray(v.findings) ? v.findings.filter((f): f is string => typeof f === "string").map((f) => f.trim()).filter((f) => f !== "") : [];
+  const findings = Array.isArray(v.findings) ? v.findings.filter((f): f is string => typeof f === "string").map((f) => f.trim().replace(/[.;]+$/, "").trim()).filter((f) => f !== "") : [];
   const saw = findings.join("; ").slice(0, MaxSaw);
   if (v.verdict === "good") return { verdict: "good", aiSaw: "" };
   if (v.verdict === "damaged") return { verdict: "attention", aiSaw: saw };

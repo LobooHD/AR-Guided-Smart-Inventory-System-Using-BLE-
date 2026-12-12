@@ -16,6 +16,10 @@ on a tool's page the beacon's signal finishes the last metre.
 (supersedes ADR 0002).
 
 ### Added
+- Research note `docs/research/2026-12-12-maintenance-check-first-run.md`: the maintenance check
+  with the real model on the emulators labelled all 30 drill photos right (10 good as good, 20
+  damaged as needs a look), median 1.8 s per check. Same desk and camera as the reference, so an
+  easy test. The assistant's findings no longer read ".;" when joined (72 service tests).
 - Research note `docs/research/2026-12-12-drill-detector-v2.md`: with the more varied photos the
   small model (v2s) finds all 92 drills in places it never saw (v1: 72), no false box, about 5 ms
   per photo on the PC; the nano v2 misses 3 and is the phone candidate. Small test, one house.

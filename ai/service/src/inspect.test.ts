@@ -11,6 +11,9 @@ describe("labelFrom", () => {
   it("damaged becomes attention, with what the model saw", () => {
     expect(labelFrom(answer({ verdict: "damaged", findings: ["bit missing", " tape on the handle "] }))).toEqual({ verdict: "attention", aiSaw: "bit missing; tape on the handle" });
   });
+  it("drops the full stop at the end of each finding, so the joined text reads cleanly", () => {
+    expect(labelFrom(answer({ verdict: "damaged", findings: ["The drill bit is missing from the chuck.", "Tape is wrapped around the handle."] })).aiSaw).toBe("The drill bit is missing from the chuck; Tape is wrapped around the handle");
+  });
   it("attention with no findings is still attention", () => {
     expect(labelFrom(answer({ verdict: "damaged", findings: [] }))).toEqual({ verdict: "attention", aiSaw: "" });
   });
