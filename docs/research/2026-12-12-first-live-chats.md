@@ -13,3 +13,14 @@ Also in the log (not a bug): at 19:51Z a drill check came back "needs a look" (b
 the handle), a part order was drafted and the alert went to 1 phone.
 
 Tests: `ai/service/src/live-2026-12-12.test.ts`. UNVERIFIED with the real model until the next run.
+
+## Real-model run on 2efeb60 (PC, emulators)
+
+13 questions × admin, technician, employee in fresh chats (39 replies): median 965 ms, p95 2979 ms.
+Every count right (4 ready, pipe wrench out, gas detector not ready), people per role right
+(employees never see admins), no invented people, no "admin set my name". One fallback: a
+technician's "list all the tools" draft was refused three times for "says Torque Wrench … is issued"
+although the drafts were right (cause not yet reproduced; the kept reply still listed all six).
+The employee was told to rename the assistant "in the app", but the phone app has no such setting
+(checked: only `assistantName` is read in `FirestoreAssistantRepository.cs`); the prompt now says so.
+Minor: Arabic "المشرفون لا يظهران" (dual verb for a plural).

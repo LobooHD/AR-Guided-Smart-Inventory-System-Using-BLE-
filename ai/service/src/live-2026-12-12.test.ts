@@ -125,6 +125,11 @@ describe("live: name the users", () => {
 
 describe("live: the assistant's name", () => {
   it("tells the model each person sets the name themselves", () => {
-    expect(systemPrompt(ctx())).toMatch(/Each person picks your name for themselves under Your assistant; nobody else sets it/);
+    expect(systemPrompt(ctx())).toMatch(/each person sets it for themselves under Assistant > Your assistant on the dashboard/);
+  });
+  it("tells an employee there is no rename setting on the phone yet (run 2efeb60)", () => {
+    const p = systemPrompt(ctx("employee", "u-e1"));
+    expect(p).toMatch(/the phone app has no setting for it yet, so this user can't rename you for now/);
+    expect(p).not.toMatch(/sets it for themselves under Assistant/);
   });
 });

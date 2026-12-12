@@ -314,8 +314,9 @@ on a tool's page the beacon's signal finishes the last metre.
   "Name the users" got a refusal: a new `people` function lists names, roles and the tools each
   person has out (no emails or ids). Technicians and admins see every account; an employee sees the
   active employees and technicians, like the users rules. The rules now let the assistant account
-  list `users` (needs a rules deploy). The assistant no longer says an admin set its name: each
-  person sets it under Your assistant.
+  list `users` (needs a rules deploy). The assistant no longer says an admin set its name: staff
+  set it under Assistant > Your assistant on the dashboard; an employee is told the phone app has
+  no rename setting yet (real-model run on 2efeb60: 39 replies, all correct, 1 harmless fallback).
 - Dashboard hosting deploy (found while going live, 2026-12-12): `firebase deploy --only hosting`
   from `firebase/` failed with "../dashboard/dist is outside of project directory". Hosting now
   serves `firebase/hosting-dist/` (git-ignored), and `npm run deploy:hosting -- --project <id>` in

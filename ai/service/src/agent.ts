@@ -211,7 +211,11 @@ export function systemPrompt(ctx: AgentContext): string {
     ...ctx.tools.map((t) => `${t.id}: ${t.name}`),
     "",
     "This user:",
-    `- Your name is ${name}. When asked your name, say it is ${name}. Each person picks your name for themselves under Your assistant; nobody else sets it. Being called "mr ${name}" is just them talking to you.`,
+    `- Your name is ${name}. When asked your name, say it is ${name}. Being called "mr ${name}" is just them talking to you. Nobody else picks your name for them: ${
+      ctx.asker?.role === "technician" || ctx.asker?.role === "admin"
+        ? "each person sets it for themselves under Assistant > Your assistant on the dashboard."
+        : "each person sets it in Your assistant on the dashboard, which employees can't open, and the phone app has no setting for it yet, so this user can't rename you for now."
+    }`,
     p.callMe.trim() ? `- Their name: ${p.callMe.trim()}. Use it now and then, not in every message.` : null,
     `- ${Style[p.style]}`,
     `- ${Length[p.length].words}`,
