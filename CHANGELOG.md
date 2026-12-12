@@ -31,7 +31,12 @@ on a tool's page the beacon's signal finishes the last metre.
   reads as a saw, Arabic "not checked yet" is no check claim, with language auto the reply must be
   in the question's language, a recap may not repeat what the user asked to forget, and an unsure
   check can't be called "nothing flagged" (297 service tests;
-  [seventh run](docs/research/2026-12-12-conversational-assistant-seventh-run.md)). Note:
+  [seventh run](docs/research/2026-12-12-conversational-assistant-seventh-run.md)). Eighth run: still
+  0 wrong facts; fixed afterwards: a tool's name read as a holder, "no technician has reviewed it",
+  recaps (now fall back to the stored summary, never a tool's place), how-to answers sent back
+  without a lookup, "remember that I…" needs a remember call, Latin names in Arabic replies, and a
+  fact about the previous clause's tool needs that tool looked up (316 service tests;
+  [eighth run](docs/research/2026-12-12-conversational-assistant-eighth-run.md)). Note:
   [2026-12-12-code-review-and-mutation.md](docs/research/2026-12-12-code-review-and-mutation.md).
 - AI assistant is now a conversational assistant with memory (Salem, 2026-12-12: "I want the
   features of the frontier models inside of the assistant"),

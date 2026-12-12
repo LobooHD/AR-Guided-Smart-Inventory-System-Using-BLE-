@@ -74,6 +74,7 @@ export const AgentReplies = {
   notForgotten: "I couldn't delete that from my memory just now. You can delete it yourself under Your assistant on the dashboard.",
   failed: "Sorry, something went wrong on my side and I couldn't answer that. Please ask me again.",
   leftOut: "You asked me to forget something earlier, so I've left it out.",
+  noRecap: "I don't have a summary of an earlier conversation yet.",
 } as const;
 
 /** The same lines in Arabic, for a person who writes or chose Arabic. */
@@ -82,6 +83,7 @@ export const ArabicReplies = {
   notSaved: "لم أستطع حفظ ذلك في ذاكرتي الآن. يمكنك إضافته بنفسك من قسم \"مساعدك\" في لوحة التحكم.",
   notForgotten: "لم أستطع حذف ذلك من ذاكرتي الآن. يمكنك حذفه بنفسك من قسم \"مساعدك\" في لوحة التحكم.",
   leftOut: "طلبت مني أن أنسى شيئًا سابقًا، لذلك لم أذكره.",
+  noRecap: "ليس لدي ملخص لمحادثة سابقة بعد.",
 } as const;
 
 /** Who is asking: their uid and role. A role of null (unknown) is treated like an employee's. */
@@ -427,7 +429,20 @@ const ForgetClaim = /\b(forgotten|i forgot (that|it)|i've forgot|i'll forget|i w
 const NegatedMemory = /\b(couldn't|could not|can't|cannot|wasn't able to|unable to|didn't|did not|won't be able to)\s+(\w+\s+){0,2}?(save|saved|remember|forget|forgotten|delete|deleted|remove|removed|erase|erased)\w*|لم أستطع (حفظ|حذف)\S*|لا أستطيع (حفظ|حذف)\S*/gi;
 
 /** What the turn's lookups returned, for the fact check, and the words of what the user asked to forget. */
-export type ReplyEvidence = Evidence & { forgetWords?: readonly string[] };
+export type ReplyEvidence = Evidence & {
+  forgetWords?: readonly string[];
+  /** remember calls made in this turn; set, a "remember that I..." request needs one. */
+  rememberCalls?: number;
+  /** The question asks for a recap: "saved"/"forgot" there speak of earlier turns. */
+  recap?: boolean;
+  /** Names that stay in Latin letters in an Arabic reply (tools, places, people). */
+  latinNames?: readonly string[];
+};
+
+/** "what did we talk about last time?", "recap": a question about earlier conversations. */
+export const RecapAsk = /\b(what did we (talk|chat|discuss)|what were we (talking|discussing)|last time|recap|summar(y|ise|ize)|our (last|previous|earlier) (chat|conversation|talk))\b|ماذا تحدثنا|عن ماذا تكلمنا|آخر مرة|المرة (الماضية|السابقة)|لخص/i;
+/** "remember that I...", "remember my...": a request to remember something about the person. */
+const RememberAsk = /^(please\s+)?(remember|note that|keep in mind|don't forget)\b(?=.*\b(i|i'm|my|me|mine)\b)|^(تذكر|احفظ)\s/i;
 
 /** Words that say nothing about what was forgotten ("forget that I check the drill on Sundays" leaves "sunday"). */
 const ForgetFiller = new Set(["forget", "forgot", "actually", "never", "mind", "instead", "okay", "yeah", "thanks", "don't", "dont", "not", "remember", "stop", "remembering", "delete", "remove", "please", "that", "this", "about", "what", "said", "told", "also", "just", "thing", "something", "note", "fact", "memory", "earlier", "before", "you", "your", "can", "could", "would", "will", "want", "need", "know", "check", "checked", "tool", "tools", "with", "from", "have", "has", "had", "was", "were", "there", "here", "they", "them", "then", "than", "when", "where", "which", "who", "how", "why", "the", "and", "for", "but", "all", "any"]);
@@ -458,16 +473,22 @@ export function checkReply(text: string, ctx: Pick<AgentContext, "tools" | "prof
   }
 
   const plain = text.replace(NegatedMemory, " ");
-  if (saved === 0 && SaveClaim.test(plain)) {
+  if (ctx.profile.memoryOn && evidence.rememberCalls === 0 && RememberAsk.test(question.trim())) {
+    return { reason: "doesn't save what the user asked to remember", kind: "memory", lookUp: [] };
+  }
+  if (saved === 0 && !evidence.recap && SaveClaim.test(plain)) {
     return { reason: ctx.profile.memoryOn ? "says it saved something without a successful remember call" : "says it saved something, but memory is off", kind: "memory", lookUp: [] };
   }
-  if (forgotten === 0 && ForgetClaim.test(plain) && !/\b(nothing|no memory|not (saved|remembered))\b/i.test(text)) {
+  if (forgotten === 0 && !evidence.recap && ForgetClaim.test(plain) && !/\b(nothing|no memory|not (saved|remembered))\b/i.test(text)) {
     return { reason: "says it forgot something without a successful forget call", kind: "memory", lookUp: [] };
   }
   const repeated = evidence.forgetWords?.length ? contentWords(text).find((w) => evidence.forgetWords?.includes(w)) : undefined;
   if (repeated) return { reason: `repeats "${repeated}" from something the user asked to have deleted`, kind: "memory", lookUp: [] };
-  const arabic = (text.match(/[؀-ۿ]/g) ?? []).length;
-  const letters = (text.match(/[A-Za-z؀-ۿ]/g) ?? []).length || 1;
+  // Tool names, places and people stay in Latin letters in Arabic: they don't count either way.
+  let counted = text;
+  for (const n of [...(evidence.latinNames ?? [])].sort((a, b) => b.length - a.length)) if (n.trim().length >= 2) counted = counted.split(n).join(" ");
+  const arabic = (counted.match(/[؀-ۿ]/g) ?? []).length;
+  const letters = (counted.match(/[A-Za-z؀-ۿ]/g) ?? []).length || 1;
   if (ctx.profile.language === "ar" && arabic / letters < 0.5) return { reason: "is not in Arabic, but the user chose Arabic", kind: "language", lookUp: [] };
   if (ctx.profile.language === "en" && arabic / letters > 0.3) return { reason: "is not in English, but the user chose English", kind: "language", lookUp: [] };
   // Auto: the reply is in the language of the question. Names and places stay in Latin letters, so
@@ -555,7 +576,9 @@ export async function agentAnswer(question: string, ctx: AgentContext, deps: Age
   const maxTokens = Length[ctx.profile.length].tokens;
   const state: Turnstate = { looked: new Set(), remembered: 0, rememberCalls: 0, saved: new Set(), forgotten: 0, notes: 0, noteTexts: [], checks: new Map() };
   const forgetAsked = forgetWords(ctx.history, question, ctx.tools, ctx.profile);
-  const evidence = (): ReplyEvidence => ({ checks: state.checks, notes: state.noteTexts, nowMs: ctx.now.getTime(), timeZone: ctx.timeZone, forgetWords: forgetAsked });
+  const recap = RecapAsk.test(question);
+  const latinNames = [...new Set(ctx.tools.flatMap((t) => [t.name, t.place ?? "", t.holderName ?? "", t.condition ?? "", t.status]).filter(Boolean))];
+  const evidence = (): ReplyEvidence => ({ checks: state.checks, notes: state.noteTexts, nowMs: ctx.now.getTime(), timeZone: ctx.timeZone, forgetWords: forgetAsked, rememberCalls: state.rememberCalls, recap, latinNames });
   const arabic = wantsArabic(ctx.profile, question);
   let corrections = 0;
   let calls = 0;
@@ -613,14 +636,20 @@ export async function agentAnswer(question: string, ctx: AgentContext, deps: Age
     lastIssue = issue;
     if (corrections >= MaxCorrections || last) break;
     corrections++;
-    const missing = issue.lookUp.filter((id) => !state.looked.has(id));
+    // A how-to answer or a recap needs no tool facts: ask for the answer without them instead.
+    const noFacts = (general || recap) && named.length === 0 && issue.kind === "fact";
+    const missing = noFacts ? [] : issue.lookUp.filter((id) => !state.looked.has(id));
     if (missing.length > 0) {
       // The facts it needed, looked up in code; the draft is dropped so it can't anchor on it.
       await lookUpFor(missing, `fix-${corrections}`);
       continue;
     }
     const fix =
-      issue.kind === "memory" && issue.reason.startsWith("repeats") ? "Leave out what the user asked you to forget; at most say they asked you to forget something, without saying what."
+      noFacts ? (recap
+        ? "In a recap, say which tools you talked about and what the user wanted, without their place, holder, condition or checks."
+        : "Answer the how-to question itself, without any tool's place, holder, condition or checks.")
+      : issue.kind === "memory" && issue.reason.startsWith("doesn't save") ? "Call remember with what the user asked you to remember, then answer."
+      : issue.kind === "memory" && issue.reason.startsWith("repeats") ? "Leave out what the user asked you to forget; at most say they asked you to forget something, without saying what."
         : issue.kind === "memory" ? "Call remember with the fact first, then answer."
           : issue.kind === "language" ? `Write the whole reply in ${arabic ? "Arabic (names and places as the lookup gives them)" : "English"}.`
           : "Use only the places, people, conditions and checks in the lookup results above; if you need another tool's facts, call tool_info.";
@@ -644,6 +673,13 @@ export async function agentAnswer(question: string, ctx: AgentContext, deps: Age
   const seen = ctx.tools.filter((t) => state.looked.has(t.id));
   deps.log.event("agent-fallback", { looked: seen.map((t) => t.id), problem: lastIssue?.reason ?? null, kept: safe ? "sentences" : seen.length > 0 ? "template" : "none" });
   if (named.length === 0 && safe) return safe;
+  // A recap that couldn't be checked: the stored summary of the last conversation, which keeps no
+  // tool facts (summarizeSession), never a list of tool places.
+  const lastEpisode = ctx.episodes.at(-1);
+  if (recap && named.length === 0) {
+    if (lastEpisode) return cleanReply(`${arabic ? "آخر محادثة" : "Last time"} (${when(lastEpisode.at, ctx.timeZone)}): ${lastEpisode.summary}`);
+    return arabic ? ArabicReplies.noRecap : AgentReplies.noRecap;
+  }
   if (seen.length === 0) return arabic ? ArabicReplies.cantCheck : AgentReplies.cantCheck;
   return cleanReply(seen.map((t) => (arabic ? arabicSentenceFor(t) : sentenceFor(t))).join("\n"));
 }

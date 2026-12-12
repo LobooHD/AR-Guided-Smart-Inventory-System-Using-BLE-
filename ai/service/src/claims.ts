@@ -89,7 +89,7 @@ export function toolsNamed(text: string, tools: readonly ToolRecord[]): ToolReco
 
 /** Tool nouns that are also common verbs: only a noun when a determiner comes first or as a plural ("the AI saw nothing" is no saw). */
 const VerbToo: Record<string, RegExp> = {
-  saw: /\b(a|an|the|any|your|our|my|this|that|no|which|power|circular|hand|band|table|mitre|miter)\s+saw\b|\bsaws\b/,
+  saw: /\b(a|an|the|any|your|our|my|power|circular|hand|band|table|mitre|miter)\s+saw\b(?!\s+(nothing|no|a|an|the|that|it|its|something|some|any|anything|damage|wear|signs?|missing|tape|issues?|problems?|cracks?|rust|dirt|what|how|where|whether|if)\b)|\bsaws\b/,
 };
 
 /** A tool noun in the text that no inventory tool's name has ("hammer"), or null. */
@@ -173,6 +173,7 @@ const LatestOnly = /\b(last|latest|most recent|newest)\b|آخر|اخر/i;
 const TimeClaim = /\b(today|yesterday|this (morning|afternoon|evening)|tonight|last night|(\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|a few|few|several)\s+(minute|hour|day|week)s?\s+ago|last week)\b|اليوم|أمس|امس|البارحة/gi;
 const Numbers: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 
+const NoReview = /\b(no|nobody|no one|none|not yet|hasn't|has not|haven't|have not|wasn't|was not|isn't|is not)\b[^.,;]{0,30}\b(review|reviewed|note|notes)\b|لم يراجع|لم تتم مراجعت|لا توجد ملاحظ|لا يوجد ملاحظ|بدون ملاحظ/i;
 export const NoteClaim = /\b(technician'?s? (note|review)|note (from|by|on|of) (the|a|his|her|that)|reviewed by|was reviewed|technician (said|wrote|noted|confirmed|cleared|fixed|replaced|signed off|reviewed)|note overrides|'s note|note says)\b|ملاحظة الفني|الفني (كتب|قال|لاحظ|راجع)/i;
 const NoteFiller = new Set(["technician", "technicians", "note", "notes", "says", "said", "wrote", "noted", "check", "checks", "last", "latest", "review", "reviewed", "that", "this", "with", "from", "have", "been", "were", "they", "their", "there", "about", "also", "which"]);
 
@@ -211,7 +212,10 @@ export function claimProblem(text: string, tools: readonly ToolRecord[], looked:
     const saysIssued = NotAvailable.test(clause) || (IssuedClaim.test(clause.replace(NotIssued, " ")) && !saysAvailable);
     NotIssued.lastIndex = 0;
     const holderSaid = holders.filter((h) => mentions(lower, h) || mentions(lower, h.split(" ")[0]));
-    const issuedTo = [...clause.matchAll(IssuedTo), ...clause.matchAll(PersonHas)].map((m) => m[1] ?? "").filter((n) => n && !NotAName.has(n.toLowerCase().split(" ")[0] ?? ""));
+    const toolWords = new Set(tools.flatMap((t) => t.name.toLowerCase().split(/\s+/)));
+    // "The Gas Detector has never been checked": a tool's words are no person's name.
+    const issuedTo = [...clause.matchAll(IssuedTo), ...clause.matchAll(PersonHas)].map((m) => m[1] ?? "")
+      .filter((n) => n && !NotAName.has(n.toLowerCase().split(" ")[0] ?? "") && !n.toLowerCase().split(" ").every((w) => toolWords.has(w)));
     const goodSpans = [...clause.matchAll(GoodCondition)];
     const withoutGood = clause.replace(GoodCondition, " ");
     const badSpans = [...withoutGood.matchAll(BadCondition)].filter((m) => !negatedAt(withoutGood, m.index ?? 0) && !Generic.test(withoutGood.slice(0, m.index ?? 0)));
@@ -225,7 +229,9 @@ export function claimProblem(text: string, tools: readonly ToolRecord[], looked:
     const checkedAt = clause.search(CheckedClaim);
     // "It hasn't been checked", "لم يتم فحصه": no check claimed.
     const checked = checkedAt >= 0 && !negatedAt(clause, checkedAt);
-    const claimsNote = NoteClaim.test(clause);
+    // "No technician has reviewed it", "it hasn't been reviewed by a technician": no note claimed.
+    const noteAt = clause.search(NoteClaim);
+    const claimsNote = noteAt >= 0 && !negatedAt(clause, noteAt) && !NoReview.test(clause);
     const condition = badSpans.length > 0 ? "damaged" : goodSpans.length > 0 ? "good" : null;
     const claims = locates || saysAvailable || saysIssued || holderSaid.length > 0 || issuedTo.length > 0 || condition !== null || verdict !== null || times.length > 0 || claimsNote || checked;
     if (!claims) continue;
@@ -235,7 +241,8 @@ export function claimProblem(text: string, tools: readonly ToolRecord[], looked:
     if (stranger) return problem(`talks about a ${stranger} as if it were in the inventory; no tool in the list is a ${stranger}, so say it isn't in the inventory`);
 
     // A named tool that wasn't looked up: look it up first.
-    const unlooked = (allTools ? [] : named).filter((t) => !looked.has(t.id));
+    // Also when the tool was named in the clause before ("the Gas Detector, which is in Cabinet B").
+    const unlooked = (allTools ? [] : named.length > 0 ? named : focus).filter((t) => !looked.has(t.id));
     if (unlooked.length > 0) return problem(`states facts about ${unlooked.map((t) => t.name).join(", ")} without looking them up`, unlooked.map((t) => t.id));
 
     // Whom the clause is about: the tools it names, else the ones the clause before named, else
