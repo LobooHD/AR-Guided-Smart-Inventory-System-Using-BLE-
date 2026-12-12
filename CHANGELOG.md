@@ -8,6 +8,21 @@ Add your change under **Unreleased** in the same pull request as the code.
 
 ## [Unreleased]
 
+**Phone screens tidied after a look on a Galaxy S23 Ultra.** The assistant's suggested questions are
+proper pills again instead of ovals (UI Toolkit draws an oval when the corner radius is more than half
+the height, so pills now have a fixed height and half of it as radius; the same fix for the meter
+fill and the chat bubble). The coloured dots on Home and in the lists keep their round shape next to
+long text. Search on Equipment and Find is one full-width box with "Search tools" inside it, no label
+beside it. Long tool names in the lists wrap onto a second line instead of ending in "…". The tab and
+its page are both called "Find" (was "Tracking" and "Find a tool"). Back is a light "Back" with a small
+drawn arrow, no box. On a tool's page the buttons sit in a bar at the bottom with a thin line on top:
+Borrow (or Return) across the bar, Find and Check with camera side by side under it, and the page
+always scrolls far enough to show its last card above the bar; the note box says "What did you
+notice?", and the "Damaged" box sits on one row with its words. The check screen uses the same bottom
+bar and leaves the usual gap above the camera picture. The assistant's top row is "Chats" on the
+left and a round "+" for a new chat on the right (it used to say "New chat" and "New"). Layout and
+wording only. **Not compiled in Unity, not checked on a phone yet.**
+
 **Check alerts on technicians' phones.** When the assistant labels a maintenance check "Needs a look"
 or "Not sure", technicians and admins can now get a phone notification. Tapping it opens that check:
 the photo that was sent, the label and any technician's note (the check screen now has a "look at a

@@ -63,7 +63,7 @@ real deployment set the four `VITE_FIREBASE_*` values and `VITE_USE_EMULATORS=fa
 6. Press Play. Without Firebase the Editor uses demo data. The email picks the account: `admin@x`,
    `tech@x`, `employee2@x` (Employee Two, who has the pipe wrench), or anything else for
    Employee One. Any password of 6+ characters works.
-7. The Tracking tab's finder shows the demo workshop plan with two placed tools, so the room
+7. The Find tab's finder shows the demo workshop plan with two placed tools, so the room
    card can be seen without the receivers.
 
 ### Adding Firebase to Unity

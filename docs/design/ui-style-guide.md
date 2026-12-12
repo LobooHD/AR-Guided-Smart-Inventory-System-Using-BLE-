@@ -57,6 +57,10 @@ Phone sizes are about 2.5x the web ones because they are screen pixels on a 1080
 | Status dot | `.gp-row-dot` | `--available`, `--issued`, `--damaged`; next to each list row |
 | State line | `.gp-state` | One-line note with a dot: `--ok`, `--warn`, `--off` (Bluetooth, location, beacons heard) |
 | Filter chip | `.gp-chip` | `--selected` fills white with dark bold text |
+| Text button | `.gp-text-button`, `.gp-back` | No box, left aligned, full touch height ("Chats"). `.gp-back` adds a drawn chevron (`BackChevron`) |
+| Round button | `.gp-icon-button` | One sign in a raised circle, touch-sized ("+" for a new chat; tooltip names it) |
+| Suggestion | `.gp-suggestion` | One-line outlined pill, fixed height, radius half of it (`--gp-radius-touch`) |
+| Bottom bar | `.gp-dock`, `.gp-button-pair` | Buttons at the foot of a page on the surface colour with a thin top line; `BottomDock` keeps the page's end clear of it. A pair sits side by side; one alone takes the row |
 | Tab bar | `.gp-tabbar` / `.gp-tab` | `--active` fills white with dark bold text |
 | AR cue | `.gp-cue` | Lime text on a translucent dark panel; `--long` for sentences; `--reached` turns green |
 | Signal meter | `.gp-meter-track` / `.gp-meter-fill` | Lime bar that fills as the beacon gets closer |
@@ -64,6 +68,11 @@ Phone sizes are about 2.5x the web ones because they are screen pixels on a 1080
 
 ## Rules
 
+- Pills: UI Toolkit rounds each corner to at most half the width and half the height on its own,
+  so a radius bigger than half the height draws an oval. Give a pill a fixed height and a radius
+  of half of it (`--gp-radius-touch` for touch-high ones); `--gp-radius-pill` is for circles only.
+- Small fixed-size things in a row (dots, round buttons, badges) get `flex-shrink: 0`, or long
+  text next to them squeezes them.
 - Never rely on colour alone. Every status has a word ("In use", "Damaged").
 - One primary (filled) button per screen at most.
 - Error messages say what happened and what to do next, in plain words, and never reveal

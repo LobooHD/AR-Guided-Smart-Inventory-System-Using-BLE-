@@ -29,7 +29,11 @@
     --gp-radius-sm: 20px;
     --gp-radius: 32px;
     --gp-radius-lg: 48px;
-    --gp-radius-pill: 999px;
+    --gp-radius-pill: 999px;             /* only on squares: a circle */
+    /* Half of --gp-touch-min. UI Toolkit clamps each corner to half the width and half the height
+       on its own, so a radius bigger than half the height draws an oval, not a pill. Anything
+       wider than tall and --gp-touch-min high uses this, with a fixed height. */
+    --gp-radius-touch: 72px;
     --gp-space-xs: 9px;
     --gp-space-sm: 18px;
     --gp-space-md: 36px;
@@ -134,7 +138,7 @@
 .gp-section { margin-bottom: var(--gp-space-lg); }
 /* A one-line status note (Bluetooth off, tools nearby...), with a coloured dot in front. */
 .gp-state { flex-direction: row; align-items: center; margin-bottom: var(--gp-space-md); }
-.gp-state-dot { width: 24px; height: 24px; border-radius: 12px; margin-right: var(--gp-space-sm); background-color: var(--gp-color-text-muted); }
+.gp-state-dot { width: 24px; height: 24px; min-width: 24px; flex-shrink: 0; align-self: center; border-radius: 12px; margin-right: var(--gp-space-sm); background-color: var(--gp-color-text-muted); }
 .gp-state--ok .gp-state-dot { background-color: var(--gp-color-success); }
 .gp-state--warn .gp-state-dot { background-color: var(--gp-color-warning); }
 .gp-state--off .gp-state-dot { background-color: var(--gp-color-danger); }
@@ -174,6 +178,82 @@
 /* A small button beside a field, like "Show" next to the password. */
 .gp-button--inline { margin-left: var(--gp-space-sm); }
 
+/* A quiet text button with no box ("Chats", "Back"), left aligned. Still a full touch target. */
+.gp-text-button {
+    align-self: flex-start;
+    flex-shrink: 0;
+    min-height: var(--gp-touch-min);
+    min-width: var(--gp-touch-min);
+    margin: 0;
+    padding: 0 var(--gp-space-sm) 0 0;
+    font-size: var(--gp-font-md);
+    color: var(--gp-color-text);
+    -unity-text-align: middle-left;
+    white-space: nowrap;
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    border-radius: 0;
+    transition-property: opacity;
+    transition-duration: 0.12s;
+    transition-timing-function: ease-out-cubic;
+}
+.gp-text-button:hover, .gp-text-button:focus { background-color: rgba(0, 0, 0, 0); color: var(--gp-color-text); }
+.gp-text-button:active, .gp-text-button:hover:active { background-color: rgba(0, 0, 0, 0); opacity: 0.6; }
+/* Back: the same, with a small drawn chevron (BackChevron) in the room on the left. */
+.gp-back { padding-left: 42px; margin-bottom: var(--gp-space-xs); }
+.gp-back-chevron { position: absolute; left: 0; top: 0; bottom: 0; width: 30px; }
+
+/* A round button with one sign in it ("+"), as big as a touch target. */
+.gp-icon-button {
+    width: var(--gp-touch-min);
+    height: var(--gp-touch-min);
+    min-height: var(--gp-touch-min);
+    flex-shrink: 0;
+    margin: 0;
+    padding: 0;
+    font-size: var(--gp-font-lg);
+    -unity-text-align: middle-center;
+    color: var(--gp-color-text);
+    background-color: var(--gp-color-raised);
+    border-width: 0;
+    border-radius: var(--gp-radius-pill);
+}
+.gp-icon-button:hover, .gp-icon-button:focus { background-color: var(--gp-color-raised); }
+.gp-icon-button:active, .gp-icon-button:hover:active { background-color: var(--gp-color-border-strong); }
+
+/* The buttons at the foot of a page (a tool, a check): a bar on the surface colour with a thin line
+   on top, out to the screen's edges, over the bottom of the page's scroll view. BottomDock gives
+   the scroll view room at the end, as tall as this bar, so nothing stays hidden behind it.
+   -54 px is --gp-space-lg, the screen's padding (USS can't negate a variable). */
+.gp-dock-host { flex-grow: 1; flex-shrink: 1; }
+.gp-dock {
+    position: absolute;
+    left: -54px;
+    right: -54px;
+    bottom: -54px;
+    padding: 0 var(--gp-space-lg) var(--gp-space-lg) var(--gp-space-lg);
+    background-color: var(--gp-color-surface);
+    border-top-width: var(--gp-border-width);
+    border-color: var(--gp-color-border);
+}
+.gp-dock--empty { background-color: rgba(0, 0, 0, 0); border-color: rgba(0, 0, 0, 0); }
+.gp-dock .gp-button { margin-top: var(--gp-space-sm); margin-bottom: 0; }
+/* Two buttons side by side, as wide as each other; one alone takes the whole row.
+   The row reaches 9 px (--gp-space-xs) past each side so the outer edges line up with the rest. */
+.gp-button-pair { flex-direction: row; margin-left: -9px; margin-right: -9px; }
+.gp-button-pair > .gp-button {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    min-width: 0;
+    margin-left: var(--gp-space-xs);
+    margin-right: var(--gp-space-xs);
+    padding-left: var(--gp-space-sm);
+    padding-right: var(--gp-space-sm);
+    white-space: normal;
+    -unity-text-align: middle-center;
+}
+
 /* ---------- inputs ---------- */
 
 .gp-input { margin-top: var(--gp-space-sm); margin-bottom: var(--gp-space-sm); font-size: var(--gp-font-md); }
@@ -190,10 +270,36 @@
 }
 .gp-input:focus .unity-base-text-field__input { border-color: var(--gp-color-accent); }
 
-.gp-toggle { font-size: var(--gp-font-sm); color: var(--gp-color-text); min-height: var(--gp-touch-min); margin-top: var(--gp-space-sm); margin-bottom: var(--gp-space-sm); }
+/* Words inside an empty field ("Search tools"), in the quiet grey. */
+.gp-input .unity-base-text-field__input--placeholder { color: var(--gp-color-text-muted); }
+
+/* One row: the words on the left, the box on the right, both centred on the row. */
+.gp-toggle {
+    flex-direction: row;
+    align-items: center;
+    font-size: var(--gp-font-sm);
+    color: var(--gp-color-text);
+    min-height: var(--gp-touch-min);
+    margin: 0;
+}
+.gp-toggle > .unity-base-field__label {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    font-size: var(--gp-font-sm);
+    color: var(--gp-color-text);
+    -unity-text-align: middle-left;
+    white-space: normal;
+    align-self: center;
+}
+.gp-toggle > .unity-toggle__input { flex-grow: 0; flex-shrink: 0; align-self: center; align-items: center; margin: 0; }
 .gp-toggle .unity-toggle__checkmark {
     width: 60px;
     height: 60px;
+    flex-shrink: 0;
+    margin: 0;
     border-width: 3px;
     border-radius: 14px;
     border-color: var(--gp-color-border-strong);
@@ -216,6 +322,7 @@
     border-width: 0;
     background-color: rgba(0, 0, 0, 0);
     -unity-text-align: middle-right;
+    flex-shrink: 0;
     color: var(--gp-color-text-muted);
 }
 .gp-badge--available, .gp-badge--good { color: var(--gp-color-success); }
@@ -263,10 +370,9 @@
 .gp-list-row {
     flex-direction: row;
     align-items: center;
-    height: 162px;                       /* + the 18 px gap = the lists' 180 px item height */
+    min-height: 162px;                   /* + the 18 px gap: 180 px for a one-line name */
     margin-bottom: var(--gp-space-sm);
-    padding-left: var(--gp-space-md);
-    padding-right: var(--gp-space-md);
+    padding: var(--gp-space-sm) var(--gp-space-md);
     background-color: var(--gp-color-card);
     border-width: var(--gp-border-width);
     border-color: var(--gp-color-border);
@@ -275,22 +381,25 @@
 .gp-list-row .gp-label { -unity-font-style: bold; font-size: var(--gp-font-md); }
 .gp-list-row .gp-label--muted { font-size: var(--gp-font-xs); margin-top: 6px; }
 /* The dot in front of a row says its state at a glance; its colour matches the status text. */
-.gp-row-dot { width: 24px; height: 24px; border-radius: 12px; margin-right: var(--gp-space-md); background-color: var(--gp-color-text-muted); }
+.gp-row-dot { width: 24px; height: 24px; min-width: 24px; flex-shrink: 0; border-radius: 12px; margin-right: var(--gp-space-md); background-color: var(--gp-color-text-muted); }
 .gp-row-dot--available { background-color: var(--gp-color-success); }
 .gp-row-dot--issued { background-color: var(--gp-color-warning); }
 .gp-row-dot--damaged { background-color: var(--gp-color-danger); }
-/* Rows have a fixed height in the ListView, so their text stays on one line and ends in "…". */
-.gp-list-row .gp-label, .gp-list-row .gp-label--muted {
+/* The text column takes what the status leaves; a long name wraps onto a second line and the row
+   grows (the lists measure each row). The line under the name stays one line and ends in "…". */
+.gp-row-text { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; overflow: hidden; }
+.gp-list-row .gp-label { white-space: normal; }
+.gp-list-row .gp-label--muted {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 /* Rows inside a card (Home's "Tools near you") are a step lighter and shorter, not a card in a card. */
-.gp-card .gp-list-row { height: 150px; background-color: var(--gp-color-raised); border-width: 0; }
+.gp-card .gp-list-row { min-height: 150px; background-color: var(--gp-color-raised); border-width: 0; }
 /* ListView's own selection highlight would flash blue; rows are cards instead. */
 .gp-list .unity-collection-view__item--selected { background-color: rgba(0, 0, 0, 0); }
 .gp-list .unity-collection-view__item:hover { background-color: rgba(0, 0, 0, 0); }
-.gp-row-badges { flex-direction: column; align-items: flex-end; flex-shrink: 0; }
+.gp-row-badges { flex-direction: column; align-items: flex-end; justify-content: center; flex-shrink: 0; }
 .gp-row-badges > .gp-badge { font-size: var(--gp-font-xs); }
 
 /* ---------- tab bar: a floating rounded bar, the open tab is a white pill ---------- */
@@ -369,7 +478,7 @@
     border-radius: 18px;
     overflow: hidden;
 }
-.gp-meter-fill { width: 0%; height: 100%; background-color: var(--gp-color-accent); border-radius: 18px; }
+.gp-meter-fill { width: 0%; height: 100%; background-color: var(--gp-color-accent); border-radius: 16px; }   /* half the 32 px inside the track */
 
 /* ---------- tracking: the finding view ---------- */
 
@@ -390,6 +499,9 @@
 .gp-room-plan-label { position: absolute; translate: -50% -50%; font-size: var(--gp-font-xs); color: var(--gp-color-text-muted); -unity-text-align: middle-center; }
 
 /* ---------- maintenance check: photo / live switch and the live boxes ---------- */
+
+/* The line above the camera picture: the same gap below it as between the page's cards. */
+.gp-check-hint { margin-bottom: var(--gp-space-md); }
 
 .gp-mode-switch { flex-direction: row; margin-top: var(--gp-space-sm); margin-bottom: var(--gp-space-sm); }
 .gp-mode-switch > .gp-button { flex-grow: 1; flex-basis: 0; margin-left: 0; margin-right: var(--gp-space-sm); }
@@ -416,8 +528,11 @@
 
 /* ---------- assistant chat: plain replies, the person's words in a soft bubble, one box to ask ---------- */
 
-/* Top row: Chats, the chat's name, New. Both buttons are as wide, so the name stays centred. */
+/* Top row: Chats on the left, the chat's name, a round "+" for a new chat on the right. Both sides
+   are as wide, so the name stays centred. */
 .gp-chat-top { flex-direction: row; align-items: center; flex-shrink: 0; margin-bottom: var(--gp-space-xs); }
+.gp-chat-top-side { width: 192px; flex-shrink: 0; flex-direction: row; align-items: center; }
+.gp-chat-top-side--end { justify-content: flex-end; }
 .gp-chat-title {
     flex-grow: 1;
     flex-shrink: 1;
@@ -430,21 +545,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
 }
-.gp-chat-top-button {
-    width: 192px;
-    min-height: var(--gp-touch-min);
-    flex-shrink: 0;
-    margin: 0;
-    padding: 0;
-    font-size: var(--gp-font-sm);
-    color: var(--gp-color-text);
-    background-color: rgba(0, 0, 0, 0);
-    border-width: 0;
-    border-radius: var(--gp-radius-pill);
-}
-.gp-chat-top-button:hover, .gp-chat-top-button:focus { background-color: rgba(0, 0, 0, 0); }
-.gp-chat-top-button:active, .gp-chat-top-button:hover:active { background-color: var(--gp-color-raised); }
-.gp-chat-top-spacer { width: 192px; flex-shrink: 0; }
 
 /* The messages: 54 px from the screen's edge plus 18 here, a clear gap between turns. */
 .gp-chat-scroll .unity-scroll-view__content-container { padding: var(--gp-space-sm) var(--gp-space-sm) var(--gp-space-md) var(--gp-space-sm); }
@@ -457,6 +557,9 @@
     padding: var(--gp-space-sm) var(--gp-space-md);
     background-color: var(--gp-color-raised);
     border-radius: var(--gp-radius-lg);
+    /* At least twice the radius, so a one-line bubble keeps round ends, not an oval. */
+    min-height: 96px;
+    justify-content: center;
     overflow: hidden;
 }
 /* The assistant's reply: plain text on the page, its name small above it. */
@@ -487,17 +590,23 @@
 .gp-chat-hello { font-size: var(--gp-font-lg); -unity-font-style: bold; color: var(--gp-color-text); white-space: normal; margin: 0 0 var(--gp-space-lg) 0; }
 .gp-chat-suggestions { align-items: flex-start; }
 .gp-suggestion {
+    /* A pill: one line, a fixed height and a radius of exactly half of it. */
+    height: var(--gp-touch-min);
     min-height: var(--gp-touch-min);
+    max-width: 100%;
+    flex-shrink: 0;
     margin: 0 0 var(--gp-space-sm) 0;
-    padding: var(--gp-space-xs) var(--gp-space-md);
+    padding: 0 var(--gp-space-md);
     font-size: var(--gp-font-sm);
     color: var(--gp-color-text);
-    white-space: normal;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     -unity-text-align: middle-left;
     background-color: rgba(0, 0, 0, 0);
     border-width: var(--gp-border-width);
     border-color: var(--gp-color-border-strong);
-    border-radius: var(--gp-radius-pill);
+    border-radius: var(--gp-radius-touch);
 }
 .gp-suggestion:hover, .gp-suggestion:focus { background-color: rgba(0, 0, 0, 0); border-color: var(--gp-color-border-strong); }
 .gp-suggestion:active, .gp-suggestion:hover:active { background-color: var(--gp-color-raised); }

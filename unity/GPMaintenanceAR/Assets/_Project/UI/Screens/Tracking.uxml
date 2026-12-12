@@ -5,14 +5,14 @@
 
         <!-- 1. Pick a tool: search, and each tool's live signal. -->
         <ui:VisualElement name="picker" class="gp-grow">
-            <ui:Label text="Find a tool" class="gp-title" />
+            <ui:Label text="Find" class="gp-title" />
             <ui:VisualElement name="picker-scan" class="gp-state">
                 <ui:VisualElement class="gp-state-dot" />
                 <ui:Label name="picker-scan-text" class="gp-label--muted gp-grow" />
             </ui:VisualElement>
-            <ui:TextField name="picker-search" label="Search" max-length="60" class="gp-input" />
+            <ui:TextField name="picker-search" placeholder-text="Search tools" tooltip="Search tools" max-length="60" class="gp-input" />
             <ui:Label name="picker-message" class="gp-label--error gp-hidden" style="margin-bottom: 18px;" />
-            <ui:ListView name="picker-list" fixed-item-height="180" selection-type="None" class="gp-list" />
+            <ui:ListView name="picker-list" virtualization-method="DynamicHeight" fixed-item-height="180" selection-type="None" class="gp-list" />
         </ui:VisualElement>
 
         <!-- 2. Finding one tool: who/where it is, the room plan with its dot, its live signal. -->

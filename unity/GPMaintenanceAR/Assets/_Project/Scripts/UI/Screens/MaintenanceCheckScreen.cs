@@ -123,10 +123,14 @@ namespace GP.UI.Screens
             // A touch on the picture counts as someone being there, and wakes a paused live view.
             _preview.RegisterCallback<PointerDownEvent>(_ => OnPreviewTouched());
 
-            Q<Button>("back").clicked += () =>
+            var back = Q<Button>("back");
+            BackChevron.AddTo(back);
+            back.clicked += () =>
             {
                 if (!Router.Back()) Router.Navigate(ScreenId.Home, clearHistory: true);
             };
+            // Take photo / Check again float over the foot of the page; the page keeps room for them.
+            new BottomDock(Q<ScrollView>("scroll"), Q<VisualElement>("actions"));
             _shoot.clicked += TakeAndSend;
             _again.clicked += CheckAgain;
             _photoMode.clicked += () => SetMode(false);

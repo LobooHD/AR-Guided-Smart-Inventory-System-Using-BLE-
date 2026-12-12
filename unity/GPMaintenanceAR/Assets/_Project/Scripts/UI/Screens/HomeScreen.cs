@@ -183,8 +183,7 @@ namespace GP.UI.Screens
             dot.AddToClassList("gp-row-dot");
             if (dotClass != null) dot.AddToClassList(dotClass);
             var text = new VisualElement();
-            text.AddToClassList("gp-grow");
-            text.style.overflow = Overflow.Hidden;
+            text.AddToClassList("gp-row-text");
             var name = new Label(item.Name);
             name.AddToClassList("gp-label");
             text.Add(name);

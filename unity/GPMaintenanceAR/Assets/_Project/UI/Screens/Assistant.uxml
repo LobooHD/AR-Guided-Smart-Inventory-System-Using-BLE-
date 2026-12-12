@@ -5,9 +5,14 @@
         <!-- The open chat. -->
         <ui:VisualElement name="chat-view" class="gp-grow">
             <ui:VisualElement class="gp-chat-top">
-                <ui:Button name="open-list" text="Chats" focusable="false" class="gp-chat-top-button" />
-                <ui:Label name="title" text="New chat" enable-rich-text="false" class="gp-chat-title" />
-                <ui:Button name="new-chat" text="New" focusable="false" class="gp-chat-top-button" />
+                <ui:VisualElement class="gp-chat-top-side">
+                    <ui:Button name="open-list" text="Chats" focusable="false" class="gp-text-button" />
+                </ui:VisualElement>
+                <!-- The open chat's name; empty for a new chat (the greeting says enough). -->
+                <ui:Label name="title" text="" enable-rich-text="false" class="gp-chat-title" />
+                <ui:VisualElement class="gp-chat-top-side gp-chat-top-side--end">
+                    <ui:Button name="new-chat" text="+" tooltip="New chat" focusable="false" class="gp-icon-button" />
+                </ui:VisualElement>
             </ui:VisualElement>
             <ui:ScrollView name="messages" mode="Vertical" class="gp-grow gp-chat-scroll" touch-scroll-type="Clamped" vertical-scroller-visibility="Hidden" horizontal-scroller-visibility="Hidden">
                 <ui:VisualElement name="empty" class="gp-chat-empty">
@@ -26,9 +31,11 @@
         <!-- Every chat, on its own page; "Chats" opens it. -->
         <ui:VisualElement name="list-view" class="gp-grow gp-hidden">
             <ui:VisualElement class="gp-chat-top">
-                <ui:Button name="close-list" text="Back" focusable="false" class="gp-chat-top-button" />
+                <ui:VisualElement class="gp-chat-top-side">
+                    <ui:Button name="close-list" text="Back" focusable="false" class="gp-text-button gp-back" />
+                </ui:VisualElement>
                 <ui:Label text="Chats" class="gp-chat-title" />
-                <ui:VisualElement class="gp-chat-top-spacer" />
+                <ui:VisualElement class="gp-chat-top-side" />
             </ui:VisualElement>
             <ui:Button name="list-new" text="New chat" class="gp-button gp-button--primary" />
             <ui:ScrollView name="list-scroll" mode="Vertical" class="gp-grow gp-scroll" touch-scroll-type="Clamped" vertical-scroller-visibility="Hidden" horizontal-scroller-visibility="Hidden">

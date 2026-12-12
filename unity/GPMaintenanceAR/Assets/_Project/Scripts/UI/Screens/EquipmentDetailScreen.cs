@@ -64,10 +64,14 @@ namespace GP.UI.Screens
             _saveNote = Q<Button>("note-save");
             _check = Q<Button>("check");
 
-            Q<Button>("back").clicked += () =>
+            var back = Q<Button>("back");
+            BackChevron.AddTo(back);
+            back.clicked += () =>
             {
                 if (!Router.Back()) Router.Navigate(ScreenId.EquipmentList, clearHistory: true);
             };
+            // The buttons float over the foot of the page; the page keeps room for them at its end.
+            new BottomDock(Q<ScrollView>("scroll"), Q<VisualElement>("actions"));
             _issue.clicked += () => RunAction(() => _services.Equipment.IssueAsync(_item.Id, _services.CurrentUser));
             _return.clicked += () => RunAction(() => _services.Equipment.ReturnAsync(_item.Id, _services.CurrentUser));
             _saveNote.clicked += SaveNote;

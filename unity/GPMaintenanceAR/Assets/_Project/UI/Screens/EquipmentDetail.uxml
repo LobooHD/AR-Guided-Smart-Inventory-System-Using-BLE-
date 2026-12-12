@@ -1,39 +1,48 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
     <ui:Style src="../Theme/Theme.uss" />
     <ui:VisualElement name="equipment-detail" class="gp-screen">
-        <ui:Button name="back" text="Back" class="gp-button" style="align-self: flex-start;" />
-        <ui:ScrollView class="gp-grow gp-scroll" touch-scroll-type="Clamped" vertical-scroller-visibility="Hidden">
-            <ui:Label name="name" class="gp-title" />
-            <ui:VisualElement class="gp-card">
-                <ui:VisualElement class="gp-row">
-                    <ui:Label text="Status" class="gp-label gp-grow" />
-                    <ui:Label name="status" class="gp-badge" />
+        <ui:Button name="back" text="Back" class="gp-text-button gp-back" />
+        <!-- The page scrolls under a bar of buttons at the foot (BottomDock keeps its end clear). -->
+        <ui:VisualElement class="gp-dock-host">
+            <ui:ScrollView name="scroll" class="gp-grow gp-scroll" touch-scroll-type="Clamped" vertical-scroller-visibility="Hidden">
+                <ui:Label name="name" class="gp-title" />
+                <ui:VisualElement class="gp-card">
+                    <ui:VisualElement class="gp-row">
+                        <ui:Label text="Status" class="gp-label gp-grow" />
+                        <ui:Label name="status" class="gp-badge" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="gp-row">
+                        <ui:Label text="Condition" class="gp-label gp-grow" />
+                        <ui:Label name="condition" class="gp-badge" />
+                    </ui:VisualElement>
+                    <ui:Label name="holder" class="gp-label--muted" />
+                    <ui:Label name="last-user" class="gp-label--muted" />
+                    <ui:Label name="location" class="gp-label--muted" />
+                    <ui:Label name="serial" class="gp-label--muted" />
                 </ui:VisualElement>
-                <ui:VisualElement class="gp-row">
-                    <ui:Label text="Condition" class="gp-label gp-grow" />
-                    <ui:Label name="condition" class="gp-badge" />
+                <ui:VisualElement class="gp-card">
+                    <ui:Label text="Notes" class="gp-section-title" />
+                    <ui:VisualElement name="notes" />
+                    <ui:Label name="no-notes" text="No notes yet." class="gp-label--muted gp-hidden" />
                 </ui:VisualElement>
-                <ui:Label name="holder" class="gp-label--muted" />
-                <ui:Label name="last-user" class="gp-label--muted" />
-                <ui:Label name="location" class="gp-label--muted" />
-                <ui:Label name="serial" class="gp-label--muted" />
+                <ui:VisualElement name="note-editor" class="gp-card gp-hidden">
+                    <ui:Label text="Add a note" class="gp-section-title" />
+                    <ui:Toggle name="note-damaged" label="Damaged" class="gp-toggle" />
+                    <ui:TextField name="note-message" multiline="true" max-length="500" placeholder-text="What did you notice?" class="gp-input" />
+                    <ui:Button name="note-save" text="Save note" class="gp-button" />
+                </ui:VisualElement>
+                <ui:Label name="error" class="gp-label--error gp-hidden" />
+            </ui:ScrollView>
+            <!-- The main action (Borrow or Return, never both) across the bar; Find and Check with
+                 camera side by side under it. -->
+            <ui:VisualElement name="actions" class="gp-dock">
+                <ui:Button name="issue" text="Borrow" class="gp-button gp-button--primary gp-hidden" />
+                <ui:Button name="return" text="Return" class="gp-button gp-button--primary gp-hidden" />
+                <ui:VisualElement class="gp-button-pair">
+                    <ui:Button name="track" text="Find" class="gp-button" />
+                    <ui:Button name="check" text="Check with camera" class="gp-button" />
+                </ui:VisualElement>
             </ui:VisualElement>
-            <ui:VisualElement class="gp-card">
-                <ui:Label text="Notes" class="gp-section-title" />
-                <ui:VisualElement name="notes" />
-                <ui:Label name="no-notes" text="No notes yet." class="gp-label--muted gp-hidden" />
-            </ui:VisualElement>
-            <ui:VisualElement name="note-editor" class="gp-card gp-hidden">
-                <ui:Label text="Add a note" class="gp-section-title" />
-                <ui:Toggle name="note-damaged" label="Damaged" class="gp-toggle" />
-                <ui:TextField name="note-message" multiline="true" max-length="500" class="gp-input" />
-                <ui:Button name="note-save" text="Save note" class="gp-button" />
-            </ui:VisualElement>
-            <ui:Label name="error" class="gp-label--error gp-hidden" />
-        </ui:ScrollView>
-        <ui:Button name="issue" text="Borrow" class="gp-button gp-button--primary gp-hidden" />
-        <ui:Button name="return" text="Return" class="gp-button gp-hidden" />
-        <ui:Button name="track" text="Find" class="gp-button" />
-        <ui:Button name="check" text="Check with camera" class="gp-button" />
+        </ui:VisualElement>
     </ui:VisualElement>
 </ui:UXML>

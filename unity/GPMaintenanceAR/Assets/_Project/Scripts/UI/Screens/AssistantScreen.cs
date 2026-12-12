@@ -14,8 +14,9 @@ namespace GP.UI.Screens
     /// The assistant tab: a private chat with the assistant on the workshop PC, the same chats as the
     /// dashboard's Assistant page. One chat is open at a time: the assistant's replies as plain text
     /// with its name above, the person's questions in a soft bubble on the right, and under a question
-    /// with no reply yet a quiet line saying what the assistant is doing. "Chats" opens the list of
-    /// chats (New chat at the top, Delete on each). A new chat shows a greeting and three questions to
+    /// with no reply yet a quiet line saying what the assistant is doing. "Chats" (top left) opens the
+    /// list of chats (New chat at the top, Delete on each); the round "+" (top right) starts a new one.
+    /// A new chat has no name in the top row yet; the greeting below says enough. A new chat shows a greeting and three questions to
     /// start with. Questions show the moment they are sent, offline too, and go when signal returns.
     /// What the screen says and when comes from <see cref="AssistantChat"/>; replies are drawn by
     /// <see cref="ChatMarkdown"/>, which escapes them so no reply can add rich-text tags of its own.
@@ -107,7 +108,9 @@ namespace GP.UI.Screens
 
             Q<Button>("open-list").clicked += () => ShowList(true);
             Q<Button>("new-chat").clicked += NewChat;
-            Q<Button>("close-list").clicked += () => ShowList(false);
+            var closeList = Q<Button>("close-list");
+            BackChevron.AddTo(closeList);
+            closeList.clicked += () => ShowList(false);
             Q<Button>("list-new").clicked += () =>
             {
                 NewChat();
@@ -302,7 +305,7 @@ namespace GP.UI.Screens
             var waiting = chat?.Waiting ?? (IReadOnlyList<ChatMessage>)Array.Empty<ChatMessage>();
 
             _title.text = chat?.Title
-                ?? (_sending && _sendingCid == _currentId && _currentId != null ? AssistantChat.MakeTitle(_sendingText) : AssistantChat.NewChatTitle);
+                ?? (_sending && _sendingCid == _currentId && _currentId != null ? AssistantChat.MakeTitle(_sendingText) : string.Empty);
             SetVisible(_empty, messages.Count == 0 && !_sending);
 
             var key = string.Join(",", messages.Select(m => m.Id)) + "#" + AssistantChat.WaitKey(waiting, _live, now, _offline);
