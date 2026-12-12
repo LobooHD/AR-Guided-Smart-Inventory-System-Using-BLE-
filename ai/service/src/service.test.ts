@@ -296,7 +296,8 @@ describe("the conversational assistant in the loop", () => {
     s.service.submit({ uid: "u1", id: "q1", text: "where's the wrench?", at: 200 * min });
     await s.service.idle();
     expect(s.replies).toEqual(["The Wrench is kept in the middle of the room."]);
-    expect(s.steps).toEqual(["Thinking", "Looking up the Wrench"]);
+    // Looked up in code because the question names it, and again because the model asked.
+    expect(s.steps).toEqual(["Thinking", "Looking up the Wrench", "Looking up the Wrench"]);
   });
 
   it("keeps a summary of the last conversation, and its facts, after the first answer of a new one", async () => {

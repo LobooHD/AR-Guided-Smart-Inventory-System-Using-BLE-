@@ -61,11 +61,14 @@ The default is the conversational assistant ([ADR 0011](../adr/0011-conversation
 - The prompt holds the fixed rules and the tool list first, then the person's settings, what it
   remembers about them, summaries of their last six conversations, and the time. The last 20
   messages of the chat follow, then the question.
+- A tool the question names (or the previous message named, for "is it ok?") is looked up by code
+  first and handed to the model as a `tool_info` result.
 - The model may call `tool_info`, `past_checks`, `remember` and `forget`, up to four rounds, then
   answers in its own words.
 - Before the reply is written, code checks it: it may name a place, a holder or a condition only
-  for tools looked up in this turn. A reply that breaks that is sent back once; if it still does,
-  the reply is the template sentence below for the tools looked up.
+  for tools looked up in this turn, and only the places and holders those lookups returned. A reply
+  that breaks that is fixed by a lookup in code or sent back, up to twice; if it still does, the
+  reply is the template sentence below for the tools looked up.
 - After the first answer that follows a pause of 30 minutes, the conversation before the pause is
   summarised (with up to three facts worth keeping) into `aiMemory/{uid}`, unless the person
   turned memory off.

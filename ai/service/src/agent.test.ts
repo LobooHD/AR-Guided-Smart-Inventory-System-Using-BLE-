@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  type AgentContext, type AgentDeps, AgentReplies, type CheckRecord, DefaultProfile, Limits, agentAnswer, canRemember, cleanReply,
-  functionsFor, groundingProblem, previousSession, summarizeSession, systemPrompt,
+  type AgentContext, type AgentDeps, AgentReplies, type CheckRecord, DefaultProfile, Limits, agentAnswer, canRemember, checkReply, cleanReply,
+  functionsFor, groundingProblem, previousSession, sameFact, summarizeSession, systemPrompt, toolsIn,
 } from "./agent.ts";
 import { Replies, type ToolRecord, type Turn } from "./answer.ts";
 import type { ChatAnswer, ChatRequest, Message } from "./llm.ts";
@@ -98,13 +98,13 @@ describe("agentAnswer", () => {
   it("looks a tool up, then answers in its own words from the result", async () => {
     const m = model(calls(["tool_info", { equipmentIds: ["eq-drill"] }]), text("Your drill is kept in the middle of the room, and its last check found no bit, which the technician fixed."));
     const { d, steps } = deps(m.ask);
-    const reply = await agentAnswer("where's my drill and is it ok?", ctx(), d);
+    const reply = await agentAnswer("where's the thing I use for holes, and is it ok?", ctx(), d);
     expect(reply).toBe("Your drill is kept in the middle of the room, and its last check found no bit, which the technician fixed.");
     const second = m.requests[1]?.messages ?? [];
     const result = second.find((x): x is Extract<Message, { role: "tool" }> => x.role === "tool");
     expect(result?.tool_call_id).toBe("c0");
     expect(JSON.parse(result?.content ?? "")).toEqual([
-      expect.objectContaining({ id: "eq-drill", keptAt: "middle of the room", status: "available", condition: "good", latestCheck: expect.objectContaining({ aiSaw: "no bit in the chuck", technicianNote: "Bit replaced" }) }),
+      expect.objectContaining({ id: "eq-drill", keptAt: "middle of the room", status: "available, nobody has it", condition: "good", latestCheck: expect.objectContaining({ aiSaw: "no bit in the chuck", technicianNote: "Bit replaced" }) }),
     ]);
     expect(steps).toEqual(["Thinking", "Looking up the Portable Power Drill"]);
   });
@@ -115,7 +115,7 @@ describe("agentAnswer", () => {
     const result = m.requests[1]?.messages.find((x) => x.role === "tool");
     expect(JSON.parse(String(result?.content))).toEqual([
       expect.objectContaining({ id: "eq-tw", keptAt: "cabinet B", status: "issued to Dana Saleh" }),
-      expect.objectContaining({ id: "eq-pw", keptAt: "no place set yet", status: "available" }),
+      expect.objectContaining({ id: "eq-pw", keptAt: "no place set yet", status: "available, nobody has it" }),
     ]);
   });
 
@@ -131,22 +131,77 @@ describe("agentAnswer", () => {
     expect(m.requests).toHaveLength(1);
   });
 
-  it("sends back a reply that states a place it did not look up, then uses the grounded one", async () => {
-    const m = model(text("The drill is kept in cabinet B."), calls(["tool_info", { equipmentIds: ["eq-drill"] }]), text("It's in the middle of the room."));
+  it("looks up a tool the question names before the model says anything", async () => {
+    const m = model(text("It's in the middle of the room, and nobody has it."));
+    const { d, steps } = deps(m.ask);
+    expect(await agentAnswer("where's the drill?", ctx(), d)).toBe("It's in the middle of the room, and nobody has it.");
+    const first = m.requests[0]?.messages ?? [];
+    expect(first.at(-2)).toEqual(expect.objectContaining({ role: "assistant", tool_calls: [expect.objectContaining({ id: "lookup-first" })] }));
+    expect(JSON.parse(String(first.at(-1)?.content))[0]).toEqual(expect.objectContaining({ id: "eq-drill", keptAt: "middle of the room" }));
+    expect(steps).toEqual(["Thinking", "Looking up the Portable Power Drill"]);
+  });
+
+  it("looks up every tool a shared word could mean, and the tool of a follow-up", async () => {
+    const both = model(text("Which one: the torque wrench or the pipe wrench?"));
+    await agentAnswer("where's the wrench?", ctx(), deps(both.ask).d);
+    expect(JSON.parse(String(both.requests[0]?.messages.at(-1)?.content)).map((t: { id: string }) => t.id)).toEqual(["eq-tw", "eq-pw"]);
+    const follow = model(text("It's in good condition; the last check found nothing wrong."));
+    const history: Turn[] = [{ role: "user", text: "where is the drill" }, { role: "assistant", text: "In the middle of the room." }];
+    await agentAnswer("is it ok?", ctx({ history }), deps(follow.ask).d);
+    expect(String(follow.requests[0]?.messages.at(-1)?.content)).toContain("eq-drill");
+  });
+
+  it("looks up the tool itself when a reply states facts about one it didn't look up, and asks again", async () => {
+    const m = model(text("The drill is kept in cabinet B."), text("It's in the middle of the room."));
     const { d, log } = deps(m.ask);
-    expect(await agentAnswer("where's the drill?", ctx(), d)).toBe("It's in the middle of the room.");
-    expect(JSON.stringify(m.requests[1]?.messages.at(-1))).toContain("System check");
-    expect(log.lines.filter((l) => l.kind === "agent-reply").map((l) => l.problem)).toEqual(['names the place "cabinet B" without looking it up', null]);
+    expect(await agentAnswer("tell me something", ctx(), d)).toBe("It's in the middle of the room.");
+    expect(String(m.requests[1]?.messages.at(-1)?.content)).toContain("middle of the room");
+    expect(JSON.stringify(m.requests[1]?.messages)).not.toContain("kept in cabinet B");
+    expect(log.lines.filter((l) => l.kind === "agent-reply").map((l) => l.problem)).toEqual(["states facts about Portable Power Drill without looking them up", null]);
   });
 
   it("falls back to the inventory's own sentences when the reply still isn't grounded", async () => {
-    const m = model(calls(["tool_info", { equipmentIds: ["eq-drill"] }]), text("The drill is stored in cabinet B."), text("Still cabinet B, it is kept there."));
-    expect(await agentAnswer("where's the drill?", ctx(), deps(m.ask).d)).toBe("The Portable Power Drill is kept here: middle of the room.");
+    const m = model(text("The drill is on Shelf B, row 2."), text("Shelf B, row 2."), text("It is on Shelf B, row 2."));
+    const { d, log } = deps(m.ask);
+    expect(await agentAnswer("where's the drill?", ctx(), d)).toBe("The Portable Power Drill is kept here: middle of the room.");
+    expect(log.lines.map((l) => l.kind)).toContain("agent-fallback");
   });
 
   it("says it couldn't check when nothing was looked up and the reply isn't grounded", async () => {
-    const m = model(text("It is located on the wall."), text("It is located on the wall."));
-    expect(await agentAnswer("where's the drill?", ctx(), deps(m.ask).d)).toBe(AgentReplies.cantCheck);
+    const m = model(text("It is located on the wall."), text("It is located on the wall."), text("It is located on the wall."));
+    expect(await agentAnswer("where is it?", ctx(), deps(m.ask).d)).toBe(AgentReplies.cantCheck);
+  });
+
+  it("refuses the wrong facts the real model gave on 2026-12-12", async () => {
+    const looked = (ids: string[]) => new Set(ids);
+    // #8: not issued, but said to be issued to someone.
+    expect(checkReply("The Portable H2S Gas Detector is issued to Employee One.", ctx({ tools: [...tools, { id: "eq-gas", name: "Portable H2S Gas Detector", status: "available", holderName: null, place: "Cabinet B" }] }), looked(["eq-gas"]))?.reason).toMatch(/issued to Employee One/);
+    // #29, #33: invented shelves, with the tools looked up.
+    expect(checkReply("The drill is at Shelf B, row 2.", ctx(), looked(["eq-drill"]))?.reason).toMatch(/Shelf B/);
+    expect(checkReply("Your drill is on Shelf B, row 2.", ctx(), looked([]))?.kind).toBe("fact");
+  });
+
+  it("sends back a reply that says it saved something it didn't", async () => {
+    const m = model(text("Noted!"), calls(["remember", { fact: "Works Sundays." }]), text("Saved, I'll remember that."));
+    const { d, remembered } = deps(m.ask);
+    expect(await agentAnswer("I work on sundays", ctx(), d)).toBe("Saved, I'll remember that.");
+    expect(remembered).toEqual(["Works Sundays."]);
+  });
+
+  it("asks again in Arabic when the person chose Arabic, and sends it anyway if it still isn't", async () => {
+    const ar = { ...DefaultProfile, language: "ar" as const };
+    const m = model(text("Hello there!"), text("أهلاً! كيف أساعدك؟"));
+    expect(await agentAnswer("hi", ctx({ profile: ar }), deps(m.ask).d)).toBe("أهلاً! كيف أساعدك؟");
+    expect(String(m.requests[1]?.messages.at(-1)?.content)).toContain("Arabic");
+    const stubborn = model(text("Hello!"), text("Hello!"), text("Hello!"));
+    expect(await agentAnswer("hi", ctx({ profile: ar }), deps(stubborn.ask).d)).toBe("Hello!");
+  });
+
+  it("does not save the same fact twice in one turn", async () => {
+    const m = model(calls(["remember", { fact: "Works Sundays." }], ["remember", { fact: "works sundays" }]), text("Got it."));
+    const { d, remembered } = deps(m.ask);
+    await agentAnswer("remember I work sundays", ctx(), d);
+    expect(remembered).toEqual(["Works Sundays."]);
   });
 
   it("saves what the person asks it to remember", async () => {
@@ -185,7 +240,7 @@ describe("agentAnswer", () => {
 
   it("makes the model answer after the last round of lookups", async () => {
     const lookup = () => calls(["past_checks", {}]);
-    const m = model(...Array.from({ length: Limits.rounds }, lookup), text("Here are the latest checks."));
+    const m = model(...Array.from({ length: Limits.rounds + 2 }, lookup), text("Here are the latest checks."));
     expect(await agentAnswer("q", ctx(), deps(m.ask).d)).toBe("Here are the latest checks.");
     expect(m.requests.at(-1)?.tools).toBeUndefined();
     expect(m.requests[0]?.tools).toBeDefined();
@@ -226,7 +281,8 @@ describe("groundingProblem", () => {
   it("refuses a place, a holder or a condition it did not look up", () => {
     expect(groundingProblem("Try the middle of the room.", tools, none)).toMatch(/place/);
     expect(groundingProblem("Dana Saleh has it.", tools, none)).toMatch(/holder/);
-    expect(groundingProblem("The drill is damaged.", tools, none)).toMatch(/condition of eq-drill/);
+    expect(groundingProblem("The drill is damaged.", tools, none)).toMatch(/about Portable Power Drill/);
+    expect(groundingProblem("It is on the top shelf.", tools, none)).toMatch(/without looking/);
     expect(groundingProblem("It is stored somewhere safe.", tools, none)).toMatch(/without looking/);
   });
   it("accepts the same facts once looked up", () => {
@@ -286,5 +342,17 @@ describe("summarizeSession", () => {
     expect(await summarizeSession(session, [], { ask: model(new Error("down")).ask, log })).toBeNull();
     expect(await summarizeSession(session, [], { ask: model(text("not json")).ask, log })).toBeNull();
     expect(await summarizeSession(session, [], { ask: model(text('{"summary":"","facts":[]}')).ask, log })).toBeNull();
+  });
+});
+
+describe("toolsIn and sameFact", () => {
+  it("finds named tools and every tool a shared word could mean", () => {
+    expect(toolsIn("where's the drill?", tools).map((t) => t.id)).toEqual(["eq-drill"]);
+    expect(toolsIn("both wrenches please", tools).map((t) => t.id)).toEqual(["eq-tw", "eq-pw"]);
+    expect(toolsIn("hello there", tools)).toEqual([]);
+  });
+  it("sameFact ignores case, spaces and the full stop", () => {
+    expect(sameFact("Works Sundays.", " works  sundays")).toBe(true);
+    expect(sameFact("Works Sundays.", "Works Mondays.")).toBe(false);
   });
 });

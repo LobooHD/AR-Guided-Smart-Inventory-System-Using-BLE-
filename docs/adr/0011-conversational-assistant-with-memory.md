@@ -24,10 +24,17 @@ against what the functions returned in that same turn before it is sent.**
 - **Functions (read-only, plus memory):** `tool_info` (place, issued to whom, condition, latest
   check), `past_checks`, `remember`, `forget`. Up to four rounds of calls, then it must answer.
   It still can't issue, return, order or edit anything.
-- **Grounding check (`groundingProblem`, `ai/service/src/agent.ts`):** a reply that names a place,
-  a holder or a tool's condition the functions did not return this turn, or says where something
-  is without a lookup, is sent back once with a correction; if it is still wrong, the reply is the
-  template sentence from ADR 0010 for the tools looked up (or "I couldn't check that").
+- **Lookups in code first:** a question that names a tool, or follows a message that did ("is it
+  ok?"), gets that tool looked up by code before the model answers, and the result is handed to
+  it as a `tool_info` result. A shared word ("the wrench") looks up every tool it could mean.
+- **Grounding check (`checkReply`, `ai/service/src/agent.ts`):** a reply may say where a tool is,
+  who has it, its condition or its checks only for tools looked up in this turn, and only with
+  the places and people those lookups returned. Place codes ("Shelf B", "row 2") must appear in
+  a looked-up place; "issued to <name>" must match a looked-up holder. When the reply talks about
+  a tool it didn't look up, code looks it up and asks again without the bad draft; otherwise it
+  is sent back with a correction. After two tries the reply is the template sentence from ADR 0010
+  for the tools looked up (or "I couldn't check that"). The same check sends back "noted" without
+  a `remember` call and a reply in the wrong language (those are sent anyway after two tries).
 - **Short-term memory:** the last 20 messages of the chat go with each question.
 - **Long-term memory, per person:** facts (`aiMemory/{uid}/facts`), saved when the person asks or
   tells something lasting, or picked by the model when a conversation ends; and a summary of each
@@ -47,10 +54,12 @@ against what the functions returned in that same turn before it is sent.**
 
 - Answers read like a person and use what it knows about the technician; tool facts are still
   only what the database says, now checked in code instead of written by code.
-- The check catches named places, holders and conditions of other tools, and location claims
-  without a lookup. It does not catch an invented place that isn't any known place name, said
-  without the words it looks for ("kept", "located", "stored", "you'll find it"). **UNVERIFIED**
-  how often the real model does that; the real-model test on the PC will count it.
+- First real-model test (19c2e9b, 12 December, emulators, 40 messages): 5 replies had a wrong
+  place or holder, all answered from the chat history without a lookup ("Shelf B, row 2", "issued
+  to Employee One"); the first check only looked for "kept/located/stored" wording. The code-side
+  lookups and the stricter check above were added for that. The check still can't catch an
+  invented place written with none of the words or codes it looks for; **UNVERIFIED** how often
+  the model does that after the change.
 - A tool question now takes two model calls (lookup, then answer) instead of one, and the answer
   is longer text. **UNVERIFIED** latency on the 5090; to be measured with the tuning results.
   The fixed part of the prompt comes first so llama-server can reuse its cache.

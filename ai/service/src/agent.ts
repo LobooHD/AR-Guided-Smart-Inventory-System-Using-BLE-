@@ -137,6 +137,8 @@ export function systemPrompt(ctx: AgentContext): string {
     "- You cannot issue, return, order or edit tools, or change a condition. Say how to do it in the app or the dashboard instead.",
     "- An AI check is a first look: \"good\" means it saw nothing wrong; \"attention\" means a technician should look; a technician's note overrides it.",
     "- For general questions (how to use, maintain or store a tool safely, workshop practice) answer from your own knowledge.",
+    "- Your earlier replies in this chat may be out of date or wrong. Never repeat a place, holder, condition or check from them; use the lookup results of this turn.",
+    "- Never invent shelf, row or cabinet names; the only places are the ones tool_info returns.",
     "",
     "Memory:",
     "- When memory is on and the user tells you something lasting about themselves, their work or their preferences, or asks you to remember something, call remember with one short sentence. Never store passwords, codes or other secrets. If they ask you to forget something, call forget.",
@@ -199,30 +201,38 @@ function args(call: ToolCall): Record<string, unknown> {
   }
 }
 
-/** What happened in one turn: which tools' facts the model was given. */
-type Turnstate = { looked: Set<string>; remembered: number };
+/** What happened in one turn: which tools' facts the model was given, and what it saved. */
+type Turnstate = { looked: Set<string>; remembered: number; rememberCalls: number; saved: Set<string> };
+
+/** A fact compared the way a person would: case, spaces and the final full stop don't matter. */
+export function sameFact(a: string, b: string): boolean {
+  const norm = (t: string) => t.toLowerCase().replace(/\s+/g, " ").replace(/[.!؟?\s]+$/u, "").trim();
+  return norm(a) === norm(b);
+}
+
+async function lookUp(ids: readonly string[], ctx: AgentContext, deps: AgentDeps, state: Turnstate): Promise<unknown> {
+  const found = [...new Set(ids)].slice(0, Limits.toolsPerLookup).map((id) => ctx.tools.find((t) => t.id === id)).filter((t): t is ToolRecord => t !== undefined);
+  if (found.length === 0) return { error: "No tool with that id. Use an id from the list." };
+  deps.activity?.(`Looking up the ${found.map((t) => t.name).join(", ")}`);
+  const latest = await Promise.all(found.map((t) => deps.checks(t.id, 1).catch((): CheckRecord[] | null => null)));
+  for (const t of found) state.looked.add(t.id);
+  return found.map((t, i) => ({
+    id: t.id,
+    name: t.name,
+    ...(t.category ? { category: t.category } : {}),
+    keptAt: t.place ?? "no place set yet",
+    status: t.status === "issued" ? `issued to ${t.holderName ?? "someone"}` : "available, nobody has it",
+    ...(t.condition ? { condition: t.condition } : {}),
+    latestCheck: latest[i] === null ? "could not be read right now" : latest[i]?.[0] ? checkFacts(latest[i][0], ctx.tools, ctx.timeZone) : "never checked",
+  }));
+}
 
 async function run(call: ToolCall, ctx: AgentContext, deps: AgentDeps, state: Turnstate): Promise<unknown> {
   const a = args(call);
   const tool = (id: unknown) => ctx.tools.find((t) => t.id === id);
   switch (call.name) {
-    case "tool_info": {
-      const ids = Array.isArray(a.equipmentIds) ? [...new Set(a.equipmentIds)].slice(0, Limits.toolsPerLookup) : [];
-      const found = ids.map(tool).filter((t): t is ToolRecord => t !== undefined);
-      if (found.length === 0) return { error: "No tool with that id. Use an id from the list." };
-      deps.activity?.(`Looking up the ${found.map((t) => t.name).join(", ")}`);
-      const latest = await Promise.all(found.map((t) => deps.checks(t.id, 1).catch((): CheckRecord[] | null => null)));
-      for (const t of found) state.looked.add(t.id);
-      return found.map((t, i) => ({
-        id: t.id,
-        name: t.name,
-        ...(t.category ? { category: t.category } : {}),
-        keptAt: t.place ?? "no place set yet",
-        status: t.status === "issued" ? `issued to ${t.holderName ?? "someone"}` : "available",
-        ...(t.condition ? { condition: t.condition } : {}),
-        latestCheck: latest[i] === null ? "could not be read right now" : latest[i]?.[0] ? checkFacts(latest[i][0], ctx.tools, ctx.timeZone) : "never checked",
-      }));
-    }
+    case "tool_info":
+      return lookUp(Array.isArray(a.equipmentIds) ? a.equipmentIds.filter((x): x is string => typeof x === "string") : [], ctx, deps, state);
     case "past_checks": {
       const one = a.equipmentId === undefined ? null : tool(a.equipmentId);
       if (one === undefined) return { error: "No tool with that id. Use an id from the list." };
@@ -234,13 +244,17 @@ async function run(call: ToolCall, ctx: AgentContext, deps: AgentDeps, state: Tu
       return checks.length > 0 ? checks.map((c) => checkFacts(c, ctx.tools, ctx.timeZone)) : "no checks yet";
     }
     case "remember": {
+      state.rememberCalls++;
       if (!ctx.profile.memoryOn) return { saved: false, reason: "memory is off" };
       const fact = typeof a.fact === "string" ? a.fact.trim() : "";
       if (!canRemember(fact)) return { saved: false, reason: "empty, too long, or looks like a secret" };
-      if (ctx.facts.some((f) => f.text.toLowerCase() === fact.toLowerCase())) return { saved: true, note: "already remembered" };
+      if (ctx.facts.some((f) => sameFact(f.text, fact)) || [...state.saved].some((f) => sameFact(f, fact))) return { saved: true, note: "already remembered" };
       deps.activity?.("Saving that to memory");
       const id = await deps.remember(fact).catch(() => null);
-      if (id) state.remembered++;
+      if (id) {
+        state.remembered++;
+        state.saved.add(fact);
+      }
       return id ? { saved: true } : { saved: false, reason: "could not save" };
     }
     case "forget": {
@@ -254,45 +268,97 @@ async function run(call: ToolCall, ctx: AgentContext, deps: AgentDeps, state: Tu
 }
 
 /** Words in tool names that say nothing about one tool in particular. */
-const CommonWords = new Set(["tool", "tools", "portable", "power", "field", "with", "from", "small", "large", "heavy", "digital", "inch", "electric", "hand", "meter"]);
+const CommonWords = new Set(["tool", "tools", "portable", "power", "field", "with", "from", "small", "large", "heavy", "digital", "inch", "electric", "hand", "meter", "drive"]);
 
 function mentions(lower: string, phrase: string | null | undefined): boolean {
   const p = phrase?.trim().toLowerCase();
   return !!p && p.length >= 3 && lower.includes(p);
 }
 
-/** Whether the text names the tool: its full name, or a telling word of it ("drill"). */
-function namesTool(lower: string, tool: ToolRecord, all: readonly ToolRecord[]): boolean {
-  if (mentions(lower, tool.name)) return true;
-  const words = (tool.name.toLowerCase().match(/[a-z]{4,}/g) ?? []).filter((w) => !CommonWords.has(w));
-  // A word shared by several tools ("wrench") names none of them in particular.
-  const telling = words.filter((w) => all.filter((t) => t.name.toLowerCase().includes(w)).length === 1);
-  return telling.some((w) => new RegExp(`\\b${w}(e?s)?\\b`).test(lower));
+function distinctWords(tool: ToolRecord): string[] {
+  return (tool.name.toLowerCase().match(/[a-z]{4,}/g) ?? []).filter((w) => !CommonWords.has(w));
 }
 
-const LocationClaim = /\b(is|are|it's|they're|was)\s+(kept|located|stored|placed)\b|\byou(?:'ll| will| can) find (it|them)\b/i;
-const ConditionClaim = /\b(damaged|broken|needs? (a )?repair|in good (condition|shape)|was checked|last check(ed)?)\b/i;
+const hasWord = (lower: string, w: string) => new RegExp(`\\b${w}(e?s)?\\b`).test(lower);
+
+/** Whether the text names the tool: its full name, or a word only that tool has ("drill"). */
+function namesTool(lower: string, tool: ToolRecord, all: readonly ToolRecord[]): boolean {
+  if (mentions(lower, tool.name)) return true;
+  // A word shared by several tools ("wrench") names none of them in particular.
+  const telling = distinctWords(tool).filter((w) => all.filter((t) => t.name.toLowerCase().includes(w)).length === 1);
+  return telling.some((w) => hasWord(lower, w));
+}
 
 /**
- * Why a reply can't be sent as it is, or null when it is fine. A reply may state where a tool is
- * kept, who has it or its condition only for tools the functions returned in this turn.
+ * The tools a text is about: the ones it names, and every tool a shared word could mean
+ * ("the wrench" means both wrenches). Used to look them up before the model answers.
  */
-export function groundingProblem(text: string, tools: readonly ToolRecord[], looked: ReadonlySet<string>): string | null {
+export function toolsIn(text: string, tools: readonly ToolRecord[]): ToolRecord[] {
+  const lower = text.toLowerCase();
+  return tools.filter((t) => namesTool(lower, t, tools) || distinctWords(t).some((w) => hasWord(lower, w))).slice(0, Limits.toolsPerLookup);
+}
+
+/** "Shelf B", "row 2", "Cabinet 3": a place code. The letter or number is case sensitive on purpose. */
+const PlaceCode = /\b([Ss]helf|[Ss]helves|[Cc]abinet|[Dd]rawer|[Rr]ack|[Bb]in|[Ll]ocker|[Rr]ow|[Bb]ay|[Aa]isle|[Ss]ection|[Zz]one|[Ll]evel|[Cc]upboard|[Bb]ox)\s+(?:no\.?\s*)?([A-Z]|\d+)\b/g;
+const LocationClaim = /\b(kept|located|stored|placed|sits|lives|find (it|them)|(is|are|it's|they're|was)\s+(at|on|in|inside|under|by|near|next to)\s+(the\s+)?(shelf|shelves|cabinet|drawer|rack|bin|locker|cupboard|wall|corner|bench|table|middle|room|storage|tool ?box|area|back|front|top|bottom)|on (the )?(shelf|rack|wall|bench)|in (the )?(cabinet|drawer|corner|locker|cupboard))\b/i;
+const HolderClaim = /\b(issued to|checked out|borrowed|in use by|is with|has (it|them|the)|nobody has|no one has|not issued|is available|are available|isn't issued|is free)\b/i;
+const IssuedTo = /\bissued to ([A-Z][\w'-]+(?: [A-Z][\w'-]+)?)/g;
+const ConditionClaim = /\b(damaged|broken|needs? (a )?repair|good (condition|shape)|condition|checked|last check|inspected|inspection|verdict|looks fine)\b/i;
+
+export type ReplyIssue = { reason: string; kind: "fact" | "memory" | "language"; lookUp: string[] };
+
+/**
+ * Why a reply can't be sent as it is, or null when it is fine. A reply may say where a tool is
+ * kept, who has it, its condition or its checks only for tools looked up in this turn, and only
+ * with the places and people those lookups returned. lookUp: tools to look up before asking again.
+ */
+export function checkReply(text: string, ctx: Pick<AgentContext, "tools" | "profile">, looked: ReadonlySet<string>, rememberCalls = 0): ReplyIssue | null {
+  const { tools } = ctx;
   const lower = text.toLowerCase();
   const seen = tools.filter((t) => looked.has(t.id));
-  const seenPlaces = new Set(seen.map((t) => t.place?.toLowerCase()).filter(Boolean));
-  const seenHolders = new Set(seen.filter((t) => t.status === "issued").map((t) => t.holderName?.toLowerCase()).filter(Boolean));
+  const seenPlaces = seen.map((t) => t.place?.toLowerCase()).filter((p): p is string => !!p);
+  const seenHolders = seen.filter((t) => t.status === "issued").map((t) => (t.holderName ?? "").toLowerCase()).filter(Boolean);
+  const fact = (reason: string, lookUp: string[] = []): ReplyIssue => ({ reason, kind: "fact", lookUp });
+
+  const claims = LocationClaim.test(text) || HolderClaim.test(text) || ConditionClaim.test(text) || PlaceCode.test(text);
+  PlaceCode.lastIndex = 0;
+  const unlooked = tools.filter((t) => !looked.has(t.id) && namesTool(lower, t, tools));
+  if (claims && unlooked.length > 0) return fact(`states facts about ${unlooked.map((t) => t.name).join(", ")} without looking them up`, unlooked.map((t) => t.id));
   for (const t of tools) {
     if (looked.has(t.id)) continue;
-    if (t.place && mentions(lower, t.place) && !seenPlaces.has(t.place.toLowerCase())) return `names the place "${t.place}" without looking it up`;
-    if (t.status === "issued" && mentions(lower, t.holderName) && !seenHolders.has(t.holderName?.toLowerCase())) return `names the holder of ${t.id} without looking it up`;
-    if (namesTool(lower, t, tools) && ConditionClaim.test(text)) return `states the condition of ${t.id} without looking it up`;
+    if (t.place && mentions(lower, t.place) && !seenPlaces.includes(t.place.toLowerCase())) return fact(`names the place "${t.place}" without looking it up`, [t.id]);
+    if (t.status === "issued" && mentions(lower, t.holderName) && !seenHolders.includes((t.holderName ?? "").toLowerCase())) return fact(`names the holder of ${t.name} without looking it up`, [t.id]);
   }
-  if (LocationClaim.test(text)) {
-    if (seen.length === 0) return "states a place without looking it up";
-    if (![...seenPlaces].some((p) => p && lower.includes(p)) && seen.some((t) => t.place)) return "states a place that is not the one looked up";
+  for (const m of text.matchAll(PlaceCode)) {
+    if (!seenPlaces.some((p) => p.includes(m[0].toLowerCase()))) return fact(`names "${m[0]}", which is not a place any lookup returned`);
   }
+  for (const m of text.matchAll(IssuedTo)) {
+    const name = (m[1] ?? "").toLowerCase();
+    if (!seenHolders.some((h) => h.startsWith(name) || name.startsWith(h))) return fact(`says a tool is issued to ${m[1]}, which no lookup returned`);
+  }
+  if ((LocationClaim.test(text) || HolderClaim.test(text) || ConditionClaim.test(text)) && seen.length === 0) {
+    // "Is it ok?" with no tool named: the answer needs the tool looked up first.
+    if (LocationClaim.test(text) || HolderClaim.test(text)) return fact("states a place or holder without looking anything up");
+    if (/\b(it|its|it's|this|that|the tool)\b/i.test(text) && ConditionClaim.test(text) && /\b(is|was|looks|has been)\b/i.test(text) && !/\bif\b/i.test(text)) {
+      return fact("states a condition or check without looking anything up");
+    }
+  }
+  if (LocationClaim.test(text) && seen.some((t) => t.place) && !seenPlaces.some((p) => lower.includes(p))) return fact("states a place that is not the one looked up");
+
+  if (ctx.profile.memoryOn && rememberCalls === 0 && /\b(noted|i'll remember|i will remember|i've saved|i saved|saved that|i'll keep (that|it) in mind|i've remembered|remembered that|added (that|it) to (my )?memory)\b/i.test(text)) {
+    return { reason: "says it saved something without calling remember", kind: "memory", lookUp: [] };
+  }
+  const arabic = (text.match(/[؀-ۿ]/g) ?? []).length;
+  const letters = (text.match(/[A-Za-z؀-ۿ]/g) ?? []).length || 1;
+  if (ctx.profile.language === "ar" && arabic / letters < 0.5) return { reason: "is not in Arabic, but the user chose Arabic", kind: "language", lookUp: [] };
+  if (ctx.profile.language === "en" && arabic / letters > 0.3) return { reason: "is not in English, but the user chose English", kind: "language", lookUp: [] };
   return null;
+}
+
+/** The reason a reply states a tool fact it did not look up, or null. */
+export function groundingProblem(text: string, tools: readonly ToolRecord[], looked: ReadonlySet<string>): string | null {
+  const issue = checkReply(text, { tools, profile: DefaultProfile }, looked, 1);
+  return issue?.kind === "fact" ? issue.reason : null;
 }
 
 /** The model's text without hidden thinking, cut to what a message may hold. */
@@ -304,6 +370,9 @@ export function cleanReply(raw: string): string {
   return `${end > Limits.replyChars / 2 ? cut.slice(0, end + 1) : cut}…`;
 }
 
+/** How many times a reply may be sent back before the fallback. */
+const MaxCorrections = 2;
+
 export async function agentAnswer(question: string, ctx: AgentContext, deps: AgentDeps): Promise<string> {
   if (ctx.tools.length === 0) return Replies.noTools;
   const messages: Message[] = [
@@ -313,13 +382,29 @@ export async function agentAnswer(question: string, ctx: AgentContext, deps: Age
   ];
   const functions = functionsFor(ctx);
   const maxTokens = Length[ctx.profile.length].tokens;
-  const state: Turnstate = { looked: new Set(), remembered: 0 };
-  let corrected = false;
+  const state: Turnstate = { looked: new Set(), remembered: 0, rememberCalls: 0, saved: new Set() };
+  let corrections = 0;
   let calls = 0;
+  let lastText = "";
+  let lastIssue: ReplyIssue | null = null;
   deps.activity?.("Thinking");
 
-  for (let round = 0; round <= Limits.rounds; round++) {
-    const last = round === Limits.rounds;
+  /** Looks tools up in code and hands the results to the model as if it had asked. */
+  const lookUpFor = async (ids: string[], tag: string) => {
+    const id = `lookup-${tag}`;
+    messages.push({ role: "assistant", content: null, tool_calls: [{ id, type: "function", function: { name: "tool_info", arguments: JSON.stringify({ equipmentIds: ids }) } }] });
+    messages.push({ role: "tool", tool_call_id: id, content: JSON.stringify(await lookUp(ids, ctx, deps, state).catch((error: unknown) => ({ error: `failed: ${String(error)}` }))) });
+  };
+
+  // A question that names a tool, or follows one that did ("is it ok?"), gets that tool looked
+  // up before the model says anything, so it never has to answer from memory.
+  const named = toolsIn(question, ctx.tools);
+  const recent = ctx.history.slice(-2).map((t) => t.text).join("\n");
+  const ahead = named.length > 0 ? named : toolsIn(recent, ctx.tools);
+  if (ahead.length > 0) await lookUpFor(ahead.map((t) => t.id), "first");
+
+  for (let round = 0; round <= Limits.rounds + MaxCorrections; round++) {
+    const last = round === Limits.rounds + MaxCorrections;
     let answer: ChatAnswer;
     try {
       answer = await deps.ask({ messages, ...(last ? {} : { tools: functions }), maxTokens });
@@ -338,20 +423,30 @@ export async function agentAnswer(question: string, ctx: AgentContext, deps: Age
       continue;
     }
     const text = cleanReply(answer.text);
-    const problem = text === "" ? "empty reply" : groundingProblem(text, ctx.tools, state.looked);
-    deps.log.event("agent-reply", { round, calls, looked: [...state.looked], remembered: state.remembered, problem, ms: Math.round(answer.ms), chars: text.length });
-    if (!problem) return text;
-    if (!corrected && !last) {
-      corrected = true;
-      messages.push({ role: "assistant", content: answer.text });
-      messages.push({ role: "user", content: `(System check, not from the user: your reply ${problem}. Call tool_info for every tool you state a fact about, then answer the user's last message again. Do not mention this check.)` });
+    const issue: ReplyIssue | null = text === "" ? { reason: "is empty", kind: "fact", lookUp: [] } : checkReply(text, ctx, state.looked, state.rememberCalls);
+    deps.log.event("agent-reply", { round, calls, looked: [...state.looked], remembered: state.remembered, problem: issue?.reason ?? null, ms: Math.round(answer.ms), chars: text.length });
+    if (!issue) return text;
+    lastText = text;
+    lastIssue = issue;
+    if (corrections >= MaxCorrections || last) break;
+    corrections++;
+    const missing = issue.lookUp.filter((id) => !state.looked.has(id));
+    if (missing.length > 0) {
+      // The facts it needed, looked up in code; the draft is dropped so it can't anchor on it.
+      await lookUpFor(missing, `fix-${corrections}`);
       continue;
     }
-    break;
+    const fix =
+      issue.kind === "memory" ? "Call remember with the fact first, then answer."
+        : issue.kind === "language" ? `Write the whole reply in ${ctx.profile.language === "ar" ? "Arabic" : "English"}.`
+          : "Use only the places, people, conditions and checks in the lookup results above; if you need another tool's facts, call tool_info.";
+    messages.push({ role: "user", content: `(System check, not from the user: your draft ${issue.reason}. ${fix} Then answer my last message again. Do not mention this check.)` });
   }
+  // A reply that is only in the wrong language or skipped memory is still true: send it.
+  if (lastIssue && lastIssue.kind !== "fact" && lastText) return lastText;
   // Still not grounded: say only what the inventory says about the tools that were looked up.
   const seen = ctx.tools.filter((t) => state.looked.has(t.id));
-  deps.log.event("agent-fallback", { looked: seen.map((t) => t.id) });
+  deps.log.event("agent-fallback", { looked: seen.map((t) => t.id), problem: lastIssue?.reason ?? null });
   return seen.length > 0 ? seen.map((t) => sentenceFor(t)).join("\n") : AgentReplies.cantCheck;
 }
 
@@ -408,12 +503,13 @@ export async function summarizeSession(session: readonly Turn[], known: readonly
     const parsed = JSON.parse(cleanReply(answer.text)) as { summary?: unknown; facts?: unknown };
     const summary = typeof parsed.summary === "string" ? parsed.summary.trim().slice(0, Limits.episodeChars) : "";
     if (!summary) return null;
-    const have = new Set(known.map((f) => f.text.toLowerCase()));
-    const facts = (Array.isArray(parsed.facts) ? parsed.facts : [])
-      .filter((f): f is string => typeof f === "string")
-      .map((f) => f.trim())
-      .filter((f) => canRemember(f) && !have.has(f.toLowerCase()))
-      .slice(0, Limits.factsPerSession);
+    const facts: string[] = [];
+    for (const f of Array.isArray(parsed.facts) ? parsed.facts : []) {
+      if (typeof f !== "string" || !canRemember(f.trim())) continue;
+      if ([...known.map((k) => k.text), ...facts].some((k) => sameFact(k, f))) continue;
+      facts.push(f.trim());
+    }
+    facts.splice(Limits.factsPerSession);
     return { summary, facts };
   } catch {
     deps.log.event("summary-error", { error: "not JSON" });

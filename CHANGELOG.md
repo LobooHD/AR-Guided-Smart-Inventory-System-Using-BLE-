@@ -28,7 +28,12 @@ on a tool's page the beacon's signal finishes the last metre.
   assistant"). The chat shows what it is doing ("Looking up the Portable Power Drill").
   New rules for `aiProfiles`, `aiMemory` and `aiChats/{uid}/live`, one index on `aiInspections`.
   `GP_AI_CHAT_MODE=strict` keeps the old behaviour. 115 service tests, 168 dashboard tests,
-  memory rules tests; emulator run with a stand-in model passed. Not yet run with the real model.
+  memory rules tests; emulator run with a stand-in model passed. The first real-model test (40
+  messages) gave 5 wrong places or holders from the chat history, so it was not switched on; now a
+  named tool (or the tool of a follow-up) is looked up in code before the model answers, place
+  codes and "issued to" names must match what was looked up, a reply about a tool it didn't look
+  up gets that tool looked up and is asked again, and "noted" without saving, the wrong language
+  and duplicate facts are caught (123 service tests). Not yet rerun with the real model.
 - AI assistant: a tool with no reference photo on the dashboard can use one kept on the PC
   (`ai/service/references/<tool id>.jpg`, git-ignored), so the drill check works without setup.
   A dashboard photo always wins (75 service tests).

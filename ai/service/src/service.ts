@@ -145,7 +145,9 @@ export function createService(deps: ServiceDeps) {
   /** Summarises a finished conversation into an episode, and saves the facts it found. */
   async function keep(uid: string, id: string, session: Turn[], known: Fact[]): Promise<void> {
     try {
-      const summary = await summarizeSession(session, known, { ask: deps.ask, log: deps.log });
+      // Read the memory again: facts saved during that conversation must not be saved twice.
+      const now = deps.store.memory ? await deps.store.memory(uid).then((m) => m.facts).catch(() => known) : known;
+      const summary = await summarizeSession(session, now, { ask: deps.ask, log: deps.log });
       if (!summary || !deps.store.addEpisode) return;
       const from = session[0]?.at ?? deps.now();
       const to = session.at(-1)?.at ?? from;
