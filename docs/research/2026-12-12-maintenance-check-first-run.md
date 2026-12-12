@@ -39,3 +39,16 @@ instructions and note box, with no console errors.
 - **Easy test:** the reference and all test photos come from the same session, desk and camera. Phone
   photos in other places, with a phone reference photo, are the real test.
 - Emulators only; the phone screen has not been built or tried yet.
+
+## First phone checks on the real project (same day, 13:49 to 13:51 Riyadh time)
+
+Phone app a885776 on Salem's S23, assistant at 8e4d158 with the drill's reference photo kept on the
+PC (a phone photo, drill flat, bit in). Labels read back from the database by the PC session:
+
+| Photo | Label | What the assistant saw |
+|---|---|---|
+| Drill flat on a wooden table, no bit, dim light | Needs a look | "The drill bit is missing from the chuck" |
+| Drill in hand, bit in, no tape | Looks good | (nothing) |
+| Drill in hand, bit in, green tape near the front | Needs a look | "A piece of green tape is wrapped around the black chuck of the drill" (the tape was on the collar behind the chuck) |
+
+About 2 s each. Three photos only, but with backgrounds, hand-holding and light unlike the reference.
