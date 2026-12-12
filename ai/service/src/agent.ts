@@ -456,6 +456,17 @@ export function safeSentences(text: string, ctx: Pick<AgentContext, "tools" | "p
   return joined.length >= 20 && checkReply(joined, ctx, looked, 1, 1)?.kind !== "fact" ? joined : null;
 }
 
+/** Fixed help lines of the old strict mode ("Ask me, for example, \"Where is the torque wrench?\""). */
+const CannedReplies = new Set<string>([...Object.values(Replies), ...Object.values(AgentReplies)]);
+
+/**
+ * The chat history without the old fixed help lines: a model shown "Where is the torque wrench?"
+ * a dozen times drags that tool into a plain "hi" (first live message, 2026-12-12).
+ */
+export function usefulHistory(history: readonly Turn[]): Turn[] {
+  return history.filter((t) => !(t.role === "assistant" && CannedReplies.has(t.text.trim())));
+}
+
 /** How many times a reply may be sent back before the fallback. */
 const MaxCorrections = 2;
 
@@ -463,7 +474,7 @@ export async function agentAnswer(question: string, ctx: AgentContext, deps: Age
   if (ctx.tools.length === 0) return Replies.noTools;
   const messages: Message[] = [
     { role: "system", content: systemPrompt(ctx) },
-    ...ctx.history.slice(-Limits.chatTurns).map((t): Message => (t.role === "user" ? { role: "user", content: t.text } : { role: "assistant", content: t.text })),
+    ...usefulHistory(ctx.history).slice(-Limits.chatTurns).map((t): Message => (t.role === "user" ? { role: "user", content: t.text } : { role: "assistant", content: t.text })),
     { role: "user", content: question },
   ];
   const functions = functionsFor(ctx);

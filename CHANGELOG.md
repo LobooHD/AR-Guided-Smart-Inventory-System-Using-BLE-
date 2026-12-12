@@ -42,7 +42,9 @@ on a tool's page the beacon's signal finishes the last metre.
   "thanks"/"bye", "no, it's on Shelf A" allowed for a place the user asked about, a full tool name
   looks up only that tool, summaries keep no places or conditions; then a made-up technician's
   note is sent back, how-to questions and memory requests get no tool facts ahead, the set name is
-  enforced, and near-duplicate facts are merged (138 service tests).
+  enforced, and near-duplicate facts are merged (138 service tests). After the first live message
+  (a greeting that pulled in the torque wrench), the old strict-mode help lines are left out of the
+  history the model sees (139).
   Notes: docs/research/2026-12-12-conversational-assistant-*-run.md.
 - AI assistant: a tool with no reference photo on the dashboard can use one kept on the PC
   (`ai/service/references/<tool id>.jpg`, git-ignored), so the drill check works without setup.

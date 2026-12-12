@@ -464,3 +464,19 @@ describe("fourth real-model run fixes (2026-12-12)", () => {
     expect(checkReply("I'm Nour!", named, new Set(), 0, 0, "what's your name?")).toBeNull();
   });
 });
+
+describe("usefulHistory", () => {
+  it("drops the old fixed help lines so a greeting doesn't pull in a tool", async () => {
+    const history: Turn[] = [
+      { role: "user", text: "hello" },
+      { role: "assistant", text: Replies.notUnderstood },
+      { role: "user", text: "where is the drill" },
+      { role: "assistant", text: "The Portable Power Drill is kept here: middle of the room." },
+    ];
+    const { usefulHistory } = await import("./agent.ts");
+    expect(usefulHistory(history).map((t) => t.text)).toEqual(["hello", "where is the drill", "The Portable Power Drill is kept here: middle of the room."]);
+    const m = model(text("Hi!"));
+    await agentAnswer("hi", ctx({ history }), deps(m.ask).d);
+    expect(JSON.stringify(m.requests[0]?.messages)).not.toContain("torque wrench");
+  });
+});
