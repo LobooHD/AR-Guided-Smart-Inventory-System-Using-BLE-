@@ -16,6 +16,10 @@ on a tool's page the beacon's signal finishes the last metre.
 (supersedes ADR 0002).
 
 ### Added
+- Maintenance checks, database part (the HoD's workflow, relayed by Salem 2026-12-12): rules and
+  tests for `aiReferences` (a tool's good-condition photo and maintenance instructions) and
+  `aiInspections` (a person's photo, the assistant's label good / attention / unsure, the
+  technician's note). The label never changes a tool's condition and checks cannot be deleted.
 - Research note `docs/research/2026-12-12-drill-detector-v1.md`: first drill detector (YOLO26n).
   In places it never saw it finds 72 of 92 drills at confidence 0.25, all misses in one cluttered
   place; no false box on no-drill photos; 5 ms per image on the PC. Not yet exported for the phone.

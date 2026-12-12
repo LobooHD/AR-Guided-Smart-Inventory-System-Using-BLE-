@@ -151,6 +151,39 @@ of the tool's `locationId` place and never reads `toolPositions` or `rooms`.
 
 Any active user reads it. Nobody else writes it, and nobody deletes it.
 
+### `aiReferences/{equipmentId}`
+
+What a tool looks like in good condition and what to do when it is not. One document per tool,
+with the tool's id. Technicians and admins write it; every active person and the assistant read it.
+
+| Field | Type | Notes |
+|---|---|---|
+| `photo` | bytes | JPEG of the tool in good condition, at most 700 KB |
+| `instructions` | string | maintenance instructions shown with a check, up to 1000 characters |
+| `updatedBy`, `updatedByName` | string | who set it |
+| `updatedAt` | timestamp | server time of the write |
+
+### `aiInspections/{inspectionId}`
+
+One maintenance check of one tool. Three writers, each writing only its own part. Nothing here
+changes the tool's `condition`; a technician does that as before. Checks are never deleted.
+
+| Field | Type | Written by | Notes |
+|---|---|---|---|
+| `equipmentId` | string | the person | must be a real tool |
+| `photo` | bytes | the person | JPEG, at most 700 KB |
+| `requestedBy`, `requestedByName` | string | the person | |
+| `createdAt` | timestamp | the person | server time |
+| `state` | string | all | `pending`, then `checked`, then `reviewed` |
+| `verdict` | string | the assistant | `good`, `attention` (a technician should look) or `unsure` |
+| `aiSaw` | string | the assistant | what the model said it saw, up to 500 characters; often wrong in detail |
+| `model` | string | the assistant | model name |
+| `checkedAt` | timestamp | the assistant | server time |
+| `note` | string | a technician | the note that stands, up to 500 characters, editable |
+| `reviewedBy`, `reviewedByName`, `reviewedAt` | | a technician | |
+
+Read by the person who asked, technicians, admins and the assistant.
+
 ### `aiChats/{uid}/messages/{messageId}`
 
 One private chat per person. Only that person and the assistant read it; admins do not.
