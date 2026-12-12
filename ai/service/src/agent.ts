@@ -292,7 +292,14 @@ function visibleNotes(checks: readonly CheckRecord[], ctx: AgentContext): string
 }
 
 /** A fact compared the way a person would: case, spaces and the final full stop don't matter. */
-export function sameFact(a: string, b: string): boolean {
+export function sameFact(rawA: string, rawB: string, selfNames: readonly (string | undefined)[] = []): boolean {
+  // "The Field Technician is on the morning shift" = "The user is on the morning shift" when the
+  // Field Technician is the person (run 12): the person's own names are no subject of their own.
+  const self = ["the user", "user", ...selfNames.filter((n): n is string => !!n && n.trim().length > 1).map((n) => n.trim()), ...selfNames.filter((n): n is string => !!n && n.trim().length > 1).map((n) => `the ${n.trim()}`)]
+    .sort((x, y) => y.length - x.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const lead = new RegExp(`^(${self.join("|")})(?='s|\\s)`, "i");
+  const a = rawA.trim().replace(lead, "The user");
+  const b = rawB.trim().replace(lead, "The user");
   const norm = (t: string) => t.toLowerCase().replace(/\s+/g, " ").replace(/[.!؟?\s]+$/u, "").trim();
   if (norm(a) === norm(b)) return true;
   // "does not use X" is not "does use X"; "Ahmed Hassan" is not "Omar Hassan"; 3 is not 4.
@@ -319,11 +326,13 @@ async function lookUp(ids: readonly string[], ctx: AgentContext, deps: AgentDeps
   const found = [...new Set(ids)].slice(0, Limits.toolsPerLookup).map((id) => ctx.tools.find((t) => t.id === id)).filter((t): t is ToolRecord => t !== undefined);
   if (found.length === 0) return { error: "No tool with that id. Use an id from the list." };
   deps.activity?.(`Looking up the ${found.map((t) => t.name).join(", ")}`);
-  const latest = await Promise.all(found.map((t) => deps.checks(t.id, 1).catch((): CheckRecord[] | null => null)));
+  // The latest three: the model is shown the newest, and an earlier one it knows from the chat
+  // ("the check before that flagged the bit") can still be checked (run 12, #28).
+  const latest = await Promise.all(found.map((t) => deps.checks(t.id, 3).catch((): CheckRecord[] | null => null)));
   found.forEach((t, i) => {
     state.looked.add(t.id);
     const l = latest[i];
-    if (l && !state.checks.has(t.id)) state.checks.set(t.id, [...l]);
+    if (l && (state.checks.get(t.id)?.length ?? 0) < l.length) state.checks.set(t.id, [...l]);
   });
   const shown = visibleNotes(latest.flatMap((l) => (l?.[0] ? [l[0]] : [])), ctx);
   state.notes += shown.length;
@@ -357,7 +366,7 @@ async function overview(ctx: AgentContext, deps: AgentDeps, state: Turnstate): P
   const damaged = tools.filter((t) => t.condition === "damaged").map((t) => ({ id: t.id, name: t.name, keptAt: t.place ?? "no place set yet" }));
   if (!staff) {
     const mine = ctx.asker?.name ? tools.filter((t) => t.status === "issued" && t.holderName === ctx.asker?.name).map((t) => t.name) : [];
-    return { damagedTools: damaged.length > 0 ? damaged : "none", yourTools: mine.length > 0 ? mine : "none that we know of" };
+    return { damagedTools: damaged.length > 0 ? damaged : "none", yourTools: mine.length > 0 ? mine : "none that we know of", reviewsAndPartOrders: "a technician's job; not shown to employees, so don't say whether there are any" };
   }
   const waiting = tools.flatMap((t, i) => {
     const c = latest[i]?.[0];
@@ -409,7 +418,8 @@ async function run(call: ToolCall, ctx: AgentContext, deps: AgentDeps, state: Tu
       if (!ctx.profile.memoryOn) return { saved: false, reason: "memory is off" };
       const fact = typeof a.fact === "string" ? a.fact.trim() : "";
       if (!canRemember(fact)) return { saved: false, reason: "empty, too long, or looks like a secret" };
-      if (ctx.facts.some((f) => sameFact(f.text, fact)) || [...state.saved].some((f) => sameFact(f, fact))) {
+      const me = [ctx.asker?.name, ctx.profile.callMe];
+      if (ctx.facts.some((f) => sameFact(f.text, fact, me)) || [...state.saved].some((f) => sameFact(f, fact, me))) {
         state.remembered++;
         return { saved: true, note: "already remembered" };
       }
@@ -426,7 +436,7 @@ async function run(call: ToolCall, ctx: AgentContext, deps: AgentDeps, state: Tu
       const fact = ctx.facts.find((f) => f.id === a.memoryId);
       if (!fact) return { deleted: false, reason: "no memory with that id" };
       // Copies of the same fact go too, so it is really gone.
-      const copies = ctx.facts.filter((f) => sameFact(f.text, fact.text));
+      const copies = ctx.facts.filter((f) => sameFact(f.text, fact.text, [ctx.asker?.name, ctx.profile.callMe]));
       deps.activity?.("Removing that from memory");
       const done = await Promise.all(copies.map((f) => deps.forget(f.id).catch(() => false)));
       const deleted = done.every(Boolean);
@@ -561,7 +571,9 @@ export function groundingProblem(text: string, tools: readonly ToolRecord[], loo
 
 /** The model's text without hidden thinking, cut to what a message may hold. */
 export function cleanReply(raw: string): string {
-  const text = raw.replace(/<think>[\s\S]*?<\/think>/g, "").replace(/<\/?think>/g, "").trim();
+  // A stray "</think>" (run 12, #58): what came before it was thinking, possibly a second copy.
+  const afterThinking = raw.includes("</think>") ? raw.slice(raw.lastIndexOf("</think>") + "</think>".length) : raw;
+  const text = afterThinking.replace(/<think>[\s\S]*?<\/think>/g, "").replace(/<\/?think>/g, "").trim();
   if (text.length <= Limits.replyChars) return text;
   const cut = text.slice(0, Limits.replyChars - 1);
   const end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("\n"));
@@ -655,7 +667,7 @@ export async function agentAnswer(question: string, ctx: AgentContext, deps: Age
   const forgetAsked = forgetWords(ctx.history, question, ctx.tools, ctx.profile);
   const recap = RecapAsk.test(question);
   const latinNames = [...new Set(ctx.tools.flatMap((t) => [t.name, t.place ?? "", t.holderName ?? "", t.condition ?? "", t.status]).filter(Boolean))];
-  const evidence = (): ReplyEvidence => ({ checks: state.checks, notes: state.noteTexts, nowMs: ctx.now.getTime(), timeZone: ctx.timeZone, forgetWords: forgetAsked, rememberCalls: state.rememberCalls, recap, latinNames });
+  const evidence = (): ReplyEvidence => ({ general, checks: state.checks, notes: state.noteTexts, nowMs: ctx.now.getTime(), timeZone: ctx.timeZone, forgetWords: forgetAsked, rememberCalls: state.rememberCalls, recap, latinNames });
   const arabic = wantsArabic(ctx.profile, question);
   let corrections = 0;
   let calls = 0;
@@ -684,6 +696,10 @@ export async function agentAnswer(question: string, ctx: AgentContext, deps: Age
   const ahead = general ? [] : named.length > 0 ? named : isFollowUp(question) && !stranger ? toolsIn(recent, ctx.tools) : [];
   const aboutChecks = !general && /\b(check\w*|inspect\w*|wrong|problems?|issues?|faults?|faulty|damage\w*|verdicts?|broken|repairs?|lately|recently|maintenance|maintain|servic\w*|attention|condition)\b/i.test(question) || /فحص|مشكل|عطل|تلف|خلل|صيانة|حالة/.test(question);
   if (ahead.length > 0) await lookUpFor(ahead.map((t) => t.id), "first");
+  // "What parts did you suggest?": the part orders come with the overview, for those who see them (run 12, #68).
+  const staff = ctx.asker?.role === "technician" || ctx.asker?.role === "admin";
+  const aboutOrders = staff && /\b(parts?|part orders?|orders?|ordered)\b|قطع غيار|طلبات? (ال)?قطع|طلبات? شراء/i.test(question);
+  if (aboutOrders) await callFor("overview", {}, "orders");
   if (aboutChecks) await callFor("past_checks", ahead.length === 1 ? { equipmentId: ahead[0]?.id, count: 5 } : { count: 5 }, "checks");
 
   for (let round = 0; round <= Limits.rounds + MaxCorrections; round++) {
@@ -755,6 +771,17 @@ export async function agentAnswer(question: string, ctx: AgentContext, deps: Age
     const forget = /forg/.test(lastIssue.reason);
     if (!ctx.profile.memoryOn && !forget) return AgentReplies.memoryOff;
     return arabic ? (forget ? ArabicReplies.notForgotten : ArabicReplies.notSaved) : forget ? AgentReplies.notForgotten : AgentReplies.notSaved;
+  }
+  // "What needs my attention?" with no draft that holds: the tools that need someone, by code,
+  // never a list of where every tool is kept (run 12, #65).
+  const attentionAsk = named.length === 0 && (aboutChecks || /\b(attention|need(s)? (doing|done|fixing|work)|priorit\w*|to do|todo|today)\b|انتباه|أولوي/i.test(question));
+  if (attentionAsk && !safe) {
+    const seenNow = ctx.tools.filter((t) => state.looked.has(t.id));
+    const needing = seenNow.filter((t) => t.condition === "damaged" || ["attention", "unsure"].includes(state.checks.get(t.id)?.[0]?.verdict ?? ""));
+    if (needing.length > 0) {
+      deps.log.event("agent-fallback", { looked: seenNow.map((t) => t.id), problem: lastIssue?.reason ?? null, kept: "attention" });
+      return cleanReply(needing.slice(0, 5).map((t) => (arabic ? arabicSentenceFor(t) : conditionSentence(t, state.checks.get(t.id), ctx.now.getTime()))).join("\n"));
+    }
   }
   // Still not grounded. For a question about tools: only what the inventory says about them.
   // Otherwise (a recap, a chat): the sentences of the draft that state nothing unchecked.

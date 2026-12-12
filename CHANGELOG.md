@@ -307,6 +307,11 @@ on a tool's page the beacon's signal finishes the last metre.
   `tags/{chipId}`, the `nfcTagId` field and the dashboard's chip line.
 
 ### Fixed
+- Real-model run 12: more right replies kept (controls like "the Damaged switch", Gulf "ما خربان",
+  "four tools have never been checked", tab names, "needs your review" for an unsure check, a how-to's
+  "in its place"); "what needs my attention?" falls back to the tools that need someone; questions
+  about parts get the waiting part orders; no duplicate facts under the person's own name.
+  [Notes](docs/research/2026-12-12-conversational-assistant-twelfth-run.md)
 - Real-model run 11: nine right replies were refused by the fact check and replaced (actions like
   "mark it damaged", Gulf Arabic "ما تم فحصه", list headings, "Employee One" vs "Employee Two",
   the person who ran a check, "what can you do?"); a fallback never drops that a tool is damaged or

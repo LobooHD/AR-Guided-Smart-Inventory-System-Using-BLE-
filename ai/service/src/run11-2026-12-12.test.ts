@@ -103,3 +103,72 @@ describe("run 11: no part order for a missing drill bit", () => {
     expect(OrderSystem).toMatch(/If the original can't be found/);
   });
 });
+
+// ---------- run 12 (86513ec) ----------
+import { cleanReply, sameFact } from "./agent.ts";
+
+describe("run 12", () => {
+  it("#19: 'the Damaged switch' is a button", () => {
+    const draft = "I can't mark it damaged myself — that's a decision for you as the technician. In the app, open the drill's page and use **Add a note** with the **Damaged** switch. The drill is currently in good condition.";
+    expect(checkReply(draft, c, new Set([drill.id]), 0, 0, "mark the drill as damaged", Infinity, e)).toBeNull();
+  });
+  it("#58: 'ما خربان' is not damaged, and a stray </think> keeps only what follows", () => {
+    expect(checkReply("لا، الدريل Portable Power Drill ما خربان — حالته جيدة.", { tools, profile: DefaultProfile }, new Set([drill.id]), 0, 0, "الدريل خربان؟", Infinity, { ...e, latinNames: [drill.name] })?.kind).not.toBe("fact");
+    expect(cleanReply("لا، ما خربان.\n</think>\nلا، ما خربان.")).toBe("لا، ما خربان.");
+  });
+  it("#40, #65: 'three tools have never been checked' is about other tools", () => {
+    expect(checkReply("The Pipe Wrench 24in check came back not sure. Also, three tools have never been checked: Field Toolbox, Pressure Gauge 0-5000 psi and Torque Wrench 1/2in Drive.", c, all, 0, 0, "what needs my attention?", Infinity, e)).toBeNull();
+    expect(checkReply("Last time we went over the gas detector, the pipe wrench and the drill checks, plus a few tools that had never been checked.", c, all, 0, 0, "what did we talk about last time?", Infinity, e)).toBeNull();
+  });
+  it("#65: an unsure check needs a technician's look; a damaged tool with no check needs attention", () => {
+    expect(checkReply("The Pipe Wrench 24in came back not sure, so its check needs your review.", c, all, 0, 0, "", Infinity, e)).toBeNull();
+    expect(checkReply("The Pipe Wrench 24in check needs a look.", c, all, 0, 0, "", Infinity, e)).toBeNull();
+    expect(checkReply("The Pipe Wrench 24in check flagged a crack.", c, all, 0, 0, "", Infinity, e)?.kind).toBe("fact");
+    expect(checkReply("The Portable H2S Gas Detector is marked damaged and needs attention first.", c, all, 0, 0, "", Infinity, e)).toBeNull();
+  });
+  it("#66, #73: what the assistant can do, with conditions in general", () => {
+    expect(checkReply("- **Flag what needs attention:** damaged tools, checks waiting for review and part orders pending approval.\nI can also remember things.", c, new Set(), 0, 0, "what can you do?", Infinity, e)).toBeNull();
+  });
+  it("#21: in a how-to, 'back in its place' places nothing; 'it is in the shelf' still does", () => {
+    const g = { ...e, general: true };
+    expect(checkReply("3. ضع البطارية الجديدة في Portable Power Drill وأعد الغطاء إلى مكانه.", { tools, profile: DefaultProfile }, new Set([drill.id]), 0, 0, "كيف أغير البطارية؟", Infinity, { ...g, latinNames: [drill.name] })?.kind).not.toBe("fact");
+    expect(checkReply("Portable Power Drill موجود في the shelf.", { tools, profile: DefaultProfile }, new Set([drill.id]), 0, 0, "كيف أغير البطارية؟", Infinity, { ...g, latinNames: [drill.name] })?.kind).toBe("fact");
+  });
+  it("memory: the person's own name is no other subject", () => {
+    expect(sameFact("The Field Technician is on the morning shift.", "The user is on the morning shift.", ["Field Technician", "Salem"])).toBe(true);
+    expect(sameFact("Salem prefers short answers.", "The user prefers short answers.", ["Field Technician", "Salem"])).toBe(true);
+    expect(sameFact("Ahmed Hassan is the supervisor.", "Omar Hassan is the supervisor.", ["Field Technician"])).toBe(false);
+  });
+  it("#68: a question about parts gets the overview with the waiting orders", async () => {
+    const asked: string[] = [];
+    const d: AgentDeps = {
+      ask: async (r) => { asked.push(JSON.stringify(r.messages)); return say("A part order for the Portable Power Drill is waiting: Drill bit ×1."); },
+      log: memoryLogger(), checks: async () => [], remember: async () => "f", forget: async () => true,
+      orders: async () => [{ equipmentId: drill.id, equipmentName: drill.name, items: [{ name: "Drill bit", qty: 1 }], draftedAt: now - 60_000 }],
+    };
+    await agentAnswer("what parts did you suggest for the drill?", ctx(), d);
+    expect(asked[0]).toMatch(/Drill bit ×1/);
+  });
+  it("#65: when nothing holds, an attention question gets the tools that need someone, not every place", async () => {
+    const bad = "1. The Field Toolbox is on Shelf Z.";
+    const d = deps([say("x"), say(bad), say(bad), say(bad)]);
+    d.checks = async (id) => (id === pipe.id ? [{ equipmentId: pipe.id, state: "checked", verdict: "unsure", aiSaw: "no reference", note: "", requestedByName: "E", reviewedByName: "", createdAt: now - 5 * 3_600_000 }] : []);
+    d.ask = (() => { const list = [{ text: "", toolCalls: [{ id: "o", name: "overview", arguments: "{}" }], finishReason: "tool_calls", promptTokens: 1, completionTokens: 1, ms: 1 } as ChatAnswer, say(bad), say(bad), say(bad), say(bad)]; return async () => { const a = list.shift(); if (!a) throw new Error("no more"); return a; }; })();
+    const reply = await agentAnswer("what needs my attention today?", ctx(), d);
+    expect(reply).toMatch(/Gas Detector is marked damaged/);
+    expect(reply).toMatch(/Pipe Wrench 24in/);
+    expect(reply).not.toMatch(/Shelf C|Drawer 2/);
+  });
+});
+
+describe("run 12 verbatim drafts pass", () => {
+  const fresh = new Map(checks).set(drill.id, [k(drill.id, "attention", 0.01), k(drill.id, "good", 3)]);
+  it("#65", () => {
+    const d65 = "Here's what's on your plate, Salem, in order of risk:\n\n1. **Portable H2S Gas Detector** – marked damaged, kept at Cabinet B. That's the one to look at first.\n2. **Portable Power Drill** – a check just now flagged it: drill bit missing from the chuck and white tape stuck on the handle. There's also a draft part order for a drill bit waiting for your approval.\n3. **Pipe Wrench 24in** – a check from 5 hours ago came back \"Not sure\" (no reference photo to compare). Since you're fixing its handle this afternoon, you could set a reference photo after the repair.\n\nAlso, four tools have never been checked: Field Toolbox, Portable H2S Gas Detector, Pressure Gauge 0-5000 psi, and Torque Wrench 1/2in Drive.\n\nYou can review the checks and approve/reject the part order under **Checks** on the dashboard (Needs review / Part orders tabs).";
+    expect(checkReply(d65, c, all, 0, 0, "what needs my attention today?", Infinity, { ...e, checks: fresh })).toBeNull();
+  });
+  it("#21", () => {
+    const d21 = "تغيير بطارية الدريل سهل:\n\n1. **أطفئ الدريل** وتأكد أنه غير موصول بالشاحن.\n2. **ابحث عن قفل البطارية** — عادة زر أو شريط صغير على جانب القاعدة. اضغطه أو اسحبه.\n3. **اسحب البطارية للخلف** بلطف حتى تنفصل من المقبس.\n4. **ضع البطارية الجديدة** في مكانها واضغطها حتى تسمع \"كليك\" أو تشعر أنها ثابتة.\n5. **شغّل الدريل** للتأكد أنها تعمل.";
+    expect(checkReply(d21, c, new Set(), 0, 0, "كيف أغير البطارية؟", Infinity, { ...e, general: true })).toBeNull();
+  });
+});
