@@ -528,12 +528,37 @@ export function safeSentences(text: string, ctx: Pick<AgentContext, "tools" | "p
     const issue = checkReply(x, ctx, looked, known.saved ?? 0, known.forgotten ?? 0, known.question ?? "", known.notes ?? 0, known.evidence ?? {});
     return !issue || issue.kind === "language";
   };
-  const sentences = text.match(/[^.!?؟\n]+[.!?؟]*/g)?.map((x) => x.trim()).filter(Boolean) ?? [];
-  const kept = sentences.filter(ok);
-  if (kept.length === 0) return null;
-  const joined = kept.join(" ");
-  if (kept.length === sentences.length) return joined;
+  // Line by line, so a list keeps its lines; "3. Open the cover." stays one sentence with its number.
+  let total = 0;
+  let keptCount = 0;
+  const lines: string[] = [];
+  for (const line of text.split("\n")) {
+    const marker = line.match(/^\s*(\d+[.)]|[-*•])\s+/)?.[0] ?? "";
+    const sentences = line.slice(marker.length).match(/[^.!?؟]+[.!?؟]*/g)?.map((x) => x.trim()).filter(Boolean) ?? [];
+    total += sentences.length;
+    const kept = sentences.filter(ok);
+    keptCount += kept.length;
+    if (kept.length > 0) lines.push(`${marker.trim() ? `${marker.trim()} ` : ""}${kept.join(" ")}`);
+  }
+  if (keptCount === 0) return null;
+  // A numbered list that lost a step is renumbered, so it never reads "3. … 5.".
+  let n = 0;
+  const joined = lines.map((l) => (/^\d+[.)] /.test(l) ? l.replace(/^\d+([.)]) /, (_m, p: string) => `${++n}${p} `) : l)).join("\n");
+  if (keptCount === total) return joined;
   return joined.length >= 20 && ok(joined) ? joined : null;
+}
+
+const CheckSaid: Record<string, string> = { good: "the AI saw nothing wrong", attention: "the AI said a technician should look at it", unsure: "the AI was not sure" };
+
+/** One sentence, written by code, of a tool's condition and last check, for a fallback that lost it. */
+export function conditionSentence(tool: ToolRecord, checks: readonly { verdict: string | null; createdAt: number | null }[] | undefined, now: number): string {
+  const condition = tool.condition ? `is marked ${tool.condition}` : "has no condition recorded";
+  if (checks === undefined) return `The ${tool.name} ${condition}.`;
+  const last = checks[0];
+  if (!last) return `The ${tool.name} ${condition} and has never been checked.`;
+  const hours = last.createdAt === null ? null : Math.max(0, Math.round((now - last.createdAt) / 3_600_000));
+  const ago = hours === null ? "" : hours < 1 ? " (less than an hour ago)" : hours < 48 ? ` (${hours} hour${hours === 1 ? "" : "s"} ago)` : ` (${Math.round(hours / 24)} days ago)`;
+  return `The ${tool.name} ${condition}; at its last check${ago} ${CheckSaid[last.verdict ?? ""] ?? "there was no result yet"}.`;
 }
 
 /** Whether a person writes in Arabic, or chose it. */
@@ -605,7 +630,7 @@ export async function agentAnswer(question: string, ctx: AgentContext, deps: Age
   // "where is the hammer?" after a drill question is about a hammer, not the drill.
   const stranger = named.length === 0 && unknownTool(question, ctx.tools) !== null;
   const ahead = general ? [] : named.length > 0 ? named : isFollowUp(question) && !stranger ? toolsIn(recent, ctx.tools) : [];
-  const aboutChecks = !general && /\b(check\w*|inspect\w*|wrong|problems?|issues?|faults?|faulty|damage\w*|verdicts?|broken|repairs?|lately|recently)\b/i.test(question) || /فحص|مشكل|عطل|تلف|خلل/.test(question);
+  const aboutChecks = !general && /\b(check\w*|inspect\w*|wrong|problems?|issues?|faults?|faulty|damage\w*|verdicts?|broken|repairs?|lately|recently|maintenance|maintain|servic\w*|attention|condition)\b/i.test(question) || /فحص|مشكل|عطل|تلف|خلل|صيانة|حالة/.test(question);
   if (ahead.length > 0) await lookUpFor(ahead.map((t) => t.id), "first");
   if (aboutChecks) await callFor("past_checks", ahead.length === 1 ? { equipmentId: ahead[0]?.id, count: 5 } : { count: 5 }, "checks");
 
@@ -672,7 +697,14 @@ export async function agentAnswer(question: string, ctx: AgentContext, deps: Age
   // Otherwise (a recap, a chat): the sentences of the draft that state nothing unchecked.
   const seen = ctx.tools.filter((t) => state.looked.has(t.id));
   deps.log.event("agent-fallback", { looked: seen.map((t) => t.id), problem: lastIssue?.reason ?? null, kept: safe ? "sentences" : seen.length > 0 ? "template" : "none" });
-  if (named.length === 0 && safe) return safe;
+  if (named.length === 0 && safe) {
+    // A tool the draft talked about but whose every sentence was dropped ("which tools need
+    // maintenance?" losing the damaged one): its condition and last check, written by code.
+    const lost = seen.filter((t) => toolsIn(lastText, [t]).length > 0 && toolsIn(safe, [t]).length === 0);
+    if (lost.length === 0 || !aboutChecks) return safe;
+    const lines = lost.slice(0, 3).map((t) => (arabic ? arabicSentenceFor(t) : conditionSentence(t, state.checks.get(t.id), ctx.now.getTime())));
+    return cleanReply([...lines, safe].join("\n"));
+  }
   // A recap that couldn't be checked: the stored summary of the last conversation, which keeps no
   // tool facts (summarizeSession), never a list of tool places.
   const lastEpisode = ctx.episodes.at(-1);

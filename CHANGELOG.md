@@ -36,7 +36,11 @@ on a tool's page the beacon's signal finishes the last metre.
   recaps (now fall back to the stored summary, never a tool's place), how-to answers sent back
   without a lookup, "remember that I…" needs a remember call, Latin names in Arabic replies, and a
   fact about the previous clause's tool needs that tool looked up (316 service tests;
-  [eighth run](docs/research/2026-12-12-conversational-assistant-eighth-run.md)). Note:
+  [eighth run](docs/research/2026-12-12-conversational-assistant-eighth-run.md)). Ninth run: everything
+  above fixed, but "which tools need maintenance?" lost the damaged tool; now "never been checked"
+  and "the other tools" are read right, a fallback puts a dropped tool back with a code-written
+  condition line, and lists keep their numbering (322 service tests;
+  [ninth run](docs/research/2026-12-12-conversational-assistant-ninth-run.md)). Note:
   [2026-12-12-code-review-and-mutation.md](docs/research/2026-12-12-code-review-and-mutation.md).
 - AI assistant is now a conversational assistant with memory (Salem, 2026-12-12: "I want the
   features of the frontier models inside of the assistant"),

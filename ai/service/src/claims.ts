@@ -169,6 +169,10 @@ const AttentionVerdict = /\b(should (take a )?look|needs? (a )?(look|attention|r
 const UnsureVerdict = /\b(not sure|unsure|couldn't tell|could not tell|wasn't sure|uncertain)\b|غير متأكد|لم يتأكد/i;
 /** "it was checked", "has been inspected": a check claimed, whatever its result. */
 const CheckedClaim = /\b(is|was|were|has been|have been|got|it's|they're)\s+(\w+\s+)?(checked|inspected|scanned)\b|تم فحص|فُحص|فحص(ه|ها) (اليوم|أمس)/i;
+/** "It has never been checked", "no checks yet", "لم يُفحص": the tool has no check, a claim the lookup can prove or not. */
+const NeverChecked = /\b(never|not yet|hasn't|has not|haven't|have not|wasn't|was not|isn't|is not)\b[^.,;]{0,20}\b(checked|inspected|scanned)\b|\bno (ai )?(checks?|inspections?)( yet| so far| on record)?\b|لم يُ?فحص|لم يتم فحص|لا يوجد (أي )?فحص|لا توجد (أي )?فحوصات/i;
+/** "the other tools", "the rest": the tools other than the ones just talked about. */
+const TheOthers = /\b(the )?(other|rest|remaining)\b( (ones?|tools?|items?|of (them|the tools)))?|\bالباقي|البقية|الأخرى|الباقية/i;
 const LatestOnly = /\b(last|latest|most recent|newest)\b|آخر|اخر/i;
 const TimeClaim = /\b(today|yesterday|this (morning|afternoon|evening)|tonight|last night|(\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|a few|few|several)\s+(minute|hour|day|week)s?\s+ago|last week)\b|اليوم|أمس|امس|البارحة/gi;
 const Numbers: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
@@ -221,7 +225,9 @@ export function claimProblem(text: string, tools: readonly ToolRecord[], looked:
     const badSpans = [...withoutGood.matchAll(BadCondition)].filter((m) => !negatedAt(withoutGood, m.index ?? 0) && !Generic.test(withoutGood.slice(0, m.index ?? 0)));
     // "It was checked an hour ago, and nothing wrong was flagged": the second clause is about the check too.
     const verdictWords = UnsureVerdict.test(clause) || AttentionVerdict.test(clause) || GoodVerdict.test(clause);
-    const aboutCheck: boolean = CheckWord.test(clause) || (lastAboutCheck && verdictWords);
+    // "It has never been checked, so a technician should look at it": no check to give a result of.
+    const neverChecked = NeverChecked.test(clause);
+    const aboutCheck: boolean = !neverChecked && (CheckWord.test(clause) || (lastAboutCheck && verdictWords));
     lastAboutCheck = aboutCheck;
     const attentionLeft = AttentionVerdict.test(clause.replace(new RegExp(GoodVerdict.source, "gi"), " "));
     const verdict = !aboutCheck ? null : UnsureVerdict.test(clause) ? "unsure" : attentionLeft ? "attention" : GoodVerdict.test(clause) ? "good" : null;
@@ -233,7 +239,7 @@ export function claimProblem(text: string, tools: readonly ToolRecord[], looked:
     const noteAt = clause.search(NoteClaim);
     const claimsNote = noteAt >= 0 && !negatedAt(clause, noteAt) && !NoReview.test(clause);
     const condition = badSpans.length > 0 ? "damaged" : goodSpans.length > 0 ? "good" : null;
-    const claims = locates || saysAvailable || saysIssued || holderSaid.length > 0 || issuedTo.length > 0 || condition !== null || verdict !== null || times.length > 0 || claimsNote || checked;
+    const claims = locates || saysAvailable || saysIssued || holderSaid.length > 0 || issuedTo.length > 0 || condition !== null || verdict !== null || times.length > 0 || claimsNote || checked || neverChecked;
     if (!claims) continue;
 
     // A tool the inventory doesn't have, talked about as if it did.
@@ -247,8 +253,14 @@ export function claimProblem(text: string, tools: readonly ToolRecord[], looked:
 
     // Whom the clause is about: the tools it names, else the ones the clause before named, else
     // the ones looked up. "All the tools" must hold for every tool.
-    const subjects = named.length > 0 ? named : focus.length > 0 ? focus : seen;
-    const every = allTools;
+    // "The other tools are fine": every tool but the ones just talked about.
+    const others = named.length === 0 && focus.length > 0 && TheOthers.test(clause) ? tools.filter((t) => !focus.includes(t)) : null;
+    if (others) {
+      const missing = others.filter((t) => !looked.has(t.id));
+      if (missing.length > 0 && (condition || saysAvailable || saysIssued)) return problem(`states something about the other tools without looking them all up`, missing.slice(0, 5).map((t) => t.id));
+    }
+    const subjects = others ?? (named.length > 0 ? named : focus.length > 0 ? focus : seen);
+    const every = allTools || others !== null;
     if (every) {
       const missing = tools.filter((t) => !looked.has(t.id));
       if (missing.length > 0 && (condition || saysAvailable || saysIssued)) return problem(`states something about every tool without looking them all up`, missing.slice(0, 5).map((t) => t.id));
@@ -335,6 +347,11 @@ export function claimProblem(text: string, tools: readonly ToolRecord[], looked:
           return problem(`says ${names} was checked "${t}", which is not when the lookup's check was; use its "ago"`);
         }
       }
+    }
+
+    if (neverChecked && !negatedAt(clause, 0) && evidence.checks) {
+      const had = subjects.filter((t) => (evidence.checks?.get(t.id)?.length ?? 0) > 0);
+      if (had.length > 0 && !every) return problem(`says ${had.map((t) => t.name).join(", ")} has not been checked, but the lookup found a check`);
     }
 
     if (checked && !verdict && times.length === 0 && evidence.checks && subjects.every((t) => (evidence.checks?.get(t.id)?.length ?? -1) === 0)) {
