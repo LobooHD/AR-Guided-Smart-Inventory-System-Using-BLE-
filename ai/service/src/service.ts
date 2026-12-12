@@ -45,6 +45,8 @@ export type Store = {
   activity?(uid: string, questionId: string, step: string): Promise<void>;
   /** The asker's role (users/{uid}), or null when it can't be read: then they are told checks like an employee. */
   role?(uid: string): Promise<Asker["role"]>;
+  /** The asker's role and name (users/{uid}); preferred over role() when there. */
+  person?(uid: string): Promise<{ role: Asker["role"]; name: string }>;
 };
 
 export type ServiceDeps = {
@@ -174,11 +176,13 @@ export function createService(deps: ServiceDeps) {
     const [profile, memory, role] = await Promise.all([
       s.profile ? s.profile(question.uid).catch(() => DefaultProfile) : DefaultProfile,
       s.memory ? s.memory(question.uid).catch(() => ({ facts: [], episodes: [] })) : { facts: [], episodes: [] },
-      s.role ? s.role(question.uid).catch(() => null) : Promise.resolve(null),
+      s.person
+        ? s.person(question.uid).catch(() => ({ role: null, name: "" }))
+        : s.role ? s.role(question.uid).then((role) => ({ role, name: "" })).catch(() => ({ role: null, name: "" })) : Promise.resolve({ role: null, name: "" }),
     ]);
     const text = await agentAnswer(
       question.text,
-      { tools, profile, facts: memory.facts, episodes: memory.episodes, history, now: new Date(deps.now()), timeZone, asker: { uid: question.uid, role } },
+      { tools, profile, facts: memory.facts, episodes: memory.episodes, history, now: new Date(deps.now()), timeZone, asker: { uid: question.uid, role: role.role, ...(role.name ? { name: role.name } : {}) } },
       {
         ask: deps.ask,
         log: deps.log,

@@ -16,6 +16,13 @@ on a tool's page the beacon's signal finishes the last metre.
 (supersedes ADR 0002).
 
 ### Added
+- The assistant knows the app and who it is talking to (Salem, 2026-12-12): the person's name and
+  role (from `users/{uid}`), what the dashboard and the phone app can do for that role
+  (`ai/service/src/app-guide.ts`; employees are never sent to the dashboard), and what it is (fact
+  checked, private memory per person). A new `overview` function lists what needs attention:
+  checks waiting for a review, damaged tools and tools never checked for technicians and admins;
+  damaged tools and their own tools for employees. It still changes nothing itself (329 service
+  tests).
 - Assistant page redesigned like a desktop chat app (Salem, 2026-12-12): a list of chats (New chat,
   rename, delete, grouped by day), replies as prose in a serif face with formatting (lists, bold,
   code), Copy and Retry, a reply that types out once it has been checked, a rounded message box

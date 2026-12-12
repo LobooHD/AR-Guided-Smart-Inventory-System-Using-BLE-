@@ -203,6 +203,12 @@ export async function connect(config: ServiceConfig): Promise<{
       const role = (await getDoc(doc(db, "users", uid))).data()?.role;
       return role === "employee" || role === "technician" || role === "admin" ? role : null;
     },
+    async person(uid) {
+      const data = (await getDoc(doc(db, "users", uid))).data();
+      const role = data?.role;
+      const name = typeof data?.displayName === "string" ? data.displayName : typeof data?.name === "string" ? data.name : "";
+      return { role: role === "employee" || role === "technician" || role === "admin" ? role : null, name: name.trim().slice(0, 80) };
+    },
     async activity(uid, questionId, step) {
       await setDoc(doc(db, "aiChats", uid, "live", "now"), { replyTo: questionId, step: step.slice(0, 120), updatedAt: serverTimestamp() });
     },

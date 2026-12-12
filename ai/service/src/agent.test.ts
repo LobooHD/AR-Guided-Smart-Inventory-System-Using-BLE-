@@ -84,11 +84,11 @@ describe("systemPrompt", () => {
 describe("functionsFor", () => {
   const names = (c: AgentContext) => functionsFor(c).map((f) => (f as { function: { name: string } }).function.name);
   it("offers lookups and remember; forget only when there is something to forget", () => {
-    expect(names(ctx())).toEqual(["tool_info", "past_checks", "remember"]);
-    expect(names(ctx({ facts: [{ id: "f1", text: "x", source: "ai" }] }))).toEqual(["tool_info", "past_checks", "remember", "forget"]);
+    expect(names(ctx())).toEqual(["tool_info", "past_checks", "overview", "remember"]);
+    expect(names(ctx({ facts: [{ id: "f1", text: "x", source: "ai" }] }))).toEqual(["tool_info", "past_checks", "overview", "remember", "forget"]);
   });
   it("offers no remember when memory is off", () => {
-    expect(names(ctx({ profile: { ...DefaultProfile, memoryOn: false } }))).toEqual(["tool_info", "past_checks"]);
+    expect(names(ctx({ profile: { ...DefaultProfile, memoryOn: false } }))).toEqual(["tool_info", "past_checks", "overview"]);
   });
   it("closes tool ids to the inventory", () => {
     expect(JSON.stringify(functionsFor(ctx()))).toContain('"enum":["eq-drill","eq-tw","eq-pw"]');

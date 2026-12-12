@@ -9,6 +9,7 @@
 import { type Ask, type ToolRecord, type Turn, Replies, sentenceFor } from "./answer.ts";
 import { type Evidence, claimProblem, distinctWords, hasWord, namesTool, readable, unknownTool } from "./claims.ts";
 import type { ChatAnswer, Message, ToolCall } from "./llm.ts";
+import { appGuide } from "./app-guide.ts";
 import type { Logger } from "./log.ts";
 
 /** How a person set up their assistant on the dashboard (aiProfiles/{uid}). */
@@ -61,6 +62,7 @@ export const Limits = {
   /** Rounds of function calls before the model must answer. */
   rounds: 4,
   toolsPerLookup: 5,
+  overviewTools: 40,
   checksPerLookup: 10,
   replyChars: 2000,
   /** A pause this long starts a new session (and the one before it is summarised). */
@@ -87,7 +89,7 @@ export const ArabicReplies = {
 } as const;
 
 /** Who is asking: their uid and role. A role of null (unknown) is treated like an employee's. */
-export type Asker = { uid: string; role: "employee" | "technician" | "admin" | null };
+export type Asker = { uid: string; role: "employee" | "technician" | "admin" | null; name?: string };
 
 export type AgentContext = {
   tools: readonly ToolRecord[];
@@ -189,6 +191,8 @@ export function systemPrompt(ctx: AgentContext): string {
     "- Once the user asked you to forget something, don't repeat it later, not even in a recap; say they asked you to forget something.",
     "- When asked what you talked about before, recap the earlier conversations in your own words: what they asked about and what they decided. Do not restate places or conditions from them; those may have changed.",
     "",
+    ...appGuide(ctx.asker?.role ?? null, ctx.asker?.name ?? ""),
+    "",
     "Tools in the inventory (id: name):",
     ...ctx.tools.map((t) => `${t.id}: ${t.name}`),
     "",
@@ -218,6 +222,7 @@ export function functionsFor(ctx: AgentContext): unknown[] {
   const list = [
     fn("tool_info", "The facts about one or more tools: the place it is kept, whether it is issued and to whom, its condition and its latest check.", { equipmentIds: { type: "array", items: id, minItems: 1, maxItems: Limits.toolsPerLookup } }, ["equipmentIds"]),
     fn("past_checks", "The latest maintenance checks, newest first: of one tool, or of every tool when no id is given.", { equipmentId: id, count: { type: "integer", minimum: 1, maximum: Limits.checksPerLookup } }, []),
+    fn("overview", "What needs attention now, for this user: checks waiting for a technician's review, damaged tools, tools never checked (an employee gets the damaged tools and the tools they have out).", {}, []),
   ];
   if (ctx.profile.memoryOn) list.push(fn("remember", "Save one short sentence to remember about the user in later conversations.", { fact: { type: "string", maxLength: Limits.factChars } }, ["fact"]));
   if (ctx.facts.length > 0) list.push(fn("forget", "Delete one thing you remember about the user.", { memoryId: { type: "string", enum: ctx.facts.map((f) => f.id) } }, ["memoryId"]));
@@ -328,6 +333,41 @@ async function lookUp(ids: readonly string[], ctx: AgentContext, deps: AgentDeps
   }));
 }
 
+/**
+ * What needs attention, for the person asking: checks waiting for a technician, damaged tools,
+ * tools never checked. Employees get the damaged tools (to avoid) and the tools they have out.
+ * Every tool it names counts as looked up, so the reply may state these facts.
+ */
+async function overview(ctx: AgentContext, deps: AgentDeps, state: Turnstate): Promise<unknown> {
+  deps.activity?.("Going through the inventory");
+  const staff = ctx.asker?.role === "technician" || ctx.asker?.role === "admin";
+  const tools = ctx.tools.slice(0, Limits.overviewTools);
+  const latest = await Promise.all(tools.map((t) => deps.checks(t.id, 1).catch((): CheckRecord[] | null => null)));
+  tools.forEach((t, i) => {
+    state.looked.add(t.id);
+    const l = latest[i];
+    if (l && !state.checks.has(t.id)) state.checks.set(t.id, [...l]);
+  });
+  const damaged = tools.filter((t) => t.condition === "damaged").map((t) => ({ id: t.id, name: t.name, keptAt: t.place ?? "no place set yet" }));
+  if (!staff) {
+    const mine = ctx.asker?.name ? tools.filter((t) => t.status === "issued" && t.holderName === ctx.asker?.name).map((t) => t.name) : [];
+    return { damagedTools: damaged.length > 0 ? damaged : "none", yourTools: mine.length > 0 ? mine : "none that we know of" };
+  }
+  const waiting = tools.flatMap((t, i) => {
+    const c = latest[i]?.[0];
+    return c && c.state === "checked" && (c.verdict === "attention" || c.verdict === "unsure") ? [checkFacts(c, ctx)] : [];
+  });
+  const never = tools.filter((_, i) => latest[i] !== null && (latest[i]?.length ?? 0) === 0).map((t) => t.name);
+  const unread = tools.filter((_, i) => latest[i] === null).map((t) => t.name);
+  return {
+    checksWaitingForReview: waiting.length > 0 ? waiting : "none",
+    damagedTools: damaged.length > 0 ? damaged : "none",
+    neverChecked: never.length > 0 ? never : "none",
+    ...(unread.length > 0 ? { couldNotRead: unread } : {}),
+    whereToAct: "Reviews: Maintenance checks on the dashboard. Condition: the tool's panel in Equipment Management. A new check: Check with camera on the tool's page in the phone app.",
+  };
+}
+
 async function run(call: ToolCall, ctx: AgentContext, deps: AgentDeps, state: Turnstate): Promise<unknown> {
   const a = args(call);
   const tool = (id: unknown) => ctx.tools.find((t) => t.id === id);
@@ -352,6 +392,8 @@ async function run(call: ToolCall, ctx: AgentContext, deps: AgentDeps, state: Tu
       if (one) state.looked.add(one.id);
       return checks.length > 0 ? checks.map((c) => checkFacts(c, ctx)) : "no checks yet";
     }
+    case "overview":
+      return overview(ctx, deps, state);
     case "remember": {
       state.rememberCalls++;
       if (!ctx.profile.memoryOn) return { saved: false, reason: "memory is off" };
