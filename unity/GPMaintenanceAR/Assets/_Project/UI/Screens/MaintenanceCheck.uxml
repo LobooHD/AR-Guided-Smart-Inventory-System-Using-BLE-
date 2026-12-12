@@ -1,0 +1,27 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Style src="../Theme/Theme.uss" />
+    <ui:VisualElement name="maintenance-check" class="gp-screen">
+        <ui:Button name="back" text="Back" class="gp-button" style="align-self: flex-start;" />
+        <ui:ScrollView class="gp-grow" touch-scroll-type="Clamped">
+            <ui:Label text="Check condition" class="gp-title" />
+            <ui:Label name="tool" class="gp-label" />
+            <ui:Label name="hint" text="Hold the phone so the whole tool is in view, on a plain surface with good light." class="gp-label--muted" />
+            <ui:VisualElement name="preview" class="gp-card" style="padding: 0; overflow: hidden; background-color: rgb(0, 0, 0);" />
+            <ui:VisualElement name="result" class="gp-card gp-hidden">
+                <ui:VisualElement class="gp-row">
+                    <ui:Label text="Assistant" class="gp-label gp-grow" />
+                    <ui:Label name="verdict" class="gp-badge" />
+                </ui:VisualElement>
+                <ui:Label name="explanation" class="gp-label--muted" />
+                <ui:Label name="note" class="gp-label gp-hidden" />
+            </ui:VisualElement>
+            <ui:VisualElement name="instructions-card" class="gp-card gp-hidden">
+                <ui:Label text="Maintenance instructions" class="gp-label" style="-unity-font-style: bold;" />
+                <ui:Label name="instructions" class="gp-label--muted" />
+            </ui:VisualElement>
+            <ui:Label name="error" class="gp-label--error gp-hidden" />
+        </ui:ScrollView>
+        <ui:Button name="shoot" text="Take photo" class="gp-button gp-button--primary" />
+        <ui:Button name="again" text="Check again" class="gp-button gp-hidden" />
+    </ui:VisualElement>
+</ui:UXML>
