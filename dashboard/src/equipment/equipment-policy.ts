@@ -21,18 +21,18 @@ export interface ActionSpec {
 const ACTIONS: Record<ActionId, ActionSpec> = {
   forceReturn: {
     id: "forceReturn",
-    label: "Take back",
-    danger: true,
+    label: "Return",
+    // Returning a tool is the everyday action, not a destructive one: only "Report damage" is red.
+    danger: false,
     notePrompt: null,
-    confirmQuestion: (item) =>
-      `Take ${item.name} back from ${item.holderName ?? "its holder"}? It goes back to storage and the return is logged under your name.`,
-    confirmLabel: "Take back",
+    confirmQuestion: (item) => `Return ${item.name} from ${item.holderName ?? "its holder"}? It's logged under your name.`,
+    confirmLabel: "Return",
   },
   markDamaged: {
     id: "markDamaged",
     label: "Report damage",
     danger: true,
-    notePrompt: "Damage report: what's wrong with it? This marks the tool damaged, so it can't be borrowed and moves to Maintenance. Workers see the note on the phone.",
+    notePrompt: "What's wrong with it?",
     confirmQuestion: () => "",
     confirmLabel: "Report damage",
   },
@@ -40,7 +40,7 @@ const ACTIONS: Record<ActionId, ActionSpec> = {
     id: "markGood",
     label: "Mark repaired",
     danger: false,
-    notePrompt: "Repair note: what was fixed or checked? This marks the tool good again and takes it out of Maintenance. The damage report stays in the history.",
+    notePrompt: "What was fixed?",
     confirmQuestion: () => "",
     confirmLabel: "Mark repaired",
   },
@@ -48,7 +48,7 @@ const ACTIONS: Record<ActionId, ActionSpec> = {
     id: "addNote",
     label: "Add note",
     danger: false,
-    notePrompt: "General note (an observation or a suggestion). It doesn't change the tool's condition:",
+    notePrompt: "Note",
     confirmQuestion: () => "",
     confirmLabel: "Save note",
   },

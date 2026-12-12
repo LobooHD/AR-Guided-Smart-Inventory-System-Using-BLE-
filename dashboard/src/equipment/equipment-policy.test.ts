@@ -9,6 +9,11 @@ const tech = person({ role: "technician" });
 const issued = tool({ status: "issued", holderUid: "u2", holderName: "Employee One" });
 
 describe("availableActions", () => {
+  it("styles only 'Report damage' as destructive: returning a tool is the everyday action", () => {
+    const specs = availableActions(issued, admin);
+    expect(specs.filter((s) => s.danger).map((s) => s.id)).toEqual(["markDamaged"]);
+  });
+
   it("lets admins take a tool back, change its condition and add notes", () => {
     expect(ids(issued, admin)).toEqual(["forceReturn", "markDamaged", "addNote"]);
   });

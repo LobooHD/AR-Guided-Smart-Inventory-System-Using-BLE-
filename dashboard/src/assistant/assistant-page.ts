@@ -112,7 +112,7 @@ export function createAssistantPage(ctx: { me: UserProfile; repo: AssistantRepo;
   }
 
   function send(text: string, conversationId: string | null): void {
-    if (sending) return;
+    if (sending || text.trim() === "") return;
     const wrong = questionProblem(text);
     composer.showError(wrong);
     if (wrong) return;
@@ -140,7 +140,7 @@ export function createAssistantPage(ctx: { me: UserProfile; repo: AssistantRepo;
         // A new chat that failed is gone again, so its question goes back to the new chat's box.
         if (activeId !== sentFrom && !starting.has(sentFrom)) return;
         if (typed && composer.text() === "") composer.setText(text);
-        composer.showError(`The question was not sent. ${friendlyError(error)}`);
+        composer.showError(`Not sent. ${friendlyError(error)}`);
       })
       .finally(() => {
         sending = false;
@@ -170,7 +170,7 @@ export function createAssistantPage(ctx: { me: UserProfile; repo: AssistantRepo;
     layout.title.textContent = active?.title ?? (activeId === null ? NEW_CHAT_TITLE : "");
     const isNew = activeId === null && !chatError && messages !== null;
     layout.main.classList.toggle("is-new", isNew);
-    composer.setPlaceholder(placeholderFor(ctx.me.role, activeId === null, profile.assistantName));
+    composer.setPlaceholder(placeholderFor(activeId === null, profile.assistantName, navigator.onLine));
     layout.newChat.hidden = activeId === null;
     layout.chips.hidden = !isNew;
 
@@ -190,14 +190,15 @@ export function createAssistantPage(ctx: { me: UserProfile; repo: AssistantRepo;
       return;
     }
     if (active && active.messages.length === 0) {
-      return thread.show([el("p", { class: "chat-note" }, "This chat's messages are older than the latest 500 of all your chats, so they aren't shown here.")]);
+      return thread.show([el("p", { class: "chat-note" }, "Older messages in this chat can't be shown.")]);
     }
     if (!active) return thread.show([]);
     thread.showChat(active, { name: profile.assistantName, live, nowMs: now(), takeFresh: (id) => fresh.delete(id), send });
   }
 
   function renderStatus(): void {
-    composer.setStatus(statusLoaded ? availability(status, now()) : null, status?.model ?? "");
+    // The model's name is never shown: it means nothing to the people asking.
+    composer.setStatus(statusLoaded ? availability(status, now()) : null);
   }
 
   function onMessages(next: ChatMessage[]): void {
@@ -267,6 +268,15 @@ export function createAssistantPage(ctx: { me: UserProfile; repo: AssistantRepo;
     render();
   }, 15_000);
   cleanup.add(() => clearInterval(timer));
+
+  // Offline, a question waits in the box's queue and goes when the connection is back: the hint says so.
+  const onConnection = () => render();
+  window.addEventListener("online", onConnection);
+  window.addEventListener("offline", onConnection);
+  cleanup.add(() => {
+    window.removeEventListener("online", onConnection);
+    window.removeEventListener("offline", onConnection);
+  });
 
   renderStatus();
   render();

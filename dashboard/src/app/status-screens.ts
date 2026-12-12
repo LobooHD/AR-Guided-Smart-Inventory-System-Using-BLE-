@@ -3,7 +3,7 @@
 import { el } from "../lib/dom";
 
 export function renderLoading(root: HTMLElement, text = "Loading..."): void {
-  root.replaceChildren(el("p", { class: "muted loading", role: "status" }, text));
+  root.replaceChildren(el("main", {}, el("p", { class: "muted loading", role: "status" }, text)));
 }
 
 export interface ProblemAction {
@@ -20,7 +20,7 @@ export function renderProblem(root: HTMLElement, heading: string, message: strin
   });
   const title = el("h1", { tabindex: "-1" }, heading);
   root.replaceChildren(
-    el("section", { class: "card narrow stack", role: "alert" }, title, el("p", {}, message), buttons.length ? el("div", { class: "actions" }, ...buttons) : null),
+    el("main", {}, el("section", { class: "card narrow stack", role: "alert" }, title, el("p", {}, message), buttons.length ? el("div", { class: "actions" }, ...buttons) : null)),
   );
   title.focus();
 }

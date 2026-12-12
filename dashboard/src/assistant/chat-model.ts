@@ -150,13 +150,69 @@ export function greetingFor(callMe: string, displayName: string, at: Date): stri
   return name ? `${greeting(at.getHours())}, ${name}` : greeting(at.getHours());
 }
 
-/** Questions to start a new chat with. Only technicians and admins open the dashboard. */
+/** Three questions to start a new chat with, one tap each. Only technicians and admins open the dashboard. */
 export function suggestionsFor(role: Role): string[] {
-  const common = ["Which tools need maintenance?", "Where is the drill and when was it last checked?", "What can you help me with?"];
-  return role === "employee" ? common : ["Which checks need my review?", ...common];
+  return role === "employee" ? ["Where's the drill?", "What needs repair?", "Who has the pipe wrench?"] : ["Where's the drill?", "What needs repair?", "Which checks need my review?"];
 }
 
-export function placeholderFor(role: Role, newChat: boolean, assistantName: string): string {
-  if (!newChat) return `Reply to ${assistantName}…`;
-  return role === "admin" ? "Ask about any tool: where it is kept, who has it, how its checks went…" : "Ask where a tool is, who has it, or how its last checks went…";
+/** Short enough to fit one line of the box on a 375 px phone. */
+export function placeholderFor(newChat: boolean, assistantName: string, online = true): string {
+  if (!online) return "You're offline. It'll send when you're back.";
+  return newChat ? "Ask about a tool" : `Reply to ${assistantName}…`;
+}
+
+/** A line with the time goes above a message after a pause this long, or on a new day. */
+export const TIME_GAP_MS = 30 * 60_000;
+
+/**
+ * Whether a time line goes above a message: above the first one, after a pause of over
+ * TIME_GAP_MS, or when the day changes. A time still on its way counts as now.
+ */
+export function needsTimeLine(previous: Date | null | undefined, current: Date | null, now: Date): boolean {
+  if (previous === undefined) return true;
+  const before = previous ?? now;
+  const at = current ?? now;
+  const sameDay = before.getFullYear() === at.getFullYear() && before.getMonth() === at.getMonth() && before.getDate() === at.getDate();
+  return !sameDay || at.getTime() - before.getTime() > TIME_GAP_MS;
+}
+
+const clock = (d: Date) => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+/** "Today, 17:19", "Yesterday, 09:05", "12 Dec, 17:19", or with the year when it isn't this one. */
+export function timeLineLabel(at: Date | null, now: Date): string {
+  const d = at ?? now;
+  const day = dayGroup(d, now);
+  if (day === "Today" || day === "Yesterday") return `${day}, ${clock(d)}`;
+  const date = d.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) });
+  return `${date}, ${clock(d)}`;
+}
+
+/** The exact time, for the tooltip on each message. */
+export function exactTime(at: Date | null): string {
+  if (!at) return "Sending…";
+  return at.toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+}
+
+/**
+ * Whether a key press in the question box sends: Enter without Shift, and never while an input
+ * method (Arabic, Japanese…) is still composing. Safari reports the Enter that ends a composition
+ * with isComposing false but keyCode 229, so that counts as composing too.
+ */
+export function enterSends(event: { key: string; shiftKey: boolean; isComposing: boolean; keyCode: number }, composing: boolean): boolean {
+  return event.key === "Enter" && !event.shiftKey && !event.isComposing && !composing && event.keyCode !== 229;
+}
+
+// Hebrew, Arabic, Syriac, Thaana, NKo and the Arabic presentation forms: right-to-left letters.
+const RTL_LETTER = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/u;
+// Any letter at all, so digits, punctuation, markdown marks and emoji are skipped like dir="auto" does.
+const LETTER = /\p{L}/u;
+
+/**
+ * The direction a message reads in, from its first letter (the rule dir="auto" uses). The reply's
+ * Copy/Retry row gets it, so in an Arabic reply the icons start on the right with the text; dir="auto"
+ * on the reply itself can't do this, since every block inside it has its own dir and is skipped.
+ */
+export function textDirection(text: string): "ltr" | "rtl" {
+  for (const ch of text) if (LETTER.test(ch)) return RTL_LETTER.test(ch) ? "rtl" : "ltr";
+  return "ltr";
 }

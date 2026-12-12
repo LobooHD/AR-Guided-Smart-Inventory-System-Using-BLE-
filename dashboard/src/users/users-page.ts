@@ -1,15 +1,16 @@
-// User Management: a board with one column per kind of account, always Users (employees) →
+// People: a board with one column per kind of account, always Employees →
 // Technicians → Admins. Each card shows who the person is, how to reach them, and every tool they
 // have out right now with a live timer for each borrowing session. Admins never appear for an
 // employee: the column isn't drawn and firestore.rules don't hand over the profiles.
 import type { LiveData } from "../app/live-data";
-import { avatar, badge, chip, emptyState, errorState, keepFocus, loadingState, pageHeader, roleBadge, today, type Tone } from "../app/ui";
+import { avatar, badge, emptyState, errorState, keepFocus, loadingState, pageHeader, personName, roleBadge, type Tone } from "../app/ui";
 import { sessionSince, sessionTimer } from "../equipment/equipment-badges";
 import { fold, isInUse, searchWords } from "../equipment/equipment-status";
 import { el } from "../lib/dom";
 import { friendlyError } from "../lib/errors";
 import { icon } from "../lib/icons";
 import { plural } from "../lib/format";
+import { busyFirst, page } from "../lib/paging";
 import type { Equipment } from "../lib/types";
 import { PHONE_MAX, groupByColumn, normalizePhone, telHref, type ColumnId, type UserRow } from "./user-mapper";
 import type { UsersRepo } from "./users-repo";
@@ -21,11 +22,10 @@ export interface UsersPage {
   destroy(): void;
 }
 
-const COLUMN_INFO: Record<ColumnId, { tone: Tone; blurb: string }> = {
-  employee: { tone: "blue", blurb: "Employees and the equipment they're using" },
-  technician: { tone: "violet", blurb: "Technicians and the equipment they have out" },
-  admin: { tone: "amber", blurb: "Administrators" },
-};
+const COLUMN_TONE: Record<ColumnId, Tone> = { employee: "blue", technician: "violet", admin: "amber" };
+
+/** Cards drawn per column before "Show all N". */
+export const PEOPLE_PER_COLUMN = 20;
 
 export function createUsersPage(ctx: {
   live: LiveData;
@@ -38,13 +38,15 @@ export function createUsersPage(ctx: {
   let text = "";
   // The card whose phone form is open, kept across live redraws so typing isn't lost.
   let editing: { uid: string; draft: string; error: string; busy: boolean } | null = null;
+  // Columns opened with "Show all"; a new search starts short again.
+  const expanded = new Set<ColumnId>();
 
   const board = el("div", { class: "board" });
   const summary = el("p", { class: "muted small", role: "status" });
   const element = el(
     "div",
     { class: "page-users" },
-    pageHeader("User Management", `${today()} · who is using which equipment`, summary),
+    pageHeader("People", "", summary),
     board,
   );
 
@@ -60,25 +62,22 @@ export function createUsersPage(ctx: {
 
   function sessionRow(item: Equipment): HTMLElement {
     const start = ctx.live.sessionStart(item);
-    const open = el("button", { type: "button", class: "session-tool", dir: "auto", title: "Open in Equipment Management", "data-focus-key": `tool-${item.id}` }, item.name);
+    const open = el("button", { type: "button", class: "session-tool", dir: "auto", title: "Open tool", "data-focus-key": `tool-${item.id}` }, item.name);
     open.addEventListener("click", () => ctx.openTool(item.id));
     return el(
       "li",
       { class: "session" },
       icon("tool", "icon icon-sm"),
-      el("span", { class: "session-name" }, open, chip(item.id, "Equipment ID"), sessionSince(start)),
+      el("span", { class: "session-name" }, open, sessionSince(start)),
       sessionTimer(start),
     );
   }
 
-  function callControl(user: UserRow): HTMLElement {
+  /** A tel: link: the phone's dialer on a phone, the computer's calling app on a desktop. Nothing without a number. */
+  function callControl(user: UserRow): HTMLElement | null {
     const href = telHref(user.phone);
-    if (href) {
-      // A tel: link: the phone's dialer on a phone, the computer's calling app (Phone Link, Teams...) on a desktop.
-      return el("a", { class: "icon-button call", href, "data-focus-key": `call-${user.uid}`, title: `Call ${user.displayName} on ${user.phone}`, "aria-label": `Call ${user.displayName} on ${user.phone}` }, icon("phone"));
-    }
-    const off = el("button", { type: "button", class: "icon-button call", disabled: "", "data-focus-key": `call-${user.uid}`, title: "No phone number on file", "aria-label": `Can't call ${user.displayName}: no phone number on file` }, icon("phone"));
-    return off;
+    if (!href) return null;
+    return el("a", { class: "icon-button call", href, "data-focus-key": `call-${user.uid}`, title: `Call ${user.displayName}`, "aria-label": `Call ${user.displayName} on ${user.phone}` }, icon("phone"));
   }
 
   // The open phone form, built once per edit and moved (not rebuilt) on live redraws, so typing,
@@ -116,7 +115,7 @@ export function createUsersPage(ctx: {
     const form = el(
       "form",
       { class: "phone-form", "aria-label": `Phone number for ${user.displayName}` },
-      el("label", { for: fieldId }, "Phone number (leave empty to remove)"),
+      el("label", { for: fieldId }, "Phone number"),
       el("div", { class: "with-button" }, input, save, cancel),
       message,
     );
@@ -130,7 +129,7 @@ export function createUsersPage(ctx: {
       event.preventDefault();
       if (!editing || editing.busy) return;
       if (normalizePhone(input.value) === null) {
-        editing.error = "That doesn't look like a phone number. Use 3 to 20 digits, with spaces, dashes and an optional + at the start.";
+        editing.error = "Enter a valid phone number.";
         sync();
         input.focus();
         return;
@@ -156,15 +155,13 @@ export function createUsersPage(ctx: {
     return form;
   }
 
-  /** The equipment part of a card: the tools out with their timers, or why that isn't known. */
-  function sessionsBlock(tools: Equipment[] | null): HTMLElement {
+  /** The tools part of a card: the tools out with their timers. Nothing when they have none. */
+  function sessionsBlock(tools: Equipment[] | null): HTMLElement | null {
     if (tools === null) {
-      const error = ctx.live.equipmentError();
-      return el("p", { class: `sessions-none small ${error ? "error" : "muted"}` }, icon("clock", "icon icon-xs"), error ? "Couldn't load who has which tool." : "Loading equipment...");
+      // Only a failure is worth a line; while loading the card just waits.
+      return ctx.live.equipmentError() ? el("p", { class: "sessions-none small error" }, icon("clock", "icon icon-xs"), "Couldn't load tools.") : null;
     }
-    return tools.length > 0
-      ? el("div", { class: "sessions" }, el("p", { class: "sessions-title" }, `Using ${plural(tools.length, "tool")}`), el("ul", {}, ...tools.map(sessionRow)))
-      : el("p", { class: "sessions-none muted small" }, icon("clock", "icon icon-xs"), "No active equipment session");
+    return tools.length > 0 ? el("div", { class: "sessions" }, el("p", { class: "sessions-title" }, `Has ${plural(tools.length, "tool")}`), el("ul", {}, ...tools.map(sessionRow))) : null;
   }
 
   function card(user: UserRow, tools: Equipment[] | null): HTMLElement {
@@ -186,36 +183,34 @@ export function createUsersPage(ctx: {
         el(
           "div",
           { class: "user-who" },
-          el("p", { class: "user-name", dir: "auto" }, user.displayName, isMe ? el("span", { class: "muted small" }, " (you)") : null),
-          el("p", { class: "user-meta" }, user.employeeId ? chip(user.employeeId, "User ID") : chip("No ID"), roleBadge(user.role), user.active ? null : badge("Turned off", "red")),
+          el("p", { class: "user-name", dir: "auto" }, personName(user.displayName), isMe ? el("span", { class: "muted small" }, " (you)") : null),
+          el("p", { class: "user-meta" }, roleBadge(user.role), user.active ? null : badge("Inactive", "red")),
         ),
         el("div", { class: "user-actions" }, editButton, callControl(user)),
       ),
-      el(
-        "p",
-        { class: "user-line" },
-        icon("mail", "icon icon-sm"),
-        user.email ? el("a", { href: `mailto:${user.email.replace(/[?#&%]/g, (c) => encodeURIComponent(c))}`, class: "quiet-link" }, user.email) : el("span", { class: "muted" }, "No email on file"),
-      ),
-      el("p", { class: "user-line" }, icon("phone", "icon icon-sm"), user.phone ? el("span", {}, user.phone) : el("span", { class: "muted" }, "No phone number on file")),
+      // Empty lines are left out rather than saying "none on file".
+      user.email
+        ? el("p", { class: "user-line" }, icon("mail", "icon icon-sm"), el("a", { href: `mailto:${user.email.replace(/[?#&%]/g, (c) => encodeURIComponent(c))}`, class: "quiet-link" }, user.email))
+        : null,
+      user.phone ? el("p", { class: "user-line" }, icon("phone", "icon icon-sm"), el("span", { dir: "ltr" }, user.phone)) : null,
       editing?.uid === user.uid ? phoneForm(user) : null,
       sessionsBlock(tools),
     );
   }
 
   const matches = (user: UserRow, tools: Equipment[], words: string[]) =>
-    words.length === 0 || words.every((w) => fold([user.displayName, user.email, user.employeeId, user.phone, ...tools.flatMap((t) => [t.name, t.id])].join(" ")).includes(w));
+    words.length === 0 || words.every((w) => fold([user.displayName, user.email, user.employeeId, user.phone, ...tools.map((t) => t.name)].join(" ")).includes(w));
 
   function render(): void {
     const users = ctx.live.users();
     const error = ctx.live.usersError();
     if (error && !users) {
       summary.textContent = "";
-      board.replaceChildren(errorState("the accounts", error, () => ctx.live.retry()));
+      board.replaceChildren(errorState("people", error, () => ctx.live.retry()));
       return;
     }
     if (!users) {
-      board.replaceChildren(loadingState("Loading accounts..."));
+      board.replaceChildren(loadingState("Loading…"));
       return;
     }
     const items = ctx.live.equipment();
@@ -224,31 +219,36 @@ export function createUsersPage(ctx: {
     const words = searchWords(text);
     const columns = groupByColumn(users, me.role);
     const using = users.filter((u) => (toolsOf(u.uid) ?? []).length > 0).length;
-    summary.textContent = byHolder ? `${plural(users.length, "account")} · ${using} using equipment now` : plural(users.length, "account");
+    summary.textContent = byHolder ? `${plural(users.length, "person", "people")} · ${using} with a tool` : plural(users.length, "person", "people");
 
     let shownTotal = 0;
     const columnEls = columns.map((column) => {
-      const rows = column.rows.filter((u) => matches(u, toolsOf(u.uid) ?? [], words));
+      const hasTools = (u: UserRow) => (toolsOf(u.uid) ?? []).length > 0;
+      const rows = busyFirst(column.rows.filter((u) => matches(u, toolsOf(u.uid) ?? [], words)), hasTools);
       shownTotal += rows.length;
-      const info = COLUMN_INFO[column.id];
-      const busy = rows.filter((u) => (toolsOf(u.uid) ?? []).length > 0).length;
+      const { shown, hidden } = page(rows, expanded.has(column.id) ? rows.length : PEOPLE_PER_COLUMN);
+      const showAll = hidden > 0 ? el("button", { type: "button", class: "show-more", "data-focus-key": `all-${column.id}` }, `Show all ${rows.length}`) : null;
+      showAll?.addEventListener("click", () => {
+        expanded.add(column.id);
+        render();
+      });
       return el(
         "section",
-        { class: `board-column tone-${info.tone}`, "aria-labelledby": `col-${column.id}` },
+        { class: `board-column tone-${COLUMN_TONE[column.id]}`, "aria-labelledby": `col-${column.id}` },
         el(
           "header",
           { class: "board-column-head" },
           el("span", { class: "dot", "aria-hidden": "true" }),
           el("h2", { id: `col-${column.id}` }, column.title),
           el("span", { class: "count-pill" }, String(rows.length)),
-          el("p", { class: "muted small board-blurb" }, column.id === "admin" || !byHolder ? info.blurb : `${info.blurb} · ${busy} active`),
         ),
         el(
           "div",
           { class: "board-cards" },
           ...(rows.length > 0
-            ? rows.map((u) => card(u, toolsOf(u.uid)))
-            : [el("p", { class: "muted small board-empty" }, words.length ? "No matches." : "No accounts here.")]),
+            ? shown.map((u) => card(u, toolsOf(u.uid)))
+            : [el("p", { class: "muted small board-empty" }, words.length ? "No matches." : "No one here yet.")]),
+          showAll,
         ),
       );
     });
@@ -256,7 +256,7 @@ export function createUsersPage(ctx: {
     if (words.length > 0 && shownTotal === 0) {
       const clear = el("button", { type: "button" }, "Clear search");
       clear.addEventListener("click", () => ctx.clearSearch());
-      board.replaceChildren(emptyState("search", "No accounts match", `Nothing matches “${text.trim()}”.`, clear));
+      board.replaceChildren(emptyState("search", "No one matches", `Nothing matches “${text.trim()}”.`, clear));
       return;
     }
     // Live updates redraw the board: keep focus where it was, and the caret in the phone field.
@@ -276,6 +276,7 @@ export function createUsersPage(ctx: {
     element,
     update: render,
     search(next) {
+      if (next !== text) expanded.clear();
       text = next;
       render();
     },

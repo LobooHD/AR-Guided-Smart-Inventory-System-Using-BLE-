@@ -63,6 +63,19 @@ describe("createLiveData", () => {
     live.destroy();
   });
 
+  it("tells the pages once for a burst of answers, not once per answer", async () => {
+    const repos = fakeRepos();
+    const live = createLiveData(person(), repos);
+    let calls = 0;
+    live.subscribe(() => calls++);
+    repos.push([tool({ id: "a" })], false);
+    repos.push([tool({ id: "a" }), tool({ id: "b" })], false);
+    repos.push([tool({ id: "b" })], false);
+    await Promise.resolve();
+    expect(calls).toBe(1);
+    live.destroy();
+  });
+
   it("reports a failed borrowing-start lookup and starts it again on retry", () => {
     const repos = fakeRepos();
     const live = createLiveData(person(), repos);

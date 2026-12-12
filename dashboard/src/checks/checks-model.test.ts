@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHECK_LIMITS, bytesOf, fitWithin, instructionsProblem, labelOf, needsReview, newestFirst, newlyNeedingReview, noteProblem, toCheck, toReference, type Check } from "./checks-model";
+import { CHECK_LIMITS, bytesOf, findingOf, fitWithin, instructionsProblem, labelOf, needsReview, newestFirst, newlyNeedingReview, noteProblem, toCheck, toReference, type Check } from "./checks-model";
 
 const at = (ms: number) => new Date(ms);
 const stamp = (ms: number) => ({ toDate: () => at(ms) });
@@ -57,7 +57,14 @@ describe("which checks need a technician", () => {
     expect(labelOf(check("a", { verdict: "good" })).text).toBe("Looks good");
     expect(labelOf(check("a", { verdict: "attention" })).tone).toBe("red");
     expect(labelOf(check("a", { verdict: "unsure" })).text).toBe("Not sure");
-    expect(labelOf(check("a", { state: "pending", verdict: null })).text).toBe("Waiting for the assistant");
+    expect(labelOf(check("a", { state: "pending", verdict: null })).text).toBe("Waiting");
+  });
+  it("puts the finding on one line, and says nothing before the assistant looked", () => {
+    expect(findingOf(check("a", { state: "pending", verdict: null }))).toBe("");
+    expect(findingOf(check("a", { verdict: "good", aiSaw: "fine" }))).toBe("Matches the reference photo.");
+    expect(findingOf(check("a", { verdict: "attention", aiSaw: "tape on\n the  handle " }))).toBe("tape on the handle");
+    expect(findingOf(check("a", { verdict: "attention" }))).toBe("Looks different from the reference photo.");
+    expect(findingOf(check("a", { verdict: "unsure" }))).toBe("Couldn't compare with the reference photo.");
   });
   it("newest first, one still being sent on top", () => {
     expect(newestFirst([check("old", { createdAt: at(1) }), check("sending"), check("new", { createdAt: at(5) })]).map((c) => c.id)).toEqual(["sending", "new", "old"]);

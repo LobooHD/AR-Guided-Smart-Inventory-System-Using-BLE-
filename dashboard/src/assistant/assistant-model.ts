@@ -49,7 +49,7 @@ export function availability(status: AssistantStatus | null, nowMs: number): Ava
 }
 
 export function availabilityLabel(a: Availability): string {
-  return a === "ready" ? "Ready" : a === "busy" ? "Answering" : a === "degraded" ? "Model not responding" : "Not running";
+  return a === "ready" || a === "busy" ? "Online" : a === "degraded" ? "Having trouble" : "Offline";
 }
 
 /** null for a document that is not a usable message. */
@@ -83,9 +83,11 @@ export function unanswered(messages: readonly ChatMessage[]): ChatMessage[] {
   return messages.filter((m) => m.role === "user" && !answered.has(m.id));
 }
 
-/** Why a question can't be sent, in words, or null when it can. The rules enforce the same limits. */
+/**
+ * Why a question can't be sent, in words, or null when it can. The rules enforce the same limits.
+ * An empty question needs no words: the send button is disabled and the page ignores it.
+ */
 export function questionProblem(text: string): string | null {
-  if (text.trim() === "") return "Type a question first.";
   if (text.length > ASSISTANT_LIMITS.question) return `Keep the question under ${ASSISTANT_LIMITS.question} characters.`;
   return null;
 }
@@ -115,7 +117,7 @@ export const DEFAULT_PROFILE: AssistantProfile = {
   callMe: "", assistantName: "Shelfinder", style: "friendly", length: "normal", language: "auto", about: "", memoryOn: true,
 };
 
-export const STYLE_LABELS: Record<AssistantStyle, string> = { friendly: "Friendly", professional: "Professional", brief: "Straight to the point" };
+export const STYLE_LABELS: Record<AssistantStyle, string> = { friendly: "Friendly", professional: "Professional", brief: "Brief" };
 export const LENGTH_LABELS: Record<AssistantLength, string> = { short: "Short", normal: "Normal", detailed: "Detailed" };
 export const LANGUAGE_LABELS: Record<AssistantLanguage, string> = { auto: "Auto", en: "English", ar: "Arabic" };
 

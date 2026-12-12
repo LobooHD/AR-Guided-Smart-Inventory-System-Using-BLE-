@@ -8,7 +8,7 @@ describe("labels", () => {
     expect(statusLabel("available")).toBe("Available");
     expect(conditionLabel("damaged")).toBe("Damaged");
     expect(conditionLabel("good")).toBe("Good");
-    expect(actionLabel("issue")).toBe("Issued");
+    expect(actionLabel("issue")).toBe("Borrowed");
     expect(actionLabel("return")).toBe("Returned");
     expect(actionLabel("condition")).toBe("Condition changed");
     expect(roleLabel("technician")).toBe("Technician");

@@ -1,11 +1,11 @@
-// How one message looks: the person's question in a bubble, the assistant's reply as prose with
-// Copy and Retry under it, and the line under a question still waiting. A reply the person hasn't
+// How one message looks: the person's question in a soft bubble, the assistant's reply as prose with
+// no bubble and Copy and Retry under it, a time line where the chat paused, and the typing dots
+// under a question still waiting. The exact time of each message is its tooltip. A reply the person hasn't
 // seen yet appears word by word (reveal.ts decides how fast, or not at all).
 import { el } from "../lib/dom";
-import { formatWhen } from "../lib/format";
 import { icon, type IconName } from "../lib/icons";
 import type { ChatMessage } from "./assistant-model";
-import type { WaitState } from "./chat-model";
+import { exactTime, textDirection, timeLineLabel, type WaitState } from "./chat-model";
 import { parseMarkdown, toPlainText } from "./markdown";
 import { buildMarkdown, type MarkdownBuilder } from "./markdown-view";
 import { revealPlan, splitWords, wordsShown } from "./reveal";
@@ -48,14 +48,18 @@ const markdownToDom: MarkdownBuilder<Node> = {
     ),
 };
 
-const time = (m: ChatMessage) => el("time", { class: "msg-time", datetime: m.createdAt?.toISOString() ?? "" }, formatWhen(m.createdAt));
+/** The centred line with the time, above a message after a pause or on a new day. */
+export function timeLine(at: Date | null, now: Date): HTMLElement {
+  return el("div", { class: "chat-sep" }, el("time", { datetime: (at ?? now).toISOString() }, timeLineLabel(at, now)));
+}
 
 export function userMessage(m: ChatMessage): HTMLElement {
   return el(
     "div",
-    { class: "msg msg-user" },
+    { class: "msg msg-user", title: exactTime(m.createdAt) },
+    el("span", { class: "visually-hidden" }, "You said:"),
     el("div", { class: "msg-bubble", dir: "auto" }, m.text),
-    el("div", { class: "msg-actions" }, time(m), copyButton(() => m.text)),
+    el("div", { class: "msg-actions" }, copyButton(() => m.text)),
   );
 }
 
@@ -73,15 +77,13 @@ export function replyMessage(
   const prose = el("div", { class: "msg-prose" }, ...buildMarkdown(blocks, markdownToDom));
   const actions = el(
     "div",
-    { class: "msg-actions" },
+    { class: "msg-actions", dir: textDirection(m.text) },
     copyButton(() => toPlainText(blocks)),
     options.onRetry ? actionButton("retry", "Retry", options.onRetry) : null,
-    time(m),
   );
   const element = el(
     "article",
-    { class: "msg msg-assistant", "aria-label": `${options.name} replied` },
-    el("div", { class: "msg-label" }, icon("sparkle", "icon icon-xs"), options.name),
+    { class: "msg msg-assistant", "aria-label": `${options.name} replied`, title: exactTime(m.createdAt) },
     prose,
     actions,
   );
@@ -157,13 +159,14 @@ function reveal(root: HTMLElement, options: { fresh: boolean; reducedMotion: boo
   return end;
 }
 
-/** The line under a question with no reply yet. */
+/** Under a question with no reply yet: three dots, and the assistant's step in plain words when it says one. */
 export function waitingLine(state: WaitState, name: string, onRetry: () => void): HTMLElement {
   if (state.kind === "expired") {
     const retry = el("button", { type: "button", class: "msg-retry" }, icon("retry", "icon icon-sm"), "Ask again");
     retry.addEventListener("click", onRetry);
-    return el("div", { class: "msg-waiting is-expired" }, el("p", {}, `No reply. ${name} didn't answer within 10 minutes.`), retry);
+    return el("div", { class: "msg-waiting is-expired", title: `${name} didn't answer within 10 minutes.` }, el("p", {}, "No reply yet."), retry);
   }
-  const text = state.kind === "step" ? state.text.replace(/(\.{3}|…)?\s*$/, "…") : `Waiting for ${name}…`;
-  return el("div", { class: "msg-waiting", role: "status" }, el("span", { class: "waiting-dot", "aria-hidden": "true" }), el("span", { class: "shimmer", dir: "auto" }, text));
+  const dots = el("span", { class: "typing-dots", "aria-hidden": "true" }, el("span", {}), el("span", {}), el("span", {}));
+  const words = state.kind === "step" ? el("span", { class: "shimmer", dir: "auto" }, state.text.replace(/(\.{3}|…)?\s*$/, "…")) : el("span", { class: "visually-hidden" }, `${name} is writing…`);
+  return el("div", { class: "msg-waiting", role: "status" }, dots, words);
 }

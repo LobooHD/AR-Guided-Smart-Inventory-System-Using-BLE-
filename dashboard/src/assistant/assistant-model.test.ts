@@ -39,7 +39,7 @@ describe("availability", () => {
     expect(availability(status("ready", null), 9e12)).toBe("ready");
   });
   it("has a label for each", () => {
-    expect((["ready", "busy", "degraded", "offline"] as const).map(availabilityLabel)).toEqual(["Ready", "Answering", "Model not responding", "Not running"]);
+    expect((["ready", "busy", "degraded", "offline"] as const).map(availabilityLabel)).toEqual(["Online", "Online", "Having trouble", "Offline"]);
   });
 });
 
@@ -88,8 +88,8 @@ describe("questionProblem", () => {
     expect(questionProblem("Where is the wrench?")).toBeNull();
     expect(questionProblem("x".repeat(2000))).toBeNull();
   });
-  it("refuses an empty or too long one", () => {
-    expect(questionProblem("  \n")).toBe("Type a question first.");
+  it("refuses a too long one, and has no words for an empty one", () => {
+    expect(questionProblem("  \n")).toBeNull();
     expect(questionProblem("x".repeat(2001))).toBe("Keep the question under 2000 characters.");
   });
 });

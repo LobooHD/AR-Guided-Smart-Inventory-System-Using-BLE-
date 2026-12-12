@@ -1,14 +1,14 @@
 // The maintenance checks page (the HoD's workflow): photos of tools that someone checked, the
 // assistant's label, and the note a technician writes. The label is a suggestion; it never
 // changes a tool's condition. Also where a technician sets each tool's reference photo and
-// maintenance instructions, and can send a check from here until the phone app has its screen.
+// maintenance instructions. "Send a check" is a test tool and only exists in development builds.
 import type { LiveData } from "../app/live-data";
 import { badge, emptyState, errorState, loadingState, pageHeader } from "../app/ui";
 import { Cleanup, el } from "../lib/dom";
 import { friendlyError } from "../lib/errors";
 import { formatWhen } from "../lib/format";
 import type { UserProfile } from "../lib/types";
-import { CHECK_LIMITS, instructionsProblem, labelOf, needsReview, newestFirst, noteProblem, type Check, type Reference } from "./checks-model";
+import { CHECK_LIMITS, findingOf, instructionsProblem, labelOf, needsReview, newestFirst, noteProblem, type Check, type Reference } from "./checks-model";
 import type { ChecksRepo } from "./checks-repo";
 import { photoUrl, shrinkPhoto } from "./photo";
 
@@ -27,7 +27,10 @@ class Photos {
     if (!bytes) return el("div", { class: `${className} photo-missing muted small` }, "No photo");
     const url = photoUrl(bytes);
     this.urls.add(url);
-    return el("img", { src: url, alt, class: className, loading: "lazy" });
+    const img = el("img", { src: url, alt, class: className, loading: "lazy" });
+    // Bytes that aren't a picture the browser can show: a sentence instead of the broken-image icon.
+    img.addEventListener("error", () => img.replaceWith(el("div", { class: `${className} photo-missing muted small`, role: "img", "aria-label": alt }, "Photo can't be shown")), { once: true });
+    return img;
   }
   release(): void {
     for (const url of this.urls) URL.revokeObjectURL(url);
@@ -44,7 +47,7 @@ export function createChecksPage(ctx: { me: UserProfile; repo: ChecksRepo; live:
   // Cards are kept by check, so a note being typed survives other checks arriving.
   const cards = new Map<string, { key: string; element: HTMLElement; photos: Photos }>();
 
-  const toolName = (id: string) => ctx.live.equipment()?.find((t) => t.id === id)?.name ?? id;
+  const toolName = (id: string) => ctx.live.equipment()?.find((t) => t.id === id)?.name ?? "Removed tool";
   const tools = () => [...(ctx.live.equipment() ?? [])].sort((a, b) => a.name.localeCompare(b.name));
 
   // ---------- the list of checks ----------
@@ -66,15 +69,14 @@ export function createChecksPage(ctx: { me: UserProfile; repo: ChecksRepo; live:
   const list = el("div", { class: "check-list", "aria-live": "polite" });
 
   function cardFor(c: Check): HTMLElement {
-    const key = JSON.stringify([c.state, c.verdict, c.aiSaw, c.note, c.reviewedByName, c.reviewedAt?.getTime() ?? null, c.photo?.length ?? 0, toolName(c.equipmentId), references.get(c.equipmentId)?.instructions ?? ""]);
+    const key = JSON.stringify([c.state, c.verdict, c.aiSaw, c.note, c.reviewedByName, c.reviewedAt?.getTime() ?? null, c.photo?.length ?? 0, toolName(c.equipmentId)]);
     const old = cards.get(c.id);
     if (old && old.key === key) return old.element;
     old?.photos.release();
     const photos = new Photos();
     const label = labelOf(c);
-    const instructions = references.get(c.equipmentId)?.instructions ?? "";
 
-    const noteInput = el("textarea", { id: `note-${c.id}`, rows: "2", maxlength: String(CHECK_LIMITS.note), placeholder: "What you found and what you did" });
+    const noteInput = el("textarea", { id: `note-${c.id}`, rows: "2", maxlength: String(CHECK_LIMITS.note), placeholder: "What you found and what you did", dir: "auto" });
     noteInput.value = c.note;
     const save = el("button", { type: "submit", class: "primary" }, c.state === "reviewed" ? "Update note" : "Save note");
     const problem = el("p", { class: "error small", role: "alert" });
@@ -97,7 +99,7 @@ export function createChecksPage(ctx: { me: UserProfile; repo: ChecksRepo; live:
       ctx.repo
         .review(ctx.me, c.id, noteInput.value)
         .catch((error: unknown) => {
-          problem.textContent = `The note was not saved. ${friendlyError(error)}`;
+          problem.textContent = `Not saved. ${friendlyError(error)}`;
           problem.hidden = false;
         })
         .finally(() => {
@@ -112,17 +114,9 @@ export function createChecksPage(ctx: { me: UserProfile; repo: ChecksRepo; live:
       el(
         "div",
         { class: "check-body" },
-        el("div", { class: "check-title" }, el("h2", {}, toolName(c.equipmentId)), badge(label.text, label.tone)),
-        el("p", { class: "muted small" }, `Sent by ${c.requestedByName || "someone"} · ${formatWhen(c.createdAt)}`),
-        c.state === "pending"
-          ? el("p", { class: "muted" }, "The assistant on the workshop PC labels this when it is running.")
-          : el(
-              "div",
-              { class: "check-ai" },
-              el("p", { class: "check-ai-text" }, c.verdict === "good" ? "The assistant saw nothing different from the reference photo." : c.aiSaw || "The assistant saw something different from the reference photo."),
-              el("p", { class: "muted small" }, "The assistant's label is a suggestion and its description can be wrong in detail. The tool's condition changes only when you change it."),
-            ),
-        instructions ? el("div", { class: "check-instructions" }, el("p", { class: "small strong" }, "Maintenance instructions"), el("p", { class: "pre-wrap" }, instructions)) : null,
+        el("div", { class: "check-title" }, el("h2", { dir: "auto" }, toolName(c.equipmentId)), badge(label.text, label.tone)),
+        findingOf(c) ? // The finding is the point of the card: it always wraps, never cut short.
+        el("p", { class: "check-ai-text", dir: "auto" }, findingOf(c)) : null,
         c.state === "reviewed" ? el("p", { class: "muted small" }, `Note by ${c.reviewedByName} · ${formatWhen(c.reviewedAt)}`) : null,
         c.state === "pending" ? null : noteForm,
       ),
@@ -134,11 +128,11 @@ export function createChecksPage(ctx: { me: UserProfile; repo: ChecksRepo; live:
   function renderList(): void {
     for (const [f, button] of filterButtons) button.setAttribute("aria-pressed", String(f === filter));
     if (checksError) {
-      list.replaceChildren(errorState("the maintenance checks", checksError));
+      list.replaceChildren(errorState("checks", checksError));
       return;
     }
     if (checks === null) {
-      list.replaceChildren(loadingState("Loading checks..."));
+      list.replaceChildren(loadingState("Loading…"));
       return;
     }
     const shown = newestFirst(filter === "review" ? checks.filter(needsReview) : checks);
@@ -156,8 +150,8 @@ export function createChecksPage(ctx: { me: UserProfile; repo: ChecksRepo; live:
     if (shown.length === 0) {
       list.replaceChildren(
         filter === "review"
-          ? emptyState("check", "Nothing to review", "Checks the assistant labels “Needs a look” or “Not sure” appear here until a technician writes a note.")
-          : emptyState("camera", "No checks yet", "A check starts when someone sends a photo of a tool from the phone app, or from “Send a check” below."),
+          ? emptyState("check", "Nothing to review", "You're all caught up.")
+          : emptyState("camera", "No checks yet", "Checks sent from the phone show up here."),
       );
       return;
     }
@@ -170,7 +164,7 @@ export function createChecksPage(ctx: { me: UserProfile; repo: ChecksRepo; live:
   const refTool = el("select", { id: "ref-tool" });
   const refCurrent = el("div", { class: "ref-current" });
   const refFile = el("input", { id: "ref-photo", type: "file", accept: "image/*" });
-  const refText = el("textarea", { id: "ref-instructions", rows: "3", maxlength: String(CHECK_LIMITS.instructions), placeholder: "For example: if the bit is missing or anything is taped on, take the drill out of use and tell the technician." });
+  const refText = el("textarea", { id: "ref-instructions", rows: "3", dir: "auto", maxlength: String(CHECK_LIMITS.instructions), placeholder: "For example: if the bit is missing or anything is taped on, take the drill out of use and tell the technician." });
   const refSave = el("button", { type: "submit", class: "primary" }, "Save reference");
   const refProblem = el("p", { class: "small", role: "status" });
   const refForm = el(
@@ -179,8 +173,8 @@ export function createChecksPage(ctx: { me: UserProfile; repo: ChecksRepo; live:
     el("label", { for: "ref-tool" }, "Tool"),
     refTool,
     refCurrent,
-    el("label", { for: "ref-photo" }, "Photo of the tool complete and in good condition"),
-    el("p", { class: "muted small" }, "The whole tool in view, plain background, good light. The assistant compares every check with this photo."),
+    el("label", { for: "ref-photo" }, "Reference photo"),
+    el("p", { class: "muted small" }, "Whole tool, plain background, good light."),
     refFile,
     el("label", { for: "ref-instructions" }, "Maintenance instructions"),
     refText,
@@ -231,7 +225,7 @@ export function createChecksPage(ctx: { me: UserProfile; repo: ChecksRepo; live:
     refCurrent.replaceChildren(
       ref?.photo
         ? el("figure", { class: "ref-figure" }, refPhotos.img(ref.photo, `Reference photo of ${toolName(id)}`, "ref-photo"), el("figcaption", { class: "muted small" }, `Set by ${ref.updatedByName} · ${formatWhen(ref.updatedAt)}`))
-        : el("p", { class: "muted small" }, id ? "No reference photo yet. Until there is one, every check of this tool is labelled “Not sure”." : "No tools yet."),
+        : el("p", { class: "muted small" }, id ? "No reference photo yet." : "No tools yet."),
     );
     refText.value = ref?.instructions ?? "";
   }
@@ -278,7 +272,7 @@ export function createChecksPage(ctx: { me: UserProfile; repo: ChecksRepo; live:
         checkFile.value = "";
         filter = "all";
         renderList();
-        say(checkProblem, "Sent. It appears under All checks and is labelled when the assistant is running.", false);
+        say(checkProblem, "Sent.", false);
       })
       .catch((error: unknown) => say(checkProblem, `Not sent. ${error instanceof Error && !("code" in error) ? error.message : friendlyError(error)}`, true))
       .finally(() => {
@@ -289,22 +283,21 @@ export function createChecksPage(ctx: { me: UserProfile; repo: ChecksRepo; live:
 
   // ---------- desktop alerts ----------
   // Browsers ask the person once; after that the dashboard can raise a notification for a new
-  // check that needs review while this tab is in the background.
+  // check that needs review while this tab is in the background. On: nothing to say. Blocked in the
+  // browser: a small badge, since only the browser's own settings can undo it.
   const alertsSlot = el("div", { class: "alerts-slot" });
   function renderAlerts(): void {
-    if (typeof Notification === "undefined") {
+    if (typeof Notification === "undefined" || Notification.permission === "granted") {
       alertsSlot.replaceChildren();
       return;
     }
-    if (Notification.permission === "granted") {
-      alertsSlot.replaceChildren(el("span", { class: "muted small" }, "Desktop alerts are on."));
-      return;
-    }
     if (Notification.permission === "denied") {
-      alertsSlot.replaceChildren(el("span", { class: "muted small" }, "Desktop alerts are blocked in this browser's site settings."));
+      const off = badge("Alerts off", "gray");
+      off.title = "Notifications are blocked for this site in your browser.";
+      alertsSlot.replaceChildren(off);
       return;
     }
-    const turnOn = el("button", { type: "button" }, "Turn on desktop alerts");
+    const turnOn = el("button", { type: "button" }, "Turn on alerts");
     turnOn.addEventListener("click", () => void Notification.requestPermission().then(renderAlerts));
     alertsSlot.replaceChildren(turnOn);
   }
@@ -346,13 +339,16 @@ export function createChecksPage(ctx: { me: UserProfile; repo: ChecksRepo; live:
   const element = el(
     "div",
     { class: "page-checks" },
-    pageHeader("Maintenance checks", "Photos of tools checked by the assistant. Every label is a suggestion; a technician decides.", alertsSlot, filterBar),
+    pageHeader("Checks", "Suggested by the assistant. You decide."),
+    // Like Tools: the filter tabs on the left, the alerts state on the right of the same row.
+    el("div", { class: "toolbar-row" }, filterBar, alertsSlot),
     list,
     el(
       "div",
       { class: "check-tools" },
       el("section", { class: "panel", "aria-labelledby": "ref-heading" }, el("h2", { id: "ref-heading" }, "Reference photo and instructions"), refForm),
-      el("section", { class: "panel", "aria-labelledby": "send-heading" }, el("h2", { id: "send-heading" }, "Send a check"), el("p", { class: "muted small" }, "For trying the check from here. People normally send it from the phone app."), checkForm),
+      // A test tool: people send checks from the phone app, so production builds leave it out.
+      import.meta.env.DEV ? el("section", { class: "panel", "aria-labelledby": "send-heading" }, el("h2", { id: "send-heading" }, "Send a check"), checkForm) : null,
     ),
   );
 

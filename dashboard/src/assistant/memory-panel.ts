@@ -1,9 +1,11 @@
-// "Your assistant": how it talks to you, what it remembers about you, and the earlier
-// conversations it keeps (ADR 0011). Only you and the assistant can read any of it.
+// "Your assistant": how it talks to you (Personal), what it remembers about you (Memory), and the
+// earlier conversations it keeps (Past chats), ADR 0011. Only you and the assistant can read any
+// of it. One column of fields, short labels, and icon buttons to forget or delete.
 import { errorState, loadingState } from "../app/ui";
 import { Cleanup, el } from "../lib/dom";
 import { friendlyError } from "../lib/errors";
-import { formatWhen } from "../lib/format";
+import { formatWhen, plural } from "../lib/format";
+import { icon } from "../lib/icons";
 import type { UserProfile } from "../lib/types";
 import {
   DEFAULT_PROFILE, LANGUAGE_LABELS, LENGTH_LABELS, MEMORY_LIMITS, STYLE_LABELS, byLearned, factProblem, newestEpisodes, profileProblem,
@@ -20,6 +22,21 @@ function select<T extends string>(id: string, labels: Record<T, string>): HTMLSe
   return el("select", { id }, ...Object.entries<string>(labels).map(([value, label]) => el("option", { value }, label)));
 }
 
+/** A 44 px icon button that deletes one item; if that fails it says so and can be pressed again. */
+function removeButton(label: string, problem: HTMLElement, remove: () => Promise<void>): HTMLButtonElement {
+  const button = el("button", { type: "button", class: "icon-button memory-remove", "aria-label": label, title: label.startsWith("Forget") ? "Forget" : "Delete" }, icon("trash", "icon icon-sm"));
+  button.addEventListener("click", () => {
+    button.disabled = true;
+    problem.hidden = true;
+    remove().catch(() => {
+      button.disabled = false;
+      problem.textContent = "Couldn't delete. Try again.";
+      problem.hidden = false;
+    });
+  });
+  return button;
+}
+
 export function createMemoryPanel(ctx: { me: UserProfile; repo: AssistantRepo; onProfile?: (profile: AssistantProfile) => void }): MemoryPanel {
   const cleanup = new Cleanup();
   const uid = ctx.me.uid;
@@ -31,27 +48,33 @@ export function createMemoryPanel(ctx: { me: UserProfile; repo: AssistantRepo; o
   let episodesError: unknown = null;
 
   // ---- settings ----
-  const callMe = el("input", { id: "ai-call-me", maxlength: String(MEMORY_LIMITS.callMe), autocomplete: "nickname" });
-  const name = el("input", { id: "ai-name", maxlength: String(MEMORY_LIMITS.assistantName), placeholder: DEFAULT_PROFILE.assistantName });
+  const callMe = el("input", { id: "ai-call-me", maxlength: String(MEMORY_LIMITS.callMe), autocomplete: "nickname", dir: "auto" });
+  const name = el("input", { id: "ai-name", maxlength: String(MEMORY_LIMITS.assistantName), placeholder: DEFAULT_PROFILE.assistantName, dir: "auto" });
   const style = select("ai-style", STYLE_LABELS);
   const length = select("ai-length", LENGTH_LABELS);
   const language = select("ai-language", LANGUAGE_LABELS);
-  const about = el("textarea", { id: "ai-about", rows: "3", maxlength: String(MEMORY_LIMITS.about), placeholder: "For example: I'm the workshop technician. I check the drills every Sunday." });
+  const about = el("textarea", { id: "ai-about", rows: "3", maxlength: String(MEMORY_LIMITS.about), placeholder: "e.g. I check the drills on Sundays.", dir: "auto" });
   const memoryOn = el("input", { id: "ai-memory-on", type: "checkbox" });
   const save = el("button", { type: "submit", class: "primary" }, "Save");
   const saved = el("p", { class: "muted small", role: "status" });
+  let savedTimer: ReturnType<typeof setTimeout> | undefined;
+  cleanup.add(() => clearTimeout(savedTimer));
+  /** "Saved" goes away by itself; a problem stays until the next change. */
+  const say = (text: string, brief = false) => {
+    clearTimeout(savedTimer);
+    saved.textContent = text;
+    if (brief) savedTimer = setTimeout(() => (saved.textContent = ""), 2000);
+  };
+  const field = (id: string, label: string, control: HTMLElement) => el("div", { class: "memory-field" }, el("label", { for: id }, label), control);
   const settingsForm = el(
     "form",
     { class: "memory-form", novalidate: "" },
-    el("label", { for: "ai-call-me" }, "What should it call you?"), callMe,
-    el("label", { for: "ai-name" }, "The assistant's name"), name,
-    el("div", { class: "memory-row" },
-      el("div", {}, el("label", { for: "ai-style" }, "Style"), style),
-      el("div", {}, el("label", { for: "ai-length" }, "Answers"), length),
-      el("div", {}, el("label", { for: "ai-language" }, "Language"), language),
-    ),
-    el("label", { for: "ai-about" }, "What should it know about you?"), about,
-    el("label", { class: "checkbox", for: "ai-memory-on" }, memoryOn, " Let it remember new things from our conversations"),
+    field("ai-call-me", "Your name", callMe),
+    field("ai-name", "Assistant name", name),
+    field("ai-style", "Tone", style),
+    field("ai-length", "Length", length),
+    field("ai-language", "Language", language),
+    field("ai-about", "About you", about),
     el("div", { class: "memory-actions" }, save, saved),
   );
 
@@ -74,25 +97,22 @@ export function createMemoryPanel(ctx: { me: UserProfile; repo: AssistantRepo; o
   }
   settingsForm.addEventListener("input", () => {
     dirty = true;
-    saved.textContent = "";
+    say("");
   });
   settingsForm.addEventListener("submit", (event) => {
     event.preventDefault();
     const next = readSettings();
     const wrong = profileProblem(next);
-    if (wrong) {
-      saved.textContent = wrong;
-      return;
-    }
+    if (wrong) return say(wrong);
     save.disabled = true;
     ctx.repo
       .saveProfile(uid, next)
       .then(() => {
         dirty = false;
-        saved.textContent = "Saved. It uses these from your next message.";
+        say("Saved", true);
       })
       .catch((error: unknown) => {
-        saved.textContent = `Not saved. ${friendlyError(error)}`;
+        say(`Not saved. ${friendlyError(error)}`);
       })
       .finally(() => {
         save.disabled = !loaded;
@@ -101,10 +121,28 @@ export function createMemoryPanel(ctx: { me: UserProfile; repo: AssistantRepo; o
 
   // ---- facts ----
   const factList = el("ul", { class: "memory-list", "aria-label": "What the assistant remembers about you" });
-  const factInput = el("input", { id: "ai-new-fact", maxlength: String(MEMORY_LIMITS.fact), placeholder: "Something it should always remember" });
+  const factInput = el("input", { id: "ai-new-fact", maxlength: String(MEMORY_LIMITS.fact), placeholder: "Something it should always remember", dir: "auto" });
   const factAdd = el("button", { type: "submit" }, "Add");
   const factProblemText = el("p", { class: "error small", role: "alert" });
   factProblemText.hidden = true;
+
+  // The memory switch sits with the memory and takes effect at once, without the Personal fields.
+  memoryOn.disabled = true;
+  memoryOn.addEventListener("change", () => {
+    const next = { ...profile, memoryOn: memoryOn.checked };
+    memoryOn.disabled = true;
+    factProblemText.hidden = true;
+    ctx.repo
+      .saveProfile(uid, next)
+      .catch((error: unknown) => {
+        memoryOn.checked = profile.memoryOn;
+        factProblemText.textContent = `Not saved. ${friendlyError(error)}`;
+        factProblemText.hidden = false;
+      })
+      .finally(() => {
+        memoryOn.disabled = !loaded;
+      });
+  });
   const factForm = el("form", { class: "memory-add", novalidate: "" }, el("label", { for: "ai-new-fact", class: "visually-hidden" }, "Something to remember"), factInput, factAdd);
   factForm.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -132,18 +170,15 @@ export function createMemoryPanel(ctx: { me: UserProfile; repo: AssistantRepo; o
     if (factsError) return void factList.replaceChildren(el("li", {}, errorState("the memory", factsError)));
     if (facts === null) return void factList.replaceChildren(el("li", {}, loadingState("Loading...")));
     if (facts.length === 0) {
-      return void factList.replaceChildren(el("li", { class: "muted small" }, profile.memoryOn ? "Nothing yet. Tell it about yourself in the chat, or add something here." : "Nothing yet, and memory is off."));
+      return void factList.replaceChildren(el("li", { class: "muted small" }, profile.memoryOn ? "Nothing yet." : "Memory is off"));
     }
     factList.replaceChildren(
       ...byLearned(facts).map((f) => {
-        const forget = el("button", { type: "button", class: "link-button small", "aria-label": `Forget: ${f.text}` }, "Forget");
-        forget.addEventListener("click", () => {
-          forget.disabled = true;
-          ctx.repo.deleteFact(uid, f.id).catch(() => {
-            forget.disabled = false;
-          });
-        });
-        return el("li", { class: "memory-item" }, el("div", {}, el("p", { class: "pre-wrap", dir: "auto" }, f.text), el("p", { class: "muted small" }, f.source === "you" ? "Added by you" : "Learned in a conversation", f.createdAt ? ` · ${formatWhen(f.createdAt)}` : "")), forget);
+        const problem = el("p", { class: "error small", role: "alert" });
+        problem.hidden = true;
+        const forget = removeButton(`Forget: ${f.text}`, problem, () => ctx.repo.deleteFact(uid, f.id));
+        const meta = `${f.source === "you" ? "Added by you" : "From a chat"}${f.createdAt ? ` · ${formatWhen(f.createdAt)}` : ""}`;
+        return el("li", { class: "memory-item" }, el("div", {}, el("p", { class: "pre-wrap", dir: "auto" }, f.text), el("p", { class: "muted small" }, meta), problem), forget);
       }),
     );
   }
@@ -153,17 +188,13 @@ export function createMemoryPanel(ctx: { me: UserProfile; repo: AssistantRepo; o
   function renderEpisodes(): void {
     if (episodesError) return void episodeList.replaceChildren(el("li", {}, errorState("earlier conversations", episodesError)));
     if (episodes === null) return void episodeList.replaceChildren(el("li", {}, loadingState("Loading...")));
-    if (episodes.length === 0) return void episodeList.replaceChildren(el("li", { class: "muted small" }, "A conversation is summarised here after a 30-minute pause."));
+    if (episodes.length === 0) return void episodeList.replaceChildren(el("li", { class: "muted small", title: "A chat is summarised here after a 30-minute pause." }, "No past chats yet."));
     episodeList.replaceChildren(
       ...newestEpisodes(episodes).map((e) => {
-        const remove = el("button", { type: "button", class: "link-button small", "aria-label": "Delete this summary" }, "Delete");
-        remove.addEventListener("click", () => {
-          remove.disabled = true;
-          ctx.repo.deleteEpisode(uid, e.id).catch(() => {
-            remove.disabled = false;
-          });
-        });
-        return el("li", { class: "memory-item" }, el("div", {}, el("p", { class: "pre-wrap", dir: "auto" }, e.summary), el("p", { class: "muted small" }, `${formatWhen(e.to)} · ${e.messages} messages`)), remove);
+        const problem = el("p", { class: "error small", role: "alert" });
+        problem.hidden = true;
+        const remove = removeButton("Delete this summary", problem, () => ctx.repo.deleteEpisode(uid, e.id));
+        return el("li", { class: "memory-item" }, el("div", {}, el("p", { class: "pre-wrap", dir: "auto" }, e.summary), el("p", { class: "muted small" }, e.messages > 0 ? `${formatWhen(e.to)} · ${plural(e.messages, "message")}` : formatWhen(e.to)), problem), remove);
       }),
     );
   }
@@ -178,6 +209,8 @@ export function createMemoryPanel(ctx: { me: UserProfile; repo: AssistantRepo; o
         // memory back on without the person knowing (review 2026-12-12).
         loaded = true;
         save.disabled = false;
+        memoryOn.disabled = false;
+        memoryOn.checked = profile.memoryOn;
         if (!dirty) fillSettings();
         // The chat uses the assistant's name and the name to greet the person by.
         ctx.onProfile?.(profile);
@@ -185,7 +218,7 @@ export function createMemoryPanel(ctx: { me: UserProfile; repo: AssistantRepo; o
       },
       (error) => {
         fillSettings();
-        if (!loaded) saved.textContent = `Your settings couldn't be loaded, so they can't be saved right now. ${friendlyError(error)}`;
+        if (!loaded) say(`Your settings couldn't be loaded, so they can't be saved right now. ${friendlyError(error)}`);
       },
     ),
   );
@@ -199,14 +232,18 @@ export function createMemoryPanel(ctx: { me: UserProfile; repo: AssistantRepo; o
     "section",
     { class: "panel memory-panel", "aria-label": "Your assistant" },
     el("h2", {}, "Your assistant"),
-    settingsForm,
-    el("h3", {}, "What it remembers about you"),
-    factList,
-    factForm,
-    factProblemText,
-    el("h3", {}, "Earlier conversations"),
-    episodeList,
-    el("p", { class: "muted small" }, "Only you and the assistant can read this. Admins can't."),
+    el("p", { class: "muted small memory-privacy" }, "Private to you. Admins can't see it."),
+    el("section", { class: "memory-section", "aria-labelledby": "ai-personal" }, el("h3", { id: "ai-personal" }, "Personal"), settingsForm),
+    el(
+      "section",
+      { class: "memory-section", "aria-labelledby": "ai-memory" },
+      el("h3", { id: "ai-memory" }, "Memory"),
+      el("label", { class: "checkbox", for: "ai-memory-on" }, memoryOn, " Remember what I tell it"),
+      factList,
+      factForm,
+      factProblemText,
+    ),
+    el("section", { class: "memory-section", "aria-labelledby": "ai-past" }, el("h3", { id: "ai-past" }, "Past chats"), episodeList),
   );
   return { element, destroy: () => cleanup.run() };
 }
