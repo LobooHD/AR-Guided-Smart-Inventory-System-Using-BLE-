@@ -2,6 +2,9 @@
 // and whichever page the address names. Owns the live data for the session; pages read from it.
 import { createAssistantPage } from "../assistant/assistant-page";
 import type { AssistantRepo } from "../assistant/assistant-repo";
+import { createChecksPage } from "../checks/checks-page";
+import { needsReview, newlyNeedingReview } from "../checks/checks-model";
+import type { ChecksRepo } from "../checks/checks-repo";
 import { createOverviewPage } from "../dashboard/overview-page";
 import type { EquipmentRepo } from "../equipment/equipment-repo";
 import { createEquipmentPage } from "../equipment/equipment-page";
@@ -29,6 +32,8 @@ export interface AppContext {
   positions?: PositionsRepo;
   /** The AI assistant's heartbeat and chat; absent in tests. */
   assistant?: AssistantRepo;
+  /** Maintenance checks; absent in tests. */
+  checks?: ChecksRepo;
   /** Which database this is, for the Settings page. */
   database: string;
   signOut(): Promise<void>;
@@ -47,6 +52,7 @@ const NAV: { page: Page; label: string; icon: IconName }[] = [
   { page: "equipment", label: "Equipment Management", icon: "shelf" },
   { page: "users", label: "User Management", icon: "users" },
   { page: "tracking", label: "Equipment Tracking", icon: "pin" },
+  { page: "checks", label: "Maintenance checks", icon: "camera" },
   { page: "assistant", label: "Assistant", icon: "chat" },
 ];
 
@@ -63,6 +69,7 @@ const SEARCH_HINT: Record<Page, string> = {
   equipment: "Search equipment, IDs, people or beacons",
   users: "Search people, emails, IDs or the tools they have",
   tracking: "Search equipment, IDs, people or beacons",
+  checks: "Search equipment, IDs, people or beacons",
   assistant: "Search equipment, IDs, people or beacons",
   settings: "Search equipment, IDs, people or beacons",
 };
@@ -199,6 +206,10 @@ export function mountApp(root: HTMLElement, ctx: AppContext): Unsubscribe {
         return createUsersPage({ live, repo: ctx.users, openTool, clearSearch });
       case "tracking":
         return createTrackingPage({ live, openTool });
+      case "checks":
+        return ctx.checks
+          ? createChecksPage({ me: ctx.me, repo: ctx.checks, live })
+          : { element: el("div", {}, el("h1", { tabindex: "-1" }, "Maintenance checks"), el("p", { class: "muted" }, "Maintenance checks are not set up here.")), update: () => undefined, destroy: () => undefined };
       case "assistant":
         return ctx.assistant
           ? createAssistantPage({ me: ctx.me, repo: ctx.assistant })
@@ -262,6 +273,51 @@ export function mountApp(root: HTMLElement, ctx: AppContext): Unsubscribe {
       page?.update();
     }),
   );
+  // ---------- alerts for maintenance checks ----------
+  // The nav shows how many checks wait for a technician, and a check that newly needs one raises
+  // a notice here and, if the browser allows it, a desktop notification.
+  if (ctx.checks) {
+    const count = el("span", { class: "nav-count", "aria-hidden": "true" });
+    count.hidden = true;
+    const checksLink = navLinks.get("checks");
+    checksLink?.append(count);
+    const toast = el("div", { class: "toast", role: "status" });
+    toast.hidden = true;
+    root.querySelector(".workspace")?.prepend(toast);
+    let seen: Set<string> | null = null;
+    let toastTimer: ReturnType<typeof setTimeout> | undefined;
+    cleanup.add(() => clearTimeout(toastTimer));
+    cleanup.add(
+      ctx.checks.watchChecks(
+        (checks) => {
+          const waiting = checks.filter(needsReview);
+          count.textContent = String(waiting.length);
+          count.hidden = waiting.length === 0;
+          checksLink?.setAttribute("aria-label", waiting.length ? `Maintenance checks, ${waiting.length} to review` : "Maintenance checks");
+          const fresh = seen ? newlyNeedingReview(seen, checks) : [];
+          seen = new Set(waiting.map((c) => c.id));
+          if (fresh.length === 0) return;
+          const name = (id: string) => live.equipment()?.find((t) => t.id === id)?.name ?? id;
+          const [first] = fresh;
+          const text = fresh.length === 1 && first ? `New maintenance check to review: ${name(first.equipmentId)}.` : `${fresh.length} new maintenance checks to review.`;
+          const open = el("a", { href: formatRoute({ page: "checks", tool: null, tab: "all" }) }, "Open");
+          toast.replaceChildren(icon("alert", "icon icon-sm"), el("span", {}, text), open);
+          toast.hidden = false;
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => (toast.hidden = true), 20_000);
+          if (typeof Notification !== "undefined" && Notification.permission === "granted" && document.visibilityState !== "visible") {
+            const note = new Notification("Shelfinder: maintenance check", { body: text, tag: "gp-checks" });
+            note.onclick = () => {
+              window.focus();
+              navigate({ page: "checks" });
+            };
+          }
+        },
+        () => undefined,
+      ),
+    );
+  }
+
   cleanup.listen(window, "hashchange", applyRoute);
   cleanup.add(() => page?.destroy());
 

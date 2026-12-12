@@ -16,6 +16,14 @@ on a tool's page the beacon's signal finishes the last metre.
 (supersedes ADR 0002).
 
 ### Added
+- Dashboard: Maintenance checks page. Checks that need a technician ("Needs a look" or "Not sure")
+  with the photo, the assistant's label and what it saw, the tool's maintenance instructions, and
+  a note the technician writes and can edit. Technicians set each tool's reference photo and
+  instructions there, and can send a check from the dashboard until the phone app has its screen
+  (photos are shrunk to JPEG under 700 KB in the browser). The sidebar shows how many checks wait,
+  a notice appears when a new one needs review, and a desktop notification too once the browser
+  allows it. Hosting CSP now allows `blob:` images for the photos. 163 dashboard tests; run end to
+  end on the emulators with the service and a stand-in model.
 - AI assistant: labels maintenance checks. It compares the person's photo with the tool's
   reference photo using the bench's measured instructions; the code maps the answer to good,
   attention or unsure, and anything unclear (no reference, unreadable answer, model down) is

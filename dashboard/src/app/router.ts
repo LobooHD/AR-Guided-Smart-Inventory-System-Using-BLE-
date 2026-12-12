@@ -3,7 +3,7 @@
 // Pure, so it is unit tested.
 import { isStatusTab, type StatusTab } from "../equipment/equipment-status";
 
-export const PAGES = ["dashboard", "equipment", "users", "tracking", "assistant", "settings"] as const;
+export const PAGES = ["dashboard", "equipment", "users", "tracking", "checks", "assistant", "settings"] as const;
 export type Page = (typeof PAGES)[number];
 
 export interface Route {

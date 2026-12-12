@@ -15,6 +15,8 @@ export const COLLECTIONS = {
   aiChats: "aiChats",
   /** Subcollection of aiChats/{uid}. */
   aiMessages: "messages",
+  aiReferences: "aiReferences",
+  aiInspections: "aiInspections",
 } as const;
 
 export const ROLES = ["admin", "technician", "employee"] as const;
