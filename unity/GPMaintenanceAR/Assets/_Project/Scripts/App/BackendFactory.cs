@@ -15,24 +15,26 @@ namespace GP.App
     /// </summary>
     internal static class BackendFactory
     {
-        public static async Task<(IAuthService auth, IEquipmentRepository equipment, IPositionsRepository positions, IChecksRepository checks)> CreateAsync()
+        public static async Task<(IAuthService auth, IEquipmentRepository equipment, IPositionsRepository positions, IChecksRepository checks, IAssistantRepository assistant)> CreateAsync()
         {
 #if GP_FIREBASE
             if (await FirebaseBootstrap.InitializeAsync())
-                return (new FirebaseAuthService(), new FirestoreEquipmentRepository(), new FirestorePositionsRepository(), new FirestoreChecksRepository());
+                return (new FirebaseAuthService(), new FirestoreEquipmentRepository(), new FirestorePositionsRepository(), new FirestoreChecksRepository(),
+                    new FirestoreAssistantRepository());
 
             Debug.LogError("Firebase failed to start. Check google-services.json and Google Play services.");
-            return (null, null, null, null);
+            return (null, null, null, null, null);
 #else
             await Task.CompletedTask;
             if (Application.isEditor)
             {
                 Debug.LogWarning("Firebase SDK not installed: running on demo data. See docs/setup/getting-started.md.");
-                return (new DemoAuthService(), new InMemoryEquipmentRepository(), new InMemoryPositionsRepository(), new InMemoryChecksRepository());
+                return (new DemoAuthService(), new InMemoryEquipmentRepository(), new InMemoryPositionsRepository(), new InMemoryChecksRepository(),
+                    new InMemoryAssistantRepository());
             }
 
             Debug.LogError("This build has no Firebase SDK. Install it before building for a device.");
-            return (null, null, null, null);
+            return (null, null, null, null, null);
 #endif
         }
     }

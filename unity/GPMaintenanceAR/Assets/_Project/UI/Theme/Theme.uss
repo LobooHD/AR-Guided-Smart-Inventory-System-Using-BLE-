@@ -315,6 +315,10 @@
     border-width: 0;
     border-radius: var(--gp-radius-sm);
     margin: 0;
+    /* Four tabs share the bar: no side padding and one line, so "Equipment" fits in bold. */
+    padding-left: 0;
+    padding-right: 0;
+    white-space: nowrap;
     transition-property: background-color, color;
     transition-duration: 0.2s;
     transition-timing-function: ease-out-cubic;
@@ -409,3 +413,184 @@
 .gp-live-box--weak > .gp-live-caption { background-color: var(--gp-color-warning); }
 .gp-live-box--top > .gp-live-caption { bottom: auto; top: 0; left: 0; }
 .gp-live-speed { position: absolute; right: 16px; bottom: 12px; font-size: var(--gp-font-xs); color: var(--gp-color-text); background-color: rgba(0, 0, 0, 0.55); padding: 4px 12px; border-radius: 10px; }
+
+/* ---------- assistant chat: plain replies, the person's words in a soft bubble, one box to ask ---------- */
+
+/* Top row: Chats, the chat's name, New. Both buttons are as wide, so the name stays centred. */
+.gp-chat-top { flex-direction: row; align-items: center; flex-shrink: 0; margin-bottom: var(--gp-space-xs); }
+.gp-chat-title {
+    flex-grow: 1;
+    flex-shrink: 1;
+    margin: 0 var(--gp-space-sm);
+    font-size: var(--gp-font-md);
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    color: var(--gp-color-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.gp-chat-top-button {
+    width: 192px;
+    min-height: var(--gp-touch-min);
+    flex-shrink: 0;
+    margin: 0;
+    padding: 0;
+    font-size: var(--gp-font-sm);
+    color: var(--gp-color-text);
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    border-radius: var(--gp-radius-pill);
+}
+.gp-chat-top-button:hover, .gp-chat-top-button:focus { background-color: rgba(0, 0, 0, 0); }
+.gp-chat-top-button:active, .gp-chat-top-button:hover:active { background-color: var(--gp-color-raised); }
+.gp-chat-top-spacer { width: 192px; flex-shrink: 0; }
+
+/* The messages: 54 px from the screen's edge plus 18 here, a clear gap between turns. */
+.gp-chat-scroll .unity-scroll-view__content-container { padding: var(--gp-space-sm) var(--gp-space-sm) var(--gp-space-md) var(--gp-space-sm); }
+.gp-msg { margin-bottom: var(--gp-space-lg); flex-shrink: 0; }
+/* The person's words: a soft rounded bubble on the right, at most 80% wide. */
+.gp-msg--user {
+    align-self: flex-end;
+    max-width: 80%;
+    margin-bottom: var(--gp-space-md);
+    padding: var(--gp-space-sm) var(--gp-space-md);
+    background-color: var(--gp-color-raised);
+    border-radius: var(--gp-radius-lg);
+    overflow: hidden;
+}
+/* The assistant's reply: plain text on the page, its name small above it. */
+.gp-msg--assistant { align-self: stretch; }
+.gp-msg-name { font-size: var(--gp-font-xs); -unity-font-style: bold; color: var(--gp-color-text-muted); margin: 0 0 var(--gp-space-xs) 0; padding: 0; }
+.gp-msg-text { font-size: var(--gp-font-md); color: var(--gp-color-text); white-space: normal; margin: 0; padding: 0; }
+.gp-msg-block { margin-bottom: var(--gp-space-sm); }
+.gp-msg-item { flex-direction: row; align-items: flex-start; margin-bottom: var(--gp-space-xs); }
+.gp-msg-item--nested { margin-left: var(--gp-space-lg); }
+.gp-msg-marker { width: 66px; flex-shrink: 0; margin: 0; padding: 0; font-size: var(--gp-font-md); color: var(--gp-color-text-muted); }
+.gp-msg-item > .gp-msg-text { flex-grow: 1; flex-shrink: 1; flex-basis: 0; }
+.gp-msg-code {
+    margin: 0 0 var(--gp-space-sm) 0;
+    padding: var(--gp-space-sm) var(--gp-space-md);
+    font-size: var(--gp-font-sm);
+    color: var(--gp-color-text);
+    white-space: normal;
+    background-color: var(--gp-color-surface);
+    border-radius: var(--gp-radius-sm);
+}
+/* Under a question with no reply yet: what the assistant is doing, quietly. */
+.gp-msg-wait { flex-direction: row; align-items: center; flex-wrap: wrap; margin-bottom: var(--gp-space-lg); }
+.gp-msg-wait-text { font-size: var(--gp-font-sm); -unity-font-style: italic; color: var(--gp-color-text-muted); white-space: normal; flex-shrink: 1; margin: 0; padding: 0; }
+.gp-msg-retry { margin: 0 0 0 var(--gp-space-md); }
+
+/* A new chat: the greeting and three questions to start with. */
+.gp-chat-empty { padding-top: 240px; }
+.gp-chat-hello { font-size: var(--gp-font-lg); -unity-font-style: bold; color: var(--gp-color-text); white-space: normal; margin: 0 0 var(--gp-space-lg) 0; }
+.gp-chat-suggestions { align-items: flex-start; }
+.gp-suggestion {
+    min-height: var(--gp-touch-min);
+    margin: 0 0 var(--gp-space-sm) 0;
+    padding: var(--gp-space-xs) var(--gp-space-md);
+    font-size: var(--gp-font-sm);
+    color: var(--gp-color-text);
+    white-space: normal;
+    -unity-text-align: middle-left;
+    background-color: rgba(0, 0, 0, 0);
+    border-width: var(--gp-border-width);
+    border-color: var(--gp-color-border-strong);
+    border-radius: var(--gp-radius-pill);
+}
+.gp-suggestion:hover, .gp-suggestion:focus { background-color: rgba(0, 0, 0, 0); border-color: var(--gp-color-border-strong); }
+.gp-suggestion:active, .gp-suggestion:hover:active { background-color: var(--gp-color-raised); }
+
+/* One quiet line above the box: the assistant is offline, or a send failed. */
+.gp-chat-notice { flex-shrink: 0; margin: var(--gp-space-xs) 0; font-size: var(--gp-font-xs); color: var(--gp-color-text-muted); -unity-text-align: middle-center; white-space: normal; }
+.gp-chat-error { flex-shrink: 0; margin: var(--gp-space-xs) 0; -unity-text-align: middle-center; }
+
+/* The box to ask in: a rounded field that grows to about five lines, and a round send button. */
+.gp-composer {
+    flex-direction: row;
+    align-items: flex-end;
+    flex-shrink: 0;
+    margin-top: var(--gp-space-xs);
+    padding: var(--gp-space-xs);
+    background-color: var(--gp-color-surface);
+    border-width: var(--gp-border-width);
+    border-color: var(--gp-color-border-strong);
+    border-radius: var(--gp-radius-lg);
+}
+.gp-composer-field { flex-grow: 1; flex-shrink: 1; margin: 0; padding: 0; font-size: var(--gp-font-md); }
+.gp-composer-field .unity-base-text-field__input {
+    min-height: var(--gp-touch-min);
+    max-height: 350px;
+    margin: 0;
+    padding: var(--gp-space-sm) var(--gp-space-sm) var(--gp-space-sm) var(--gp-space-md);
+    color: var(--gp-color-text);
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    white-space: normal;
+    -unity-text-align: middle-left;
+}
+.gp-composer-field .unity-text-element { white-space: normal; }
+.gp-composer-field .unity-base-text-field__input--placeholder { color: var(--gp-color-text-muted); }
+.gp-send {
+    width: var(--gp-touch-min);
+    height: var(--gp-touch-min);
+    min-height: var(--gp-touch-min);
+    flex-shrink: 0;
+    margin: 0 0 0 var(--gp-space-xs);
+    padding: 0;
+    border-width: 0;
+    border-radius: var(--gp-radius-pill);
+    background-color: var(--gp-color-accent);
+    transition-property: background-color, scale;
+    transition-duration: 0.12s;
+    transition-timing-function: ease-out-cubic;
+}
+.gp-send:hover, .gp-send:focus { background-color: var(--gp-color-accent); }
+.gp-send:active, .gp-send:hover:active { background-color: #E2F78F; scale: 0.95 0.95; }
+.gp-send:disabled { background-color: var(--gp-color-raised); opacity: 1; }
+
+/* The list of chats: a row per chat (its name and day), Delete at the end. */
+.gp-chat-row {
+    flex-direction: row;
+    align-items: center;
+    min-height: 162px;
+    margin-bottom: var(--gp-space-sm);
+    background-color: var(--gp-color-card);
+    border-width: var(--gp-border-width);
+    border-color: var(--gp-color-border);
+    border-radius: var(--gp-radius-sm);
+}
+.gp-chat-row--open { border-color: var(--gp-color-border-strong); background-color: var(--gp-color-raised); }
+.gp-chat-row-open {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    min-height: 162px;
+    margin: 0;
+    padding: var(--gp-space-sm) 0 var(--gp-space-sm) var(--gp-space-md);
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    border-radius: var(--gp-radius-sm);
+}
+.gp-chat-row-open:hover, .gp-chat-row-open:focus { background-color: rgba(0, 0, 0, 0); }
+.gp-chat-row-open:active, .gp-chat-row-open:hover:active { background-color: var(--gp-color-border); }
+.gp-chat-row-title { font-size: var(--gp-font-md); color: var(--gp-color-text); -unity-text-align: middle-left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; padding: 0; }
+.gp-chat-row-day { font-size: var(--gp-font-xs); color: var(--gp-color-text-muted); -unity-text-align: middle-left; margin: 6px 0 0 0; padding: 0; }
+.gp-chat-row-delete {
+    min-width: var(--gp-touch-min);
+    min-height: var(--gp-touch-min);
+    flex-shrink: 0;
+    margin: 0;
+    padding: 0 var(--gp-space-md);
+    font-size: var(--gp-font-xs);
+    color: var(--gp-color-text-muted);
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    border-radius: var(--gp-radius-sm);
+}
+.gp-chat-row-delete:hover, .gp-chat-row-delete:focus { background-color: rgba(0, 0, 0, 0); color: var(--gp-color-text-muted); }
+.gp-chat-row-delete:active, .gp-chat-row-delete:hover:active { background-color: var(--gp-color-border); color: var(--gp-color-danger); }
+.gp-chat-confirm { flex-shrink: 0; margin-top: var(--gp-space-sm); margin-bottom: 0; }

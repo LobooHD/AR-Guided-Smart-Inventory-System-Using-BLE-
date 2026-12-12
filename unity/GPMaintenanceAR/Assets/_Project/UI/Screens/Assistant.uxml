@@ -1,0 +1,50 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Style src="../Theme/Theme.uss" />
+    <ui:Template name="TabBar" src="TabBar.uxml" />
+    <ui:VisualElement name="assistant" class="gp-screen">
+        <!-- The open chat. -->
+        <ui:VisualElement name="chat-view" class="gp-grow">
+            <ui:VisualElement class="gp-chat-top">
+                <ui:Button name="open-list" text="Chats" focusable="false" class="gp-chat-top-button" />
+                <ui:Label name="title" text="New chat" enable-rich-text="false" class="gp-chat-title" />
+                <ui:Button name="new-chat" text="New" focusable="false" class="gp-chat-top-button" />
+            </ui:VisualElement>
+            <ui:ScrollView name="messages" mode="Vertical" class="gp-grow gp-chat-scroll" touch-scroll-type="Clamped" vertical-scroller-visibility="Hidden" horizontal-scroller-visibility="Hidden">
+                <ui:VisualElement name="empty" class="gp-chat-empty">
+                    <ui:Label name="hello" text="Hi" enable-rich-text="false" class="gp-chat-hello" />
+                    <ui:VisualElement name="suggestions" class="gp-chat-suggestions" />
+                </ui:VisualElement>
+                <ui:VisualElement name="thread" />
+            </ui:ScrollView>
+            <ui:Label name="notice" enable-rich-text="false" class="gp-chat-notice gp-hidden" />
+            <ui:Label name="error" enable-rich-text="false" class="gp-label--error gp-chat-error gp-hidden" />
+            <ui:VisualElement name="composer" class="gp-composer">
+                <ui:TextField name="question" multiline="true" max-length="2000" placeholder-text="Ask anything" class="gp-composer-field" />
+                <ui:Button name="send" text="" focusable="false" class="gp-send" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <!-- Every chat, on its own page; "Chats" opens it. -->
+        <ui:VisualElement name="list-view" class="gp-grow gp-hidden">
+            <ui:VisualElement class="gp-chat-top">
+                <ui:Button name="close-list" text="Back" focusable="false" class="gp-chat-top-button" />
+                <ui:Label text="Chats" class="gp-chat-title" />
+                <ui:VisualElement class="gp-chat-top-spacer" />
+            </ui:VisualElement>
+            <ui:Button name="list-new" text="New chat" class="gp-button gp-button--primary" />
+            <ui:ScrollView name="list-scroll" mode="Vertical" class="gp-grow gp-scroll" touch-scroll-type="Clamped" vertical-scroller-visibility="Hidden" horizontal-scroller-visibility="Hidden">
+                <ui:VisualElement name="list" />
+                <ui:Label name="list-empty" text="No chats yet." class="gp-label--muted gp-hidden" />
+            </ui:ScrollView>
+            <ui:Label name="list-error" enable-rich-text="false" class="gp-label--error gp-hidden" />
+            <ui:VisualElement name="confirm" class="gp-card gp-chat-confirm gp-hidden">
+                <ui:Label text="Delete this chat?" class="gp-section-title" />
+                <ui:Label name="confirm-title" enable-rich-text="false" class="gp-label--muted" />
+                <ui:VisualElement class="gp-mode-switch">
+                    <ui:Button name="confirm-cancel" text="Cancel" class="gp-button" />
+                    <ui:Button name="confirm-delete" text="Delete" class="gp-button gp-button--danger gp-mode-last" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:Instance template="TabBar" />
+    </ui:VisualElement>
+</ui:UXML>

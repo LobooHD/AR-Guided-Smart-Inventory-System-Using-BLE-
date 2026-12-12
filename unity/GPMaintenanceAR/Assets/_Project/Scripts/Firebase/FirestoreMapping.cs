@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Firebase.Firestore;
+using GP.Core.Assistant;
 using GP.Core.Domain;
 
 namespace GP.Firebase
@@ -75,6 +76,49 @@ namespace GP.Firebase
                 }
             }
             return new RoomPlan(doc.Id, Str(d, "name"), minX, maxX, minZ, maxZ, receivers);
+        }
+
+        // ---------- the assistant's chat (aiChats, aiStatus) ----------
+
+        /// <summary>
+        /// Null for a document that is not a usable message. createdAt is read without an estimate,
+        /// like the dashboard: it stays null until the server has the question, so one waiting for
+        /// signal never looks ten minutes old.
+        /// </summary>
+        public static ChatMessage ToChatMessage(DocumentSnapshot doc)
+        {
+            var d = doc.ToDictionary();
+            return ChatMessage.FromFields(doc.Id, Str(d, "role"), Str(d, "text"), Str(d, "replyTo"), Time(d, "createdAt"),
+                Str(d, "conversationId"), doc.Metadata.HasPendingWrites);
+        }
+
+        /// <summary>Null without a title. Times this phone just wrote read as the phone's estimate.</summary>
+        public static ConversationInfo ToConversation(DocumentSnapshot doc)
+        {
+            var d = doc.ToDictionary(ServerTimestampBehavior.Estimate);
+            return ConversationInfo.FromFields(doc.Id, Str(d, "title"), Time(d, "createdAt"), Time(d, "updatedAt"));
+        }
+
+        public static LiveStep ToLiveStep(DocumentSnapshot doc)
+        {
+            if (!doc.Exists) return null;
+            var d = doc.ToDictionary(ServerTimestampBehavior.Estimate);
+            return LiveStep.FromFields(Str(d, "replyTo"), Str(d, "step"), Time(d, "updatedAt"));
+        }
+
+        /// <summary>Null when the assistant never wrote a heartbeat or wrote an unknown state (both: not running).</summary>
+        public static AssistantStatus ToAssistantStatus(DocumentSnapshot doc)
+        {
+            if (!doc.Exists) return null;
+            var d = doc.ToDictionary(ServerTimestampBehavior.Estimate);
+            return AssistantStatus.FromFields(Str(d, "state"), Time(d, "updatedAt"));
+        }
+
+        /// <summary>A message of the earlier single chat: no conversationId, an empty one, or "main".</summary>
+        public static bool IsLegacyMessage(DocumentSnapshot doc)
+        {
+            var cid = Str(doc.ToDictionary(), "conversationId");
+            return string.IsNullOrEmpty(cid) || cid == ChatMessage.LegacyConversationId;
         }
 
         public static string ToWire(EquipmentCondition condition) => condition == EquipmentCondition.Damaged ? "damaged" : "good";

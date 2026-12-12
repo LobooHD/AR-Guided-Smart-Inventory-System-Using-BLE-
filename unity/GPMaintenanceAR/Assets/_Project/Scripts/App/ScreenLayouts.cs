@@ -15,5 +15,6 @@ namespace GP.App
         public VisualTreeAsset arFinder;
         public VisualTreeAsset equipmentRow;
         public VisualTreeAsset maintenanceCheck;
+        public VisualTreeAsset assistant;
     }
 }

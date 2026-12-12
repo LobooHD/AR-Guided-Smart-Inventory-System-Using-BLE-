@@ -13,5 +13,13 @@ namespace GP.Firebase
         public const string Rooms = "rooms";
         public const string AiInspections = "aiInspections";
         public const string AiReferences = "aiReferences";
+        public const string AiChats = "aiChats";
+        public const string AiMessages = "messages";
+        public const string AiConversations = "conversations";
+        public const string AiLive = "live";
+        public const string AiLiveNow = "now";
+        public const string AiStatus = "aiStatus";
+        public const string AiStatusAssistant = "assistant";
+        public const string AiProfiles = "aiProfiles";
     }
 }

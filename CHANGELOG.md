@@ -8,6 +8,20 @@ Add your change under **Unreleased** in the same pull request as the code.
 
 ## [Unreleased]
 
+**Assistant chat in the phone app.** A fourth tab, Assistant: the same private chats as the
+dashboard's Assistant page (`aiChats/{uid}`). Replies are plain text with the assistant's name above
+(`aiProfiles/{uid}.assistantName`, "Shelfinder" by default), questions sit in a soft bubble on the
+right, and under a question with no reply a quiet line shows what the assistant is doing
+(`aiChats/{uid}/live/now`), "Waiting for connection" while offline, or after 10 minutes "No reply." with
+Try again. "Chats" opens the list (New chat, the day of each chat, Delete with a confirm; the old single
+chat is "Earlier chat"). A new chat greets the person and offers three questions for their role. When the
+heartbeat is older than 90 s: "The assistant is offline. It will answer when it's back." The list follows
+the newest message only when already at the end, and the box rises above the keyboard. New in Core, unit
+tested: `AssistantChat` (grouping, titles, waiting, heartbeat, words) and `ChatMarkdown` (bold, italic,
+code, lists, headings to UI Toolkit rich text, with every `<` and `>` of a reply escaped). Demo backend:
+`InMemoryAssistantRepository` answers after about two seconds. **Not compiled in Unity and not run on a
+phone yet; Arabic text is not shaped (UI Toolkit's standard text generator).**
+
 **Live camera check: lighter on the phone, no freeze on Live.** From the phone optimisation review
 (2026-12-12). The detector is made ready in the background two seconds after Home shows (model file read
 off the main thread, then its first pass a few layers a frame, fewer when a frame runs late), so the first

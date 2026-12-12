@@ -192,6 +192,7 @@ namespace GP.Editor
             layouts.arFinder = Uxml("ArFinder");
             layouts.equipmentRow = Uxml("EquipmentRow");
             layouts.maintenanceCheck = Uxml("MaintenanceCheck");
+            layouts.assistant = Uxml("Assistant");
             EditorUtility.SetDirty(layouts);
             AssetDatabase.SaveAssets();
             return layouts;

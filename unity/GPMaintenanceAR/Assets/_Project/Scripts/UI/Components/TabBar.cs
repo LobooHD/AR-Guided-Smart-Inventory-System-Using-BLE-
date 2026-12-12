@@ -10,6 +10,7 @@ namespace GP.UI.Components
             Hook(screenRoot, "tab-home", ScreenId.Home, router, active);
             Hook(screenRoot, "tab-equipment", ScreenId.EquipmentList, router, active);
             Hook(screenRoot, "tab-tracking", ScreenId.Tracking, router, active);
+            Hook(screenRoot, "tab-assistant", ScreenId.Assistant, router, active);
         }
 
         private static void Hook(VisualElement root, string name, ScreenId target, ScreenRouter router, ScreenId active)

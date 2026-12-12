@@ -3,5 +3,6 @@
         <ui:Button name="tab-home" text="Home" focusable="false" class="gp-tab" />
         <ui:Button name="tab-equipment" text="Equipment" focusable="false" class="gp-tab" />
         <ui:Button name="tab-tracking" text="Tracking" focusable="false" class="gp-tab" />
+        <ui:Button name="tab-assistant" text="Assistant" focusable="false" class="gp-tab" />
     </ui:VisualElement>
 </ui:UXML>

@@ -9,5 +9,6 @@ namespace GP.UI
         Tracking,
         ArFinder,
         MaintenanceCheck,
+        Assistant,
     }
 }
