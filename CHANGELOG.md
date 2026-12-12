@@ -17,7 +17,19 @@ detector only says where the tool is; the condition still comes from the worksho
 is copied in on the build PC (`Assets/_Project/Resources/Detector/drill.onnx`, git-ignored). Without the
 package or the model the Live button says why and the photo check works as before.
 New: `ToolDetection` / `LiveCheckGate` (Core, unit tested), `IToolDetector`, `GP.Detection` assembly.
-Not yet built or run in Unity: the box orientation on the phone is **unverified**.
+Unity's Inference Engine 2.2.2 (the version Unity 6000.3 ships with) is added to the project. On the
+workshop PC the project compiles with it, and on 3 drill photos the app's boxes overlap the trained
+model's own boxes by 99.6-99.8% (`CoordOrigin.TopLeft`), at about 3.3 ms a frame on the RTX 5090.
+The phone camera's rotation and the phone's speed are **unverified** until the phone test.
+Speed work from the latency review: a warm-up run, the input side read from the model file, a 60 fps
+redraw while live, a detection only on a new camera picture and slower when nothing is in view, the live
+photo made on the GPU and encoded off the main thread, a speed label ("38 ms (6) · 640 px · 19/s") and a
+`[check-latency]` log line per check. Two switches stay off until measured: the centre-square detector
+input (`SquareOnly`) and sending only the tool's crop to the PC (`CropLivePhoto`).
+Fixes from the code review: a mode switch or Check again can no longer start a second camera or let an
+older send's answer overwrite the screen; a failed live send says so instead of "Checked"; the caption
+moves inside the box near the top of the preview; holding still is measured from where the box settled,
+so a slow drift no longer counts as still; the detector is freed only after a frame on the GPU finishes.
 
 **Bluetooth beacons replace the RFID chips.** Each tool carries one DFRobot beacon
 broadcasting iBeacon (project UUID, major 1, a minor per tool), set up with "Run in RAM" and

@@ -364,4 +364,5 @@
     white-space: nowrap;
 }
 .gp-live-box--weak > .gp-live-caption { background-color: var(--gp-color-warning); }
+.gp-live-box--top > .gp-live-caption { bottom: auto; top: 0; left: 0; }
 .gp-live-speed { position: absolute; right: 16px; bottom: 12px; font-size: var(--gp-font-xs); color: var(--gp-color-text); background-color: rgba(0, 0, 0, 0.55); padding: 4px 12px; border-radius: 10px; }

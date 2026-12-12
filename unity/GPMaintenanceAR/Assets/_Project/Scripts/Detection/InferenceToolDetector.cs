@@ -10,11 +10,14 @@ namespace GP.Detection
     /// <summary>
     /// The drill detector (YOLO26 nano, trained on Salem's drill photos, exported to ONNX) run on the
     /// phone's GPU with Unity's Inference Engine. Each frame: the camera picture is turned upright and
-    /// letterboxed into a 640 × 640 texture on the GPU, converted to a tensor on the GPU, run, and only
-    /// the small output is read back, without blocking the frame.
+    /// letterboxed into the model's square input on the GPU, converted to a tensor on the GPU, run, and
+    /// only the small output is read back, without blocking the frame.
+    /// The input side comes from the model file (640 as trained; a 416 export runs about 2.4 times
+    /// fewer pixels), and both output layouts are read: the end-to-end one ([1, N, 6], a few hundred
+    /// numbers) and the raw one ([1, 5, 8400], 42 000 numbers and duplicates removed on the CPU).
     /// The model file is not in git: put it at Assets/_Project/Resources/Detector/drill.onnx.
     /// </summary>
-    public sealed class InferenceToolDetector : IToolDetector
+    public sealed class InferenceToolDetector : IToolDetector, IToolDetectorTimings
     {
         public const string ResourcePath = "Detector/drill";
 
@@ -25,12 +28,27 @@ namespace GP.Detection
         /// <summary>Editor aid: writes the first square input to persistentDataPath/detector-input.png.</summary>
         public static bool DumpFirstInput;
 
+        /// <summary>Gives the detector only the centre square of the frame, which is all the live preview
+        /// shows and all the check accepts, instead of the whole frame with grey bars: more of the input
+        /// on the tool. False goes back to the whole frame, letterboxed.</summary>
+        // Off until measured on the phone: the centre square shows the tool about 1.5 times larger than the
+        // training photos did, and the 99.6% box match on the PC was checked with the whole frame.
+        public static bool SquareOnly = false;
+
+        /// <summary>For trying another backend on a phone (GPUPixel, CPU) against the default. Null: GPUCompute
+        /// when the phone has compute shaders, else the CPU.</summary>
+        public static BackendType? Backend;
+
         private static readonly Color LetterBoxGrey = new Color(114 / 255f, 114 / 255f, 114 / 255f, 1);
 
         private readonly Worker _worker;
         private readonly Tensor<float> _input;
         private readonly RenderTexture _square;
+        private readonly int _size;
+        private readonly System.Diagnostics.Stopwatch _clock = new System.Diagnostics.Stopwatch();
+        private int[] _shape;
         private bool _disposed;
+        private bool _released;
         private bool _dumped;
 
         public static IToolDetector Create()
@@ -52,11 +70,37 @@ namespace GP.Detection
         {
             var model = ModelLoader.Load(asset);
             // The GPU when the phone has compute shaders (every Vulkan/GLES 3.1 phone); the CPU only as a last resort.
-            _worker = new Worker(model, SystemInfo.supportsComputeShaders ? BackendType.GPUCompute : BackendType.CPU);
-            _input = new Tensor<float>(new TensorShape(1, 3, ToolDetection.InputSize, ToolDetection.InputSize));
-            _square = new RenderTexture(ToolDetection.InputSize, ToolDetection.InputSize, 0, RenderTextureFormat.ARGB32);
+            _size = InputSideOf(model);
+            _worker = new Worker(model, Backend ?? (SystemInfo.supportsComputeShaders ? BackendType.GPUCompute : BackendType.CPU));
+            _input = new Tensor<float>(new TensorShape(1, 3, _size, _size));
+            _square = new RenderTexture(_size, _size, 0, RenderTextureFormat.ARGB32);
             _square.Create();
+            // One run on an empty picture now, so the GPU programs are built and the buffers made while
+            // the live view opens, not during the first frames the person sees. Its output is never read.
+            _worker.Schedule(_input);
         }
+
+        // The model file's own input side, so a model exported at another size needs no code change.
+        private static int InputSideOf(Model model)
+        {
+            try
+            {
+                var shape = model.inputs[0].shape;
+                if (shape.rank == 4 && shape.IsStatic())
+                {
+                    int height = shape.Get(2), width = shape.Get(3);
+                    if (height == width && height >= 32) return height;
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+            }
+            return ToolDetection.InputSize;
+        }
+
+        public int InputSide => _size;
+        public float MainThreadMs { get; private set; }
 
         public bool IsAvailable => !_disposed;
         public string Unavailable => _disposed ? "The tool detector was stopped." : null;
@@ -67,22 +111,32 @@ namespace GP.Detection
         {
             if (Busy || _disposed || camera == null || !camera.isPlaying || camera.width < 32 || camera.height < 32) return;
             Busy = true;
-            var started = Time.realtimeSinceStartup;
+            _clock.Restart();
             try
             {
                 var angle = camera.videoRotationAngle;
                 var (frameWidth, frameHeight) = ToolDetection.Upright(camera.width, camera.height, angle);
-                DrawUpright(camera, angle, camera.videoVerticallyMirrored, frameWidth, frameHeight);
+                // What the detector looks at: the centre square (seenWidth = seenHeight), or the whole frame.
+                int seenWidth = frameWidth, seenHeight = frameHeight, offsetX = 0, offsetY = 0;
+                if (SquareOnly)
+                {
+                    (seenWidth, offsetX, offsetY) = ToolDetection.CentreSquare(frameWidth, frameHeight);
+                    seenHeight = seenWidth;
+                }
+                DrawUpright(camera, angle, camera.videoVerticallyMirrored, seenWidth, seenHeight);
                 TextureConverter.ToTensor(_square, _input, new TextureTransform().SetCoordOrigin(Origin));
                 _worker.Schedule(_input);
                 var output = _worker.PeekOutput() as Tensor<float>;
+                MainThreadMs = (float)_clock.Elapsed.TotalMilliseconds;
                 if (output == null) return;
                 using var cpu = await output.ReadbackAndCloneAsync();
                 if (_disposed) return;
-                var shape = new int[cpu.shape.rank];
-                for (var i = 0; i < shape.Length; i++) shape[i] = cpu.shape[i];
-                var boxes = ToolDetection.Decode(cpu.DownloadToArray(), shape, frameWidth, frameHeight);
-                LastMs = (Time.realtimeSinceStartup - started) * 1000f;
+                if (_shape == null || _shape.Length != cpu.shape.rank) _shape = new int[cpu.shape.rank];
+                for (var i = 0; i < _shape.Length; i++) _shape[i] = cpu.shape[i];
+                var boxes = ToolDetection.Decode(cpu.DownloadToArray(), _shape, seenWidth, seenHeight, ToolDetection.ShowScore, _size);
+                if (offsetX != 0 || offsetY != 0)
+                    for (var i = 0; i < boxes.Count; i++) boxes[i] = boxes[i].Shifted(offsetX, offsetY);
+                LastMs = (float)_clock.Elapsed.TotalMilliseconds;
                 done(boxes, frameWidth, frameHeight);
             }
             catch (Exception e)
@@ -92,40 +146,45 @@ namespace GP.Detection
             finally
             {
                 Busy = false;
+                // Stopped while this frame was on the GPU: free it now that nothing uses it.
+                if (_disposed) Release();
             }
         }
 
         // Turns the camera picture upright (the same angle the preview uses) and letterboxes it,
         // all on the GPU: no pixels pass through the CPU.
-        private void DrawUpright(Texture camera, int angle, bool mirrored, int frameWidth, int frameHeight)
+        // seenWidth × seenHeight is the part of the upright frame, around its centre, that fills the input;
+        // anything beyond it falls outside the texture.
+        private void DrawUpright(Texture camera, int angle, bool mirrored, int seenWidth, int seenHeight)
         {
-            var size = ToolDetection.InputSize;
-            var (scale, _, _) = ToolDetection.LetterBox(frameWidth, frameHeight, size);
-            var before = RenderTexture.active;
-            RenderTexture.active = _square;
-            GL.PushMatrix();
-            GL.LoadPixelMatrix(0, size, size, 0);
-            GL.Clear(false, true, LetterBoxGrey);
-            GL.MultMatrix(Matrix4x4.TRS(new Vector3(size / 2f, size / 2f, 0), Quaternion.Euler(0, 0, angle), new Vector3(1, mirrored ? -1 : 1, 1)));
-            float w = camera.width * scale, h = camera.height * scale;
-            Graphics.DrawTexture(new Rect(-w / 2, -h / 2, w, h), camera);
-            GL.PopMatrix();
+            var (scale, _, _) = ToolDetection.LetterBox(seenWidth, seenHeight, _size);
+            UprightBlit.Draw(camera, _square, angle, mirrored, scale, _size / 2f, _size / 2f, LetterBoxGrey);
             if (DumpFirstInput && !_dumped)
             {
                 _dumped = true;
-                var copy = new Texture2D(size, size, TextureFormat.RGB24, false);
-                copy.ReadPixels(new Rect(0, 0, size, size), 0, 0);
+                var before = RenderTexture.active;
+                RenderTexture.active = _square;
+                var copy = new Texture2D(_size, _size, TextureFormat.RGB24, false);
+                copy.ReadPixels(new Rect(0, 0, _size, _size), 0, 0);
                 copy.Apply();
+                RenderTexture.active = before;
                 System.IO.File.WriteAllBytes(System.IO.Path.Combine(Application.persistentDataPath, "detector-input.png"), copy.EncodeToPNG());
                 UnityEngine.Object.Destroy(copy);
             }
-            RenderTexture.active = before;
         }
 
         public void Dispose()
         {
             if (_disposed) return;
             _disposed = true;
+            // A frame still reading back would use the worker after it was freed; it frees it when done.
+            if (!Busy) Release();
+        }
+
+        private void Release()
+        {
+            if (_released) return;
+            _released = true;
             _worker?.Dispose();
             _input?.Dispose();
             if (_square != null)

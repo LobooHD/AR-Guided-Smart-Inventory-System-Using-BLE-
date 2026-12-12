@@ -22,6 +22,17 @@ namespace GP.UI.Screens
     {
         private const string ToolCaption = "Drill";
 
+        /// <summary>The live photo is the tool's box plus this margin (a share of the box's longer side),
+        /// not the whole frame: fewer image tokens for the workshop PC's model. False sends the whole frame.</summary>
+        // Off until the PC's damage test is rerun on these crops: a crop that cuts the bit tip could read as damage.
+        public static bool CropLivePhoto = false;
+        public const float LiveCropMargin = 0.15f;
+        public const int LivePhotoSide = 1024;
+
+        // The screen is redrawn this often while the live camera runs. Android's default is 30, and a
+        // detector result is only picked up on a redraw, so 60 halves that wait. Put back on leaving.
+        private const int LiveFrameRate = 60;
+
         private readonly ScreenServices _services;
         private Label _tool, _hint, _verdict, _explanation, _note, _instructions, _error, _speed;
         private VisualElement _preview, _result, _instructionsCard, _layer;
@@ -37,9 +48,19 @@ namespace GP.UI.Screens
         private bool _sending;
         private bool _live;
         private readonly LiveCheckGate _gate = new LiveCheckGate();
+        private float _lastDetectAt, _toolSeenAt, _speedShownAt, _rateSince;
+        private int _results;
+        private int? _frameRateBefore;
 
         // Bumped every time the screen opens or closes, so a late answer for an earlier visit is dropped.
         private int _token;
+
+        // Bumped every time the camera is (re)started, by a visit, a mode switch or Check again, so a late
+        // camera permission, detector result or photo send from the run before is dropped.
+        private int _run;
+
+        // Bumped for every photo sent and by Check again, so only the latest send may show its result.
+        private int _send;
 
         public MaintenanceCheckScreen(ScreenServices services) => _services = services;
 
@@ -90,7 +111,10 @@ namespace GP.UI.Screens
         public override async void OnShow(object argument)
         {
             var token = ++_token;
+            _run++;
             _equipmentId = argument as string;
+            // Live is kept from the last visit, unless the detector can't run.
+            if (_live && !_services.ToolDetector.IsAvailable) _live = false;
             Reset();
             ShowMode();
             if (string.IsNullOrEmpty(_equipmentId))
@@ -123,12 +147,14 @@ namespace GP.UI.Screens
                 // The instructions are extra; the check works without them.
             }
 
-            StartOver(token);
+            if (token == _token) StartOver();
         }
 
         public override void OnHide()
         {
             _token++;
+            _run++;
+            _send++;
             Reset();
         }
 
@@ -142,7 +168,8 @@ namespace GP.UI.Screens
             }
             _live = live;
             ShowMode();
-            if (!string.IsNullOrEmpty(_equipmentId)) StartOver(_token);
+            // Before the tool has loaded, OnShow starts the camera itself, in the new mode.
+            if (!string.IsNullOrEmpty(_equipmentId) && _tool.text != "Loading...") StartOver();
         }
 
         private void ShowMode()
@@ -173,13 +200,14 @@ namespace GP.UI.Screens
             _shoot.SetEnabled(false);
         }
 
-        private void StartOver(int token)
+        private void StartOver()
         {
+            var token = ++_run;
+            _send++;
             Reset();
-            if (token != _token) return;
             _services.RequestCamera(granted =>
             {
-                if (token != _token) return;
+                if (token != _run) return;
                 if (!granted)
                 {
                     ShowError("The camera is needed to check the tool. Allow it in the phone's settings for this app.");
@@ -191,6 +219,8 @@ namespace GP.UI.Screens
 
         private void StartCamera(int token)
         {
+            // Never two cameras: whatever ran before is stopped first.
+            StopCamera();
             var devices = WebCamTexture.devices;
             if (devices.Length == 0)
             {
@@ -216,8 +246,16 @@ namespace GP.UI.Screens
                 _image.style.rotate = new Rotate(new Angle(angle, AngleUnit.Degree));
                 _image.style.scale = new Scale(new Vector3(1, _camera.videoVerticallyMirrored ? -1 : 1, 1));
             }).Every(200);
-            // About 30 times a second; a frame is skipped while the detector is still on the last one.
-            if (_live) _liveLoop = _image.schedule.Execute(() => LiveTick(token)).Every(33);
+            if (_live)
+            {
+                _frameRateBefore = Application.targetFrameRate;
+                Application.targetFrameRate = LiveFrameRate;
+                _toolSeenAt = _rateSince = Time.realtimeSinceStartup;
+                _results = 0;
+                // Looked at on every redraw; a detection starts only on a new camera picture (30 a second)
+                // and only when the detector is free.
+                _liveLoop = _image.schedule.Execute(() => LiveTick(token)).Every(0);
+            }
         }
 
         private void StopCamera()
@@ -226,6 +264,8 @@ namespace GP.UI.Screens
             _turner = null;
             _liveLoop?.Pause();
             _liveLoop = null;
+            if (_frameRateBefore.HasValue) Application.targetFrameRate = _frameRateBefore.Value;
+            _frameRateBefore = null;
             if (_camera != null)
             {
                 _camera.Stop();
@@ -241,20 +281,47 @@ namespace GP.UI.Screens
         private void LiveTick(int token)
         {
             var detector = _services.ToolDetector;
-            if (token != _token || !_live || _camera == null || !_camera.isPlaying || detector.Busy) return;
+            if (token != _run || !_live || _camera == null || !_camera.isPlaying || detector.Busy) return;
+            // The same camera picture twice would be the same boxes for twice the GPU work.
+            if (!_camera.didUpdateThisFrame) return;
+            var now = Time.realtimeSinceStartup;
+            if (now - _lastDetectAt < LiveCadence.Gap(_gate.State, now - _toolSeenAt)) return;
+            _lastDetectAt = now;
             detector.Detect(_camera, (boxes, width, height) => OnBoxes(token, boxes, width, height));
         }
 
         private void OnBoxes(int token, IReadOnlyList<DetectedBox> boxes, int frameWidth, int frameHeight)
         {
-            if (token != _token || !_live || _camera == null) return;
+            if (token != _run || !_live || _camera == null) return;
             DrawBoxes(boxes, frameWidth, frameHeight);
-            _speed.text = $"{Mathf.RoundToInt(_services.ToolDetector.LastMs)} ms";
+            var now = Time.realtimeSinceStartup;
+            ShowSpeed(now);
 
             DetectedBox? best = boxes.Count > 0 ? boxes[0] : (DetectedBox?)null;
-            var state = _gate.Update(best, frameWidth, frameHeight, Time.realtimeSinceStartup);
-            if (!_sending) _hint.text = LiveCheckGate.Hint(state);
-            if (state == LiveCheckState.Ready && !_sending) SendLive(token);
+            if (best.HasValue) _toolSeenAt = now;
+            var state = _gate.Update(best, frameWidth, frameHeight, now);
+            if (!_sending) SetHint(LiveCheckGate.Hint(state));
+            if (state == LiveCheckState.Ready && !_sending) SendLive(token, best.Value, frameWidth, frameHeight);
+        }
+
+        // Four times a second, not on every result: new text is the dearest thing this screen draws.
+        // "38 ms (6) · 416 px · 19/s": picture to boxes, of which the main thread; input side; results a second.
+        private void ShowSpeed(float now)
+        {
+            _results++;
+            if (now - _speedShownAt < 0.25f) return;
+            var detector = _services.ToolDetector;
+            var rate = now > _rateSince ? _results / (now - _rateSince) : 0;
+            _speed.text = detector is IToolDetectorTimings t
+                ? $"{Mathf.RoundToInt(detector.LastMs)} ms ({Mathf.RoundToInt(t.MainThreadMs)}) · {t.InputSide} px · {Mathf.RoundToInt(rate)}/s"
+                : $"{Mathf.RoundToInt(detector.LastMs)} ms · {Mathf.RoundToInt(rate)}/s";
+            _speedShownAt = _rateSince = now;
+            _results = 0;
+        }
+
+        private void SetHint(string text)
+        {
+            if (_hint.text != text) _hint.text = text;
         }
 
         private void DrawBoxes(IReadOnlyList<DetectedBox> boxes, int frameWidth, int frameHeight)
@@ -271,7 +338,15 @@ namespace GP.UI.Screens
                 element.style.width = Length.Percent(v.Width * 100);
                 element.style.height = Length.Percent(v.Height * 100);
                 element.EnableInClassList("gp-live-box--weak", box.Score < _gate.MinScore);
-                ((Label)element[0]).text = box.Caption(ToolCaption);
+                // Near the top the caption goes inside the box, or the preview's edge would cut it off.
+                element.EnableInClassList("gp-live-box--top", v.Y1 < 0.1f);
+                // The caption is rebuilt only when its number changes.
+                var percent = Mathf.RoundToInt(box.Score * 100);
+                if (!(element.userData is int shownPercent) || shownPercent != percent)
+                {
+                    ((Label)element[0]).text = box.Caption(ToolCaption);
+                    element.userData = percent;
+                }
                 element.style.display = DisplayStyle.Flex;
             }
             for (var i = shown; i < _boxes.Count; i++) _boxes[i].style.display = DisplayStyle.None;
@@ -299,20 +374,35 @@ namespace GP.UI.Screens
         }
 
         // One photo for the tool in view. The camera keeps running, so the boxes stay up while the PC checks it.
-        private void SendLive(int token)
+        // The photo is made without stopping the picture: cropped and turned on the GPU, read back a
+        // frame or two later, and made into a JPEG on a background thread.
+        private async void SendLive(int token, DetectedBox tool, int frameWidth, int frameHeight)
         {
-            var still = PhotoCapture.Still(_camera);
-            if (still == null) return;
-            var jpeg = PhotoCapture.Jpeg(still, MaintenanceCheck.MaxPhotoBytes);
-            UnityEngine.Object.Destroy(still);
+            // At once, so the frames that arrive while the photo is being made don't ask for another.
             _gate.MarkSent();
+            _sending = true;
+            var started = Time.realtimeSinceStartup;
+            byte[] jpeg = null;
+            try
+            {
+                var crop = CropLivePhoto
+                    ? ToolDetection.CropAround(tool, frameWidth, frameHeight, LiveCropMargin, LivePhotoSide)
+                    : ToolDetection.WholeFrame(frameWidth, frameHeight, PhotoCapture.MaxSide);
+                jpeg = await PhotoCapture.JpegAsync(_camera, crop, MaintenanceCheck.MaxPhotoBytes);
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+            }
+            if (token != _run) return;
             if (jpeg == null)
             {
-                ShowError("The photo is too large to send. Tap Check again.");
+                _sending = false;
+                ShowError("The photo couldn't be made. Tap Check again.");
                 SetVisible(_again, true);
                 return;
             }
-            Submit(token, jpeg);
+            Submit(token, jpeg, (Time.realtimeSinceStartup - started) * 1000f);
         }
 
         // ---------- photo ----------
@@ -320,7 +410,7 @@ namespace GP.UI.Screens
         private void TakeAndSend()
         {
             if (_sending || _camera == null || !_camera.isPlaying) return;
-            var token = _token;
+            var token = _run;
             var still = PhotoCapture.Still(_camera);
             if (still == null)
             {
@@ -347,10 +437,12 @@ namespace GP.UI.Screens
         {
             if (!_live || _camera == null)
             {
-                StartOver(_token);
+                StartOver();
                 return;
             }
             // Live: the camera is already running; just allow a new photo for the tool in view.
+            _send++;
+            _sending = false;
             _watch?.Dispose();
             _watch = null;
             _gate.Reset();
@@ -360,8 +452,13 @@ namespace GP.UI.Screens
             _hint.text = LiveCheckGate.Hint(LiveCheckState.NoTool);
         }
 
-        private async void Submit(int token, byte[] jpeg)
+        // photoMs: how long the photo took to make, for the latency line in the log (live mode only).
+        private async void Submit(int token, byte[] jpeg, float photoMs = 0)
         {
+            var started = Time.realtimeSinceStartup;
+            var answered = false;
+            var send = ++_send;
+            var failed = false;
             _sending = true;
             ShowError(null);
             _watch?.Dispose();
@@ -371,26 +468,36 @@ namespace GP.UI.Screens
             try
             {
                 var checkId = await _services.Checks.SubmitAsync(_equipmentId, _services.CurrentUser, jpeg);
-                if (token != _token) return;
+                if (token != _run || send != _send) return;
+                _watch?.Dispose();
+                var uploadMs = (Time.realtimeSinceStartup - started) * 1000f;
                 _watch = _services.Checks.Watch(checkId, check =>
                 {
-                    if (token == _token) ShowCheck(check);
+                    if (token != _run || send != _send) return;
+                    ShowCheck(check);
+                    if (answered || check == null || check.State == CheckState.Pending) return;
+                    answered = true;
+                    // One line per check, to see where the wait goes: read it with adb logcat -s Unity.
+                    Debug.Log($"[check-latency] photo {jpeg.Length / 1024} KB made in {photoMs:0} ms, sent in {uploadMs:0} ms, " +
+                              $"answer {(Time.realtimeSinceStartup - started) * 1000f:0} ms after sending started");
                 }, _ => { });
             }
             catch (Exception e)
             {
-                if (token != _token) return;
+                if (token != _run || send != _send) return;
+                failed = true;
                 SetVisible(_result, false);
                 ShowError(e is ArgumentException ? e.Message : FailureText.ForAction(e));
             }
             finally
             {
-                if (token == _token)
+                if (token == _run && send == _send)
                 {
                     _sending = false;
                     SetVisible(_shoot, false);
                     SetVisible(_again, true);
-                    if (_live) _hint.text = LiveCheckGate.Hint(_gate.State);
+                    // A failed live send says so, instead of "Checked".
+                    if (_live) _hint.text = failed ? "The photo wasn't sent. Tap Check again." : LiveCheckGate.Hint(_gate.State);
                 }
             }
         }

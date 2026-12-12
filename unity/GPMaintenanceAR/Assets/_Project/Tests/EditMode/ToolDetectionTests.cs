@@ -62,6 +62,27 @@ namespace GP.Core.Tests
         }
 
         [Test]
+        public void DecodesTheRealDrillModelOutput()
+        {
+            // The drill model's own layout: [1, 5, 8400], rows cx, cy, w, h, score. One strong anchor
+            // in the middle of the 640 input, one weak one elsewhere.
+            const int anchors = 8400;
+            var data = new float[5 * anchors];
+            void Set(int a, float cx, float cy, float w, float h, float score)
+            {
+                data[a] = cx; data[anchors + a] = cy; data[2 * anchors + a] = w; data[3 * anchors + a] = h; data[4 * anchors + a] = score;
+            }
+            Set(1234, 320, 320, 100, 50, 0.94f);
+            Set(5000, 100, 300, 20, 20, 0.1f);
+            var boxes = ToolDetection.Decode(data, new[] { 1, 5, anchors }, 1920, 1080);
+            Assert.AreEqual(1, boxes.Count);
+            Assert.AreEqual(960, boxes[0].CenterX, 0.5f);
+            Assert.AreEqual(540, boxes[0].CenterY, 0.5f);
+            Assert.AreEqual(300, boxes[0].Width, 0.5f);
+            Assert.AreEqual(0.94f, boxes[0].Score, 1e-6f);
+        }
+
+        [Test]
         public void RefusesAnOutputItCannotRead()
         {
             Assert.Throws<System.ArgumentException>(() => ToolDetection.Decode(new float[4], new[] { 1, 4 }, 640, 640));
@@ -125,6 +146,20 @@ namespace GP.Core.Tests
         }
 
         [Test]
+        public void ASlowDriftIsNotHoldingStill()
+        {
+            // 2% of the preview a frame is under the per-frame limit, but 20% over the second is not still.
+            var gate = new LiveCheckGate();
+            var state = LiveCheckState.NoTool;
+            for (var i = 0; i <= 12; i++)
+            {
+                var x = 200 + 22 * i;
+                state = gate.Update(new DetectedBox(x, 600, x + 600, 1300, 0.9f, 0), 1080, 1920, i * 0.1f);
+                Assert.AreNotEqual(LiveCheckState.Ready, state, $"frame {i}");
+            }
+        }
+
+        [Test]
         public void IgnoresWeakBoxes()
         {
             var gate = new LiveCheckGate();
@@ -153,6 +188,77 @@ namespace GP.Core.Tests
             gate.MarkSent();
             gate.Reset();
             Assert.AreEqual(LiveCheckState.HoldStill, gate.Update(Whole, 1080, 1920, 0f));
+        }
+
+        [Test]
+        public void CropsTheToolWithAMarginAndNeverEnlarges()
+        {
+            // A 400 x 600 box in a 1080 x 1920 frame; margin 0.15 of the longer side = 90 px each way.
+            var crop = ToolDetection.CropAround(new DetectedBox(300, 500, 700, 1100, 0.9f, 0), 1080, 1920, 0.15f, 1024);
+            Assert.AreEqual((210, 410, 580, 780), (crop.X, crop.Y, crop.Width, crop.Height));
+            Assert.AreEqual(1f, crop.Scale, 1e-6);
+            Assert.AreEqual((580, 780), (crop.OutWidth, crop.OutHeight));
+        }
+
+        [Test]
+        public void CropStaysInsideTheFrameAndShrinksToTheLimit()
+        {
+            var crop = ToolDetection.CropAround(new DetectedBox(10, 20, 1070, 1900, 0.9f, 0), 1080, 1920, 0.15f, 1024);
+            Assert.AreEqual((0, 0, 1080, 1920), (crop.X, crop.Y, crop.Width, crop.Height));
+            Assert.AreEqual(1024f / 1920, crop.Scale, 1e-6);
+            Assert.AreEqual((576, 1024), (crop.OutWidth, crop.OutHeight));
+        }
+
+        [Test]
+        public void AnEmptyBoxSendsTheWholeFrame()
+        {
+            var crop = ToolDetection.CropAround(new DetectedBox(5, 5, 5, 5, 0.9f, 0), 1920, 1080, 0.15f, 1600);
+            Assert.AreEqual((0, 0, 1920, 1080), (crop.X, crop.Y, crop.Width, crop.Height));
+            Assert.AreEqual((1600, 900), (crop.OutWidth, crop.OutHeight));
+            Assert.Throws<System.ArgumentException>(() => ToolDetection.WholeFrame(0, 1080, 1600));
+        }
+
+        [Test]
+        public void DecodesASmallerInputSize()
+        {
+            // A model exported at 416: portrait 1080 x 1920 gives scale 416 / 1920, padX (416 - 234) / 2 = 91.
+            var data = new float[] { 91 + 23.4f, 41.6f, 91 + 117f, 208f, 0.9f, 0 };
+            var boxes = ToolDetection.Decode(data, new[] { 1, 1, 6 }, 1080, 1920, ToolDetection.ShowScore, 416);
+            Assert.AreEqual(1, boxes.Count);
+            Assert.AreEqual(108, boxes[0].X1, 0.05);
+            Assert.AreEqual(192, boxes[0].Y1, 0.05);
+            Assert.AreEqual(540, boxes[0].X2, 0.05);
+            Assert.AreEqual(960, boxes[0].Y2, 0.05);
+        }
+
+        [Test]
+        public void TheCentreSquareIsWhatThePreviewShows()
+        {
+            Assert.AreEqual((1080, 0, 420), ToolDetection.CentreSquare(1080, 1920));
+            Assert.AreEqual((1080, 420, 0), ToolDetection.CentreSquare(1920, 1080));
+            // A box found in the square (416 input, scale 416 / 1080) lands in the same place of the frame
+            // and of the preview as before.
+            var data = new float[] { 104, 104, 312, 208, 0.9f, 0 };
+            var inSquare = ToolDetection.Decode(data, new[] { 1, 1, 6 }, 1080, 1080, ToolDetection.ShowScore, 416)[0];
+            var inFrame = inSquare.Shifted(0, 420);
+            Assert.AreEqual(270, inFrame.X1, 0.01);
+            Assert.AreEqual(690, inFrame.Y1, 0.01);
+            Assert.AreEqual(810, inFrame.X2, 0.01);
+            Assert.AreEqual(960, inFrame.Y2, 0.01);
+            var view = ToolDetection.ToSquareView(inFrame, 1080, 1920).Value;
+            Assert.AreEqual(0.25, view.X1, 1e-4);
+            Assert.AreEqual(0.25, view.Y1, 1e-4);
+            Assert.IsTrue(ToolDetection.WholeInView(inFrame, 1080, 1920));
+        }
+
+        [Test]
+        public void TheDetectorRestsWhenThereIsNothingToFollow()
+        {
+            Assert.AreEqual(0f, LiveCadence.Gap(LiveCheckState.HoldStill, 0f));
+            Assert.AreEqual(0f, LiveCadence.Gap(LiveCheckState.MoveBack, 0f));
+            Assert.AreEqual(0f, LiveCadence.Gap(LiveCheckState.NoTool, 1.9f));
+            Assert.AreEqual(LiveCadence.IdleGap, LiveCadence.Gap(LiveCheckState.NoTool, 2f));
+            Assert.AreEqual(LiveCadence.IdleGap, LiveCadence.Gap(LiveCheckState.Sent, 0f));
         }
 
         [Test]

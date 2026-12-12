@@ -38,6 +38,9 @@ namespace GP.Core.Domain
             return inter / (Area + other.Area - inter);
         }
 
+        /// <summary>The same box moved by (dx, dy).</summary>
+        public DetectedBox Shifted(float dx, float dy) => new DetectedBox(X1 + dx, Y1 + dy, X2 + dx, Y2 + dy, Score, ClassId);
+
         /// <summary>"Drill 94%": the label drawn on the live view.</summary>
         public string Caption(string name) => $"{name} {Math.Round(Score * 100)}%";
     }
@@ -64,6 +67,19 @@ namespace GP.Core.Domain
             if (width <= 0 || height <= 0) throw new ArgumentException("The frame has no size.");
             var scale = (float)size / Math.Max(width, height);
             return (scale, (size - width * scale) / 2, (size - height * scale) / 2);
+        }
+
+        /// <summary>
+        /// The centre square of the upright frame, which is all the live preview shows: its side and
+        /// where it starts in the frame. Giving the detector only this square, instead of the whole
+        /// frame with grey bars, puts more of its input on the tool: a 1080 × 1920 frame letterboxed
+        /// into 640 is seen at 1/3 scale, its centre square in 416 at 0.385, with 2.4 times fewer pixels.
+        /// </summary>
+        public static (int side, int offsetX, int offsetY) CentreSquare(int width, int height)
+        {
+            if (width <= 0 || height <= 0) throw new ArgumentException("The frame has no size.");
+            var side = Math.Min(width, height);
+            return (side, (width - side) / 2, (height - side) / 2);
         }
 
         /// <summary>The upright frame's size: the camera's turned by 90 or 270 degrees swaps the sides.</summary>
@@ -180,7 +196,80 @@ namespace GP.Core.Domain
             return frameBox.X1 >= offX + m && frameBox.Y1 >= offY + m && frameBox.X2 <= offX + side - m && frameBox.Y2 <= offY + side - m;
         }
 
+        /// <summary>
+        /// The part of the upright frame to send for the damage check: the tool's box with a margin
+        /// around it (a share of the box's longer side), kept inside the frame, and shrunk so its
+        /// longer side is at most maxSide. A smaller picture is fewer image tokens for the workshop
+        /// PC's model, which is most of that check's time. The whole frame when the box is empty.
+        /// </summary>
+        public static FrameCrop CropAround(DetectedBox box, int frameWidth, int frameHeight, float margin = 0.15f, int maxSide = 1024)
+        {
+            if (frameWidth <= 0 || frameHeight <= 0) throw new ArgumentException("The frame has no size.");
+            if (box.Area <= 0) return WholeFrame(frameWidth, frameHeight, maxSide);
+            var pad = Math.Max(0, margin) * Math.Max(box.Width, box.Height);
+            var x1 = (int)Math.Floor(Clamp(box.X1 - pad, frameWidth));
+            var y1 = (int)Math.Floor(Clamp(box.Y1 - pad, frameHeight));
+            var x2 = (int)Math.Ceiling(Clamp(box.X2 + pad, frameWidth));
+            var y2 = (int)Math.Ceiling(Clamp(box.Y2 + pad, frameHeight));
+            if (x2 - x1 < 2 || y2 - y1 < 2) return WholeFrame(frameWidth, frameHeight, maxSide);
+            return new FrameCrop(x1, y1, x2 - x1, y2 - y1, maxSide);
+        }
+
+        /// <summary>The whole upright frame, shrunk so its longer side is at most maxSide.</summary>
+        public static FrameCrop WholeFrame(int frameWidth, int frameHeight, int maxSide)
+        {
+            if (frameWidth <= 0 || frameHeight <= 0) throw new ArgumentException("The frame has no size.");
+            return new FrameCrop(0, 0, frameWidth, frameHeight, maxSide);
+        }
+
         private static float Clamp(float value, int max) => Math.Max(0, Math.Min(max, value));
+    }
+
+    /// <summary>A rectangle of the upright camera frame (pixels, top-left origin) and the size it is
+    /// sent at. Never enlarged: Scale is at most 1.</summary>
+    public readonly struct FrameCrop
+    {
+        public FrameCrop(int x, int y, int width, int height, int maxSide)
+        {
+            X = x;
+            Y = y;
+            Width = width;
+            Height = height;
+            Scale = Math.Min(1f, (float)Math.Max(1, maxSide) / Math.Max(width, height));
+            OutWidth = Math.Max(1, (int)Math.Round(width * Scale));
+            OutHeight = Math.Max(1, (int)Math.Round(height * Scale));
+        }
+
+        public int X { get; }
+        public int Y { get; }
+        public int Width { get; }
+        public int Height { get; }
+        public float Scale { get; }
+        public int OutWidth { get; }
+        public int OutHeight { get; }
+    }
+
+    /// <summary>
+    /// How often the live view runs the detector. Flat out while a tool is being lined up, because
+    /// that is when the box has to follow the hand; slower when there is nothing to follow (no tool
+    /// for a while, or the photo is already sent), so the phone's GPU rests and stays cool over a
+    /// long session.
+    /// </summary>
+    public static class LiveCadence
+    {
+        /// <summary>The slow rate: 10 detections a second.</summary>
+        public const float IdleGap = 0.1f;
+
+        /// <summary>Seconds without a tool before the detector slows down.</summary>
+        public const float IdleAfter = 2f;
+
+        /// <summary>The least time between two detections, in seconds; 0 means every camera frame.</summary>
+        public static float Gap(LiveCheckState state, float secondsSinceTool)
+        {
+            if (state == LiveCheckState.Sent) return IdleGap;
+            if (state == LiveCheckState.NoTool && secondsSinceTool >= IdleAfter) return IdleGap;
+            return 0f;
+        }
     }
 
     /// <summary>What the live view tells the person about the tool in front of the camera.</summary>
@@ -209,7 +298,7 @@ namespace GP.Core.Domain
         public float SteadySeconds { get; set; } = 1.2f;
         public float GoneSeconds { get; set; } = 1.5f;
 
-        /// <summary>The most the box centre may move between frames, as a share of the preview side.</summary>
+        /// <summary>The most the box centre may move while holding still, as a share of the preview side.</summary>
         public float MaxMove { get; set; } = 0.05f;
 
         /// <summary>The lowest score that counts as the tool (the boxes shown may be lower).</summary>
@@ -246,10 +335,15 @@ namespace GP.Core.Domain
             }
             var side = (float)Math.Min(frameWidth, frameHeight);
             var center = (box.CenterX / side, box.CenterY / side);
+            // Measured from where the box was when it became steady, not from the last frame, so a slow
+            // drift (a little each frame) still counts as moving.
             var moved = _lastCenter.HasValue
                 && Math.Sqrt(Math.Pow(center.Item1 - _lastCenter.Value.x, 2) + Math.Pow(center.Item2 - _lastCenter.Value.y, 2)) > MaxMove;
-            _lastCenter = center;
-            if (moved || !_steadySince.HasValue) _steadySince = now;
+            if (moved || !_steadySince.HasValue || !_lastCenter.HasValue)
+            {
+                _steadySince = now;
+                _lastCenter = center;
+            }
             return State = now - _steadySince.Value >= SteadySeconds ? LiveCheckState.Ready : LiveCheckState.HoldStill;
         }
 

@@ -31,6 +31,18 @@ namespace GP.UI.Components
         void Detect(WebCamTexture camera, Action<IReadOnlyList<DetectedBox>, int, int> done);
     }
 
+    /// <summary>Optional: what a detector can say about its own speed, for the live view's speed label
+    /// and for measuring on the phone. A detector need not offer it.</summary>
+    public interface IToolDetectorTimings
+    {
+        /// <summary>The side of the detector's square input, in pixels (640, 416, ...).</summary>
+        int InputSide { get; }
+
+        /// <summary>Of <see cref="IToolDetector.LastMs"/>, the part that held up the main thread
+        /// (drawing the input and scheduling the model); the rest is the GPU working and the result coming back.</summary>
+        float MainThreadMs { get; }
+    }
+
     /// <summary>The stand-in when no detector can run: the live mode says why and stays off.</summary>
     public sealed class NullToolDetector : IToolDetector
     {
