@@ -98,7 +98,9 @@ export function unknownTool(text: string, tools: readonly ToolRecord[]): string 
 
 /** A reply cut into clauses: sentences, then at commas, semicolons and "and"/"but". */
 export function clauses(text: string): string[] {
-  const sentences = text.match(/[^.!?؟\n]+[.!?؟]*/g)?.map((x) => x.trim()).filter(Boolean) ?? [];
+  // "Shelf no. 7" is one place, not the end of a sentence.
+  const joined = text.replace(/\b([Nn]o)\.\s*(?=\d)/g, "$1 ");
+  const sentences = joined.match(/[^.!?؟\n]+[.!?؟]*/g)?.map((x) => x.trim()).filter(Boolean) ?? [];
   return sentences.flatMap((s) => s.split(/[,;:،؛]|\s(?:and|but|while|whereas|so|ثم|لكن|بينما)\s/i).map((x) => x.trim()).filter(Boolean));
 }
 
@@ -137,13 +139,13 @@ function placeHolds(place: string, m: PlaceMention): boolean {
 const LocationClaim = new RegExp(
   "\\b(kept|located|stored|placed|sits|lives|(is|are|it's|they're|was|stays|hangs)\\s+(over\\s+|right\\s+|currently\\s+|usually\\s+)?(at|on|in|inside|under|by|near|next to|beside|behind|against|above|below)\\s+(the\\s+)?([\\w-]+\\s+){0,2}" +
     "(shelf|shelves|cabinet|drawer|rack|bin|locker|cupboard|wall|corner|bench|workbench|table|middle|room|storage|store ?room|tool ?box|toolbox|area|back|front|top|bottom|floor|counter|hook|pegboard|door|window|station|side|lathe|annex|case|box|cage|trolley|cart)" +
-    "|on (the )?(shelf|rack|wall|bench)|in (the )?(cabinet|drawer|corner|locker|cupboard))\\b" +
+    "|on (the )?(shelf|rack|wall|bench)|in (the )?(cabinet|drawer|corner|locker|cupboard)|(find|grab|get|pick up|take) (it|them) (there|here|on|in|at|from|by|near|over))\\b" +
     "|موجود (في|على|ب)|موجودة (في|على|ب)|يوجد (في|على)|توجد (في|على)|مكانه|مكانها|محفوظ|محفوظة|مخزن|مخزنة|تجده (في|على)|تجدها (في|على)",
   "i",
 );
 const NoPlace = /\b(no place|not (been )?set|has no (fixed )?place|place (is )?not set|no fixed place)\b|لا يوجد له مكان|ليس له مكان|بدون مكان|لم يحدد/i;
 
-const AvailableClaim = /\b(available|nobody has|no one has|not issued|isn't issued|not checked out|isn't checked out|in stock|free to (use|take|borrow))\b|متاح|متوفر|متوفرة|غير مستعار|ليس مع أحد|لا أحد (معه|يملكه|عنده)/i;
+const AvailableClaim = /\b(available|nobody has|no one has|not issued|isn't issued|not checked out|isn't checked out|in stock|free to (use|take|borrow)|(is|are|it's|they're) free)\b|متاح|متوفر|متوفرة|غير مستعار|ليس مع أحد|لا أحد (معه|يملكه|عنده)/i;
 const NotAvailable = /\b(not|isn't|aren't|no longer)\s+(currently\s+)?available\b|غير متاح|غير متوفر/i;
 const IssuedClaim = /\b(issued|checked out|borrowed|in use by|on loan|lent (out|to))\b|\b(is|are) with\b|\bhas (it|them)\b|مستعار|مستعارة|بحوزة|استعاره|استعارها/i;
 const NotIssued = /\b(not|isn't|aren't|wasn't)\s+(currently\s+)?(issued|checked out|borrowed|on loan)\b|غير مستعار/gi;
@@ -160,6 +162,8 @@ const CheckWord = /\b(check|checks|checked|inspection|inspections|inspected|scan
 const GoodVerdict = /\b(saw nothing wrong|nothing wrong|no (problems?|issues?|damage) (were |was )?(found|seen|detected)|found nothing|passed|cleared|came back (good|clean|fine|ok)|was (good|fine|ok|okay|clean))\b|لم ي(ر|جد) (أي )?(شيء|مشكلة)/i;
 const AttentionVerdict = /\b(should (take a )?look|needs? (a )?(look|attention|review)|flagged|attention|found (a |some )?(problem|issue|damage)|saw (a |some )?(problem|damage|issue))\b|يحتاج (إلى )?(نظرة|مراجعة)/i;
 const UnsureVerdict = /\b(not sure|unsure|couldn't tell|could not tell|wasn't sure|uncertain)\b|غير متأكد|لم يتأكد/i;
+/** "it was checked", "has been inspected": a check claimed, whatever its result. */
+const CheckedClaim = /\b(is|was|were|has been|have been|got|it's|they're)\s+(\w+\s+)?(checked|inspected|scanned)\b|تم فحص|فُحص|فحص(ه|ها) (اليوم|أمس)/i;
 const LatestOnly = /\b(last|latest|most recent|newest)\b|آخر|اخر/i;
 const TimeClaim = /\b(today|yesterday|this (morning|afternoon|evening)|tonight|last night|(\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|a few|few|several)\s+(minute|hour|day|week)s?\s+ago|last week)\b|اليوم|أمس|امس|البارحة/gi;
 const Numbers: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
@@ -208,9 +212,10 @@ export function claimProblem(text: string, tools: readonly ToolRecord[], looked:
     const aboutCheck = CheckWord.test(clause);
     const verdict = !aboutCheck ? null : UnsureVerdict.test(clause) ? "unsure" : AttentionVerdict.test(clause) ? "attention" : GoodVerdict.test(clause) ? "good" : null;
     const times = aboutCheck ? [...clause.matchAll(TimeClaim)].map((m) => m[0].toLowerCase()) : [];
+    const checked = CheckedClaim.test(clause);
     const claimsNote = NoteClaim.test(clause);
     const condition = badSpans.length > 0 ? "damaged" : goodSpans.length > 0 ? "good" : null;
-    const claims = locates || saysAvailable || saysIssued || holderSaid.length > 0 || issuedTo.length > 0 || condition !== null || verdict !== null || times.length > 0 || claimsNote;
+    const claims = locates || saysAvailable || saysIssued || holderSaid.length > 0 || issuedTo.length > 0 || condition !== null || verdict !== null || times.length > 0 || claimsNote || checked;
     if (!claims) continue;
 
     // A tool the inventory doesn't have, talked about as if it did.
@@ -251,10 +256,15 @@ export function claimProblem(text: string, tools: readonly ToolRecord[], looked:
     // Places: every code or place named must be the place of the tool the clause is about.
     const realPlaceGiven = subjects.some((t) => t.place && wholeLower.includes(t.place.toLowerCase()));
     for (const m of codes) {
-      if (negatedAt(clause, m.index)) continue;
+      if (negatedAt(clause, m.index)) {
+        // "It's not on Shelf B" is false when it is on Shelf B.
+        if (subjects.length > 0 && holds((t) => !!t.place && placeHolds(t.place, m))) return problem(`says ${names} is not at "${m.text}", but that is the place the lookup returned`);
+        continue;
+      }
       if (subjects.some((t) => t.place && placeHolds(t.place, m))) continue;
       if (realPlaceGiven && asked.includes(m.text.toLowerCase())) continue;
-      return problem(`names "${m.text}", which is not a place any lookup returned for ${names}`);
+      const owners = tools.filter((t) => t.place && !looked.has(t.id) && placeHolds(t.place, m));
+      return problem(`names "${m.text}", which is not a place any lookup returned for ${names}`, owners.map((t) => t.id).slice(0, 5));
     }
     for (const p of placesSaid) {
       const at = lower.indexOf(p.toLowerCase());
@@ -273,7 +283,8 @@ export function claimProblem(text: string, tools: readonly ToolRecord[], looked:
       const at = lower.indexOf(h.toLowerCase().split(" ")[0] ?? "");
       if (negatedAt(lower, at)) continue;
       if (subjects.some((t) => t.status === "issued" && t.holderName === h)) continue;
-      return problem(`says ${h} has ${names}, but that is not what the lookup returned`);
+      const held = tools.filter((t) => t.status === "issued" && t.holderName === h && !looked.has(t.id));
+      return problem(`says ${h} has ${names}, but that is not what the lookup returned`, held.map((t) => t.id).slice(0, 5));
     }
     for (const name of issuedTo) {
       const n = name.toLowerCase();
@@ -302,6 +313,10 @@ export function claimProblem(text: string, tools: readonly ToolRecord[], looked:
           return problem(`says ${names} was checked "${t}", which is not when the lookup's check was; use its "ago"`);
         }
       }
+    }
+
+    if (checked && !verdict && times.length === 0 && evidence.checks && subjects.every((t) => (evidence.checks?.get(t.id)?.length ?? -1) === 0)) {
+      return problem(`says ${names} was checked, but the lookup found no check`);
     }
 
     // Technicians' notes: only ones a check has, and in their words.

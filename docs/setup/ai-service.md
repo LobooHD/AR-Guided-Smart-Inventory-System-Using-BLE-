@@ -65,10 +65,21 @@ The default is the conversational assistant ([ADR 0011](../adr/0011-conversation
   first and handed to the model as a `tool_info` result.
 - The model may call `tool_info`, `past_checks`, `remember` and `forget`, up to four rounds, then
   answers in its own words.
-- Before the reply is written, code checks it: it may name a place, a holder or a condition only
-  for tools looked up in this turn, and only the places and holders those lookups returned. A reply
-  that breaks that is fixed by a lookup in code or sent back, up to twice; if it still does, the
-  reply is the template sentence below for the tools looked up.
+- Before the reply is written, code checks it clause by clause (`src/claims.ts`). Each clause's
+  subject is the tool it names, else the tool of the clause before, else the tools looked up ("all
+  tools" means every one must hold). For that tool it compares the place code and place name, who
+  has it, available or issued, good or damaged, the last check's result and time, "it was checked"
+  and any technician's note it quotes. A "not on Shelf B" is checked too. A tool word that is not in
+  the inventory is refused. Arabic replies are checked the same way (names and places stay in Latin
+  letters). A reply that breaks that is fixed by a lookup in code or sent back, up to twice; if it
+  still does, only its safe sentences are sent, or the template sentence below for the tools looked
+  up. "Saved" or "forgotten" is accepted only after a save or forget that worked.
+- Check details (who asked, the note) go only to technicians, admins and the person who asked for
+  the check; others hear the tool, the time and the result. The role is read from `users/{uid}`,
+  which needs the rule `allow get: if isAi()`.
+- A question or check that fails (model or Firestore down) is tried again after 5, 10 s, then the
+  person gets an apology reply, or the check is labelled "Not sure". The heartbeat says `degraded`
+  while a listener is down and `stopping` is its last write.
 - After the first answer that follows a pause of 30 minutes, the conversation before the pause is
   summarised (with up to three facts worth keeping) into `aiMemory/{uid}`, unless the person
   turned memory off.

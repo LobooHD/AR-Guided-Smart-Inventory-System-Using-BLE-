@@ -65,3 +65,10 @@ against what the functions returned in that same turn before it is sent.**
   The fixed part of the prompt comes first so llama-server can reuse its cache.
 - New rules and one index (`aiInspections` by `equipmentId`, `createdAt`) must be deployed to the
   real project before the new chat works there.
+- Code review and mutation testing (12 December, branch `claude/project-thread-wpuvzc`): the reviewer
+  proved that a wrong condition or check result was never compared ("the drill is damaged" passed
+  for a good drill) and that Arabic replies skipped every fact check. The check now works clause by clause and
+  per tool (`ai/service/src/claims.ts`); see
+  [the review note](../research/2026-12-12-code-review-and-mutation.md). The AI service also needs
+  `get` on `users/{uid}` to read the asker's role; until that rule is deployed, everyone gets the
+  short view of check details.

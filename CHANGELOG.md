@@ -16,6 +16,18 @@ on a tool's page the beacon's signal finishes the last metre.
 (supersedes ADR 0002).
 
 ### Added
+- AI assistant reply check rebuilt after a code review, adversarial review and mutation testing
+  (Salem, 2026-12-12: "Do we do like mutations? Do we do any kinds of tests that pass QA?"). The
+  reply is checked clause by clause and per tool: place, holder, available or issued, condition,
+  last check result and time, quoted notes, negations, and Arabic replies
+  (`ai/service/src/claims.ts`). "Saved"/"forgotten" count only after it worked. Failed questions
+  and checks are retried (3 tries), then an apology or "Not sure". Check details go only to
+  technicians, admins and the person who asked (needs the new rule: the AI may `get` `users/{uid}`;
+  user messages may not use `reply-*` ids). Dashboard: reference photo saved under the tool chosen
+  at Save, unreviewed checks never drop off, chat reads the latest 200, settings save only after
+  they load. Mutation-killing tests kept as regression tests (281 service, 185 dashboard, 406
+  rules tests). Rules not deployed yet. Note:
+  [2026-12-12-code-review-and-mutation.md](docs/research/2026-12-12-code-review-and-mutation.md).
 - AI assistant is now a conversational assistant with memory (Salem, 2026-12-12: "I want the
   features of the frontier models inside of the assistant"),
   [ADR 0011](docs/adr/0011-conversational-assistant-with-memory.md). It answers in its own words,
