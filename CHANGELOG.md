@@ -16,6 +16,9 @@ on a tool's page the beacon's signal finishes the last metre.
 (supersedes ADR 0002).
 
 ### Added
+- Research note `docs/research/2026-12-12-drill-detector-v2.md`: with the more varied photos the
+  small model (v2s) finds all 92 drills in places it never saw (v1: 72), no false box, about 5 ms
+  per photo on the PC; the nano v2 misses 3 and is the phone candidate. Small test, one house.
 - Phone app: "Check condition" on every tool's page opens a camera screen. The person takes a
   photo (shrunk on the GPU to at most 1600 px, sent as JPEG under 700 KB), and the screen follows
   the assistant's label live: Looks good, Needs a look (with what it saw) or Not sure, plus the
