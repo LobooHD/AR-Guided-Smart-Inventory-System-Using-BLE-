@@ -54,7 +54,11 @@ const email = (await ask(`Admin email for ${emulator ? "the emulators" : project
 const password = await ask("Password: ");
 reader.close();
 
-const { user } = await signInWithEmailAndPassword(auth, email, password).catch(() => fail("Sign-in failed; nothing was written."));
+const { user } = await signInWithEmailAndPassword(auth, email, password).catch((error: unknown) => {
+  // The code says whether it was the password (auth/invalid-credential) or the setup (an api-key or network code).
+  const code = (error as { code?: unknown }).code;
+  return fail(`Sign-in failed (${typeof code === "string" ? code : "unknown reason"}); nothing was written.`);
+});
 const result = await runTransaction(db, async (tx) => {
   const toolRef = doc(db, "equipment", item.id);
   const placeRef = doc(db, "locations", place.id);
