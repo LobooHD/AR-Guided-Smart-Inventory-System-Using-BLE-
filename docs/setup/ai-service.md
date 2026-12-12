@@ -66,6 +66,22 @@ tool's record and its assigned place, so the model can't invent a place, a holde
 
 The chat has no memory yet: each question is answered on its own.
 
+## How a maintenance check is labelled
+
+The service also watches `aiInspections` for checks in state `pending` (including ones left from
+before a restart) and takes them in the same queue as questions, one at a time.
+
+1. It reads the check's photo and the tool's reference photo from `aiReferences/{equipmentId}`.
+2. It sends both to the model with the instructions measured in the bench's damage test against a
+   reference photo (`ai/service/src/inspect.ts`, copied from `ai/bench/src/benches.ts`; change both
+   together and measure again).
+3. The code turns the answer into the label: `good` stays `good`, `damaged` becomes `attention`
+   (a technician should look), and everything else becomes `unsure`: the model said unsure, the
+   answer was not readable, the model failed, or the tool has no reference photo yet.
+4. It writes `verdict`, `aiSaw` (what the model listed, often wrong in detail), `model` and
+   `checkedAt`, and sets the state to `checked`. The rules let it do this once, and it never
+   changes the tool's condition.
+
 ## The log
 
 One JSON line per event in `logs/ai-service.jsonl`: `start`, `question` (its length, never its

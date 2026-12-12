@@ -3,6 +3,7 @@ import { Replies, type ToolRecord } from "./answer.ts";
 import { configFrom } from "./config.ts";
 import { toolFrom } from "./firestore-store.ts";
 import type { ChatAnswer } from "./llm.ts";
+import { type CheckPhotos, type Label, Notes } from "./inspect.ts";
 import { memoryLogger } from "./log.ts";
 import { type Question, type State, createService } from "./service.ts";
 
@@ -10,8 +11,9 @@ const wrench: ToolRecord = { id: "eq-1", name: "Wrench", status: "available", ho
 const pick = (id: string): ChatAnswer => ({ text: "", toolCalls: [{ name: "where_is", arguments: JSON.stringify({ equipmentId: id }) }], finishReason: "tool_calls", promptTokens: 0, completionTokens: 0, ms: 1 });
 const q = (id: string, uid = "u1"): Question => ({ uid, id, text: "Where is the wrench?" });
 
-function setup(options: { ask?: () => Promise<ChatAnswer>; failReply?: boolean; failBeat?: boolean; failTools?: boolean; modelUp?: () => Promise<boolean>; answered?: string[] } = {}) {
+function setup(options: { checks?: Record<string, CheckPhotos | null>; failLabel?: boolean; ask?: () => Promise<ChatAnswer>; failReply?: boolean; failBeat?: boolean; failTools?: boolean; modelUp?: () => Promise<boolean>; answered?: string[] } = {}) {
   const replies: { key: string; text: string }[] = [];
+  const labels: { id: string; label: Label }[] = [];
   const beats: State[] = [];
   let asked = 0;
   let active = 0;
@@ -39,9 +41,11 @@ function setup(options: { ask?: () => Promise<ChatAnswer>; failReply?: boolean; 
         return true;
       },
       async heartbeat(state) { if (options.failBeat) throw new Error("offline"); beats.push(state); },
+      async check(id) { return options.checks?.[id] ?? null; },
+      async label(id, label) { if (options.failLabel) throw new Error("permission-denied"); labels.push({ id, label }); },
     },
   });
-  return { service, replies, beats, log, mostActive: () => mostActive, asked: () => asked };
+  return { service, replies, labels, beats, log, mostActive: () => mostActive, asked: () => asked };
 }
 
 describe("service loop", () => {
@@ -183,5 +187,58 @@ describe("configFrom", () => {
     expect(() => configFrom({ ...env, GP_AI_LLM_TIMEOUT_MS: "10" })).toThrow("at least 1000");
     expect(() => configFrom({ ...env, GP_AI_HEARTBEAT_MS: "100" })).toThrow("at least 5000");
     expect(() => configFrom({ ...env, GP_AI_LLM_URL: "http://localhost:9000" })).not.toThrow();
+  });
+});
+
+describe("maintenance checks in the loop", () => {
+  const photos: CheckPhotos = { photo: new Uint8Array([0xff, 0xd8, 1]), reference: new Uint8Array([0xff, 0xd8, 2]) };
+  const says = (verdict: string, findings: string[] = []) => async (): Promise<ChatAnswer> => ({ text: JSON.stringify({ verdict, findings }), toolCalls: [], finishReason: "stop", promptTokens: 0, completionTokens: 0, ms: 1 });
+
+  it("labels a waiting check once and returns to ready", async () => {
+    const s = setup({ checks: { c1: photos }, ask: says("damaged", ["tape on the handle"]) });
+    s.service.submitCheck("c1");
+    s.service.submitCheck("c1");
+    await s.service.idle();
+    expect(s.labels).toEqual([{ id: "c1", label: { verdict: "attention", aiSaw: "tape on the handle" } }]);
+    expect(s.beats).toEqual(["busy", "ready"]);
+    expect(s.asked()).toBe(1);
+  });
+  it("leaves a check alone that is gone or already labelled", async () => {
+    const s = setup({ checks: { c1: null } });
+    s.service.submitCheck("c1");
+    await s.service.idle();
+    expect(s.labels).toEqual([]);
+    expect(s.asked()).toBe(0);
+    expect(s.log.lines.map((l) => l.kind)).toContain("already-checked");
+  });
+  it("labels unsure, without asking the model, when the tool has no reference photo", async () => {
+    const s = setup({ checks: { c1: { photo: photos.photo, reference: null } } });
+    s.service.submitCheck("c1");
+    await s.service.idle();
+    expect(s.labels).toEqual([{ id: "c1", label: { verdict: "unsure", aiSaw: Notes.noReference } }]);
+    expect(s.asked()).toBe(0);
+  });
+  it("labels unsure when the model fails, never good and never attention", async () => {
+    const s = setup({ checks: { c1: photos }, ask: async () => { throw new Error("no answer within 60000 ms"); } });
+    s.service.submitCheck("c1");
+    await s.service.idle();
+    expect(s.labels).toEqual([{ id: "c1", label: { verdict: "unsure", aiSaw: Notes.noAnswer } }]);
+  });
+  it("keeps going when a label cannot be written", async () => {
+    const s = setup({ checks: { c1: photos, c2: photos }, ask: says("good"), failLabel: true });
+    s.service.submitCheck("c1");
+    s.service.submit(q("q1"));
+    await s.service.idle();
+    expect(s.log.lines.map((l) => l.kind)).toContain("check-error");
+    expect(s.replies).toHaveLength(1);
+  });
+  it("takes checks and questions one at a time", async () => {
+    const s = setup({ checks: { c1: photos, c2: photos } });
+    s.service.submitCheck("c1");
+    s.service.submit(q("q1"));
+    s.service.submitCheck("c2");
+    await s.service.idle();
+    expect(s.mostActive()).toBe(1);
+    expect(s.labels.map((l) => l.id)).toEqual(["c1", "c2"]);
   });
 });

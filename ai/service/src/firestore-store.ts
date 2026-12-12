@@ -5,8 +5,8 @@
 import { initializeApp } from "firebase/app";
 import { connectAuthEmulator, getAuth, signInWithEmailAndPassword } from "firebase/auth";
 import {
-  Timestamp, collection, collectionGroup, connectFirestoreEmulator, doc, getDoc, getDocs, getFirestore,
-  onSnapshot, query, serverTimestamp, setDoc, where,
+  Bytes, Timestamp, collection, collectionGroup, connectFirestoreEmulator, doc, getDoc, getDocs, getFirestore,
+  onSnapshot, query, serverTimestamp, setDoc, updateDoc, where,
 } from "firebase/firestore";
 import type { ToolRecord } from "./answer.ts";
 import { AiUid, type ServiceConfig, Version } from "./config.ts";
@@ -26,7 +26,18 @@ export function toolFrom(id: string, data: Record<string, unknown>, placeName: u
   };
 }
 
-export async function connect(config: ServiceConfig): Promise<{ store: Store; listen(onQuestion: (q: Question) => void, onError: (e: unknown) => void): () => void }> {
+/** The bytes of a photo field, or null when the field is missing or not bytes. */
+export function photoFrom(value: unknown): Uint8Array | null {
+  if (!(value instanceof Bytes)) return null;
+  const bytes = value.toUint8Array();
+  return bytes.length > 0 ? bytes : null;
+}
+
+export async function connect(config: ServiceConfig): Promise<{
+  store: Store;
+  listen(onQuestion: (q: Question) => void, onError: (e: unknown) => void): () => void;
+  listenChecks(onCheck: (id: string) => void, onError: (e: unknown) => void): () => void;
+}> {
   const app = initializeApp(config.firebase);
   const auth = getAuth(app);
   const db = getFirestore(app);
@@ -62,6 +73,18 @@ export async function connect(config: ServiceConfig): Promise<{ store: Store; li
     async heartbeat(state: State) {
       await setDoc(doc(db, "aiStatus", "assistant"), { state, model: config.llm.model, version: Version, updatedAt: serverTimestamp() });
     },
+    async check(id) {
+      const snapshot = await getDoc(doc(db, "aiInspections", id));
+      const data = snapshot.data();
+      const photo = photoFrom(data?.photo);
+      if (!data || data.state !== "pending" || !photo || typeof data.equipmentId !== "string") return null;
+      const reference = await getDoc(doc(db, "aiReferences", data.equipmentId));
+      return { photo, reference: photoFrom(reference.data()?.photo) };
+    },
+    async label(id, label) {
+      // The rules refuse this unless the check is still pending, so a check is labelled once.
+      await updateDoc(doc(db, "aiInspections", id), { state: "checked", verdict: label.verdict, aiSaw: label.aiSaw, model: config.llm.model, checkedAt: serverTimestamp() });
+    },
   };
 
   return {
@@ -79,6 +102,16 @@ export async function connect(config: ServiceConfig): Promise<{ store: Store; li
             if (replies.has(`${change.doc.ref.parent.path}/reply-${change.doc.id}`)) continue;
             if (data.role === "user" && typeof data.text === "string" && uid) onQuestion({ uid, id: change.doc.id, text: data.text });
           }
+        },
+        onError,
+      );
+    },
+    // Every check that waits for its label, including ones left from before a restart.
+    listenChecks(onCheck, onError) {
+      return onSnapshot(
+        query(collection(db, "aiInspections"), where("state", "==", "pending")),
+        (snapshot) => {
+          for (const change of snapshot.docChanges()) if (change.type === "added") onCheck(change.doc.id);
         },
         onError,
       );

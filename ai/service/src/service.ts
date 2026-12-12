@@ -1,8 +1,9 @@
-// The loop: take questions one at a time (the model serves one request at a time), answer each
+// The loop: take questions and maintenance checks one at a time (the model serves one request at a time), answer each
 // once, and keep the heartbeat fresh. All database access goes through Store, so the loop is
 // tested without Firebase.
 
 import { type Ask, type ToolRecord, answerQuestion } from "./answer.ts";
+import { type CheckPhotos, type Label, inspect } from "./inspect.ts";
 import type { Logger } from "./log.ts";
 
 export type Question = { uid: string; id: string; text: string };
@@ -16,6 +17,10 @@ export type Store = {
   /** Writes the one answer to a question. Resolves false if it was already answered. */
   reply(question: Question, text: string): Promise<boolean>;
   heartbeat(state: State): Promise<void>;
+  /** The photos of a maintenance check that still waits for its label; null when it is gone or already labelled. */
+  check(id: string): Promise<CheckPhotos | null>;
+  /** Writes the label of a check, once. */
+  label(id: string, label: Label): Promise<void>;
 };
 
 export type ServiceDeps = {
@@ -28,7 +33,7 @@ export type ServiceDeps = {
 };
 
 export function createService(deps: ServiceDeps) {
-  const queue: Question[] = [];
+  const queue: (() => Promise<void>)[] = [];
   const seen = new Set<string>();
   let working: Promise<void> | null = null;
 
@@ -64,10 +69,26 @@ export function createService(deps: ServiceDeps) {
     }
   }
 
+  async function look(id: string): Promise<void> {
+    const started = deps.now();
+    try {
+      const check = await deps.store.check(id);
+      if (!check) {
+        deps.log.event("already-checked", { check: id });
+        return;
+      }
+      const label = await inspect(check, { ask: deps.ask, log: deps.log });
+      await deps.store.label(id, label);
+      deps.log.event("checked", { check: id, verdict: label.verdict, ms: deps.now() - started });
+    } catch (error) {
+      deps.log.event("check-error", { check: id, error: String(error) });
+    }
+  }
+
   async function drain(): Promise<void> {
     do {
       await beat("busy");
-      for (let next = queue.shift(); next; next = queue.shift()) await handle(next);
+      for (let next = queue.shift(); next; next = queue.shift()) await next();
       await beat("ready");
     } while (queue.length > 0);
     working = null;
@@ -79,8 +100,17 @@ export function createService(deps: ServiceDeps) {
       const key = `${question.uid}/${question.id}`;
       if (seen.has(key)) return;
       seen.add(key);
-      queue.push(question);
+      queue.push(() => handle(question));
       deps.log.event("question", { question: question.id, chars: question.text.length });
+      working ??= drain();
+    },
+    /** Queues a maintenance check by its id. The same check is taken only once. */
+    submitCheck(id: string): void {
+      const key = `check/${id}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      queue.push(() => look(id));
+      deps.log.event("check", { check: id });
       working ??= drain();
     },
     /** Resolves when nothing is queued or being answered. */

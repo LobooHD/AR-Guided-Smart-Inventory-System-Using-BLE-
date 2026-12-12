@@ -16,6 +16,11 @@ on a tool's page the beacon's signal finishes the last metre.
 (supersedes ADR 0002).
 
 ### Added
+- AI assistant: labels maintenance checks. It compares the person's photo with the tool's
+  reference photo using the bench's measured instructions; the code maps the answer to good,
+  attention or unsure, and anything unclear (no reference, unreadable answer, model down) is
+  unsure, never good. Checks share the one-at-a-time queue with questions (71 service tests; run
+  end to end on the emulators with a stand-in model).
 - Maintenance checks, database part (the HoD's workflow, relayed by Salem 2026-12-12): rules and
   tests for `aiReferences` (a tool's good-condition photo and maintenance instructions) and
   `aiInspections` (a person's photo, the assistant's label good / attention / unsure, the

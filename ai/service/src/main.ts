@@ -1,4 +1,4 @@
-// Starts the assistant: reads the settings, signs in, and answers questions until stopped.
+// Starts the assistant: reads the settings, signs in, and answers questions and labels maintenance checks until stopped.
 
 import { configFrom } from "./config.ts";
 import { connect } from "./firestore-store.ts";
@@ -11,16 +11,18 @@ async function main(): Promise<void> {
   const log = fileLogger(config.logPath, new Date().toISOString().replace(/[:.]/g, "-"));
   log.event("start", { model: config.llm.model });
 
-  const { store, listen } = await connect(config);
+  const { store, listen, listenChecks } = await connect(config);
   const service = createService({ store, ask: (request) => chat(config.llm, request), modelUp: () => modelUp(config.llm), log, now: Date.now });
   await service.beat("ready");
   const timer = setInterval(() => void service.beat("ready"), config.heartbeatMs);
   const stopListening = listen(service.submit, (error) => log.event("listen-error", { error: String(error) }));
+  const stopChecks = listenChecks(service.submitCheck, (error) => log.event("listen-error", { what: "checks", error: String(error) }));
   console.log(`AI assistant running. Log: ${config.logPath}. Ctrl+C stops it.`);
 
   const stop = async () => {
     clearInterval(timer);
     stopListening();
+    stopChecks();
     await service.idle();
     await service.beat("stopping");
     log.event("stop");
