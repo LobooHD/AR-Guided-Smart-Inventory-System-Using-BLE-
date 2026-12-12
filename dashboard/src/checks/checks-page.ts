@@ -10,6 +10,8 @@ import { formatWhen } from "../lib/format";
 import type { UserProfile } from "../lib/types";
 import { CHECK_LIMITS, findingOf, instructionsProblem, labelOf, needsReview, newestFirst, noteProblem, type Check, type Reference } from "./checks-model";
 import type { ChecksRepo } from "./checks-repo";
+import type { OrdersRepo } from "../orders/orders-repo";
+import { createOrderSection, createOrdersList, type OrdersView } from "../orders/orders-section";
 import { photoUrl, shrinkPhoto } from "./photo";
 
 export interface ChecksPage {
@@ -18,7 +20,7 @@ export interface ChecksPage {
   destroy(): void;
 }
 
-type Filter = "review" | "all";
+type Filter = "review" | "all" | "orders";
 
 /** Builds an <img> for photo bytes and remembers its address so it can be released. */
 class Photos {
@@ -38,7 +40,8 @@ class Photos {
   }
 }
 
-export function createChecksPage(ctx: { me: UserProfile; repo: ChecksRepo; live: LiveData }): ChecksPage {
+/** orders: part orders; absent in tests, then the page has no orders tab and no orders under checks. */
+export function createChecksPage(ctx: { me: UserProfile; repo: ChecksRepo; live: LiveData; orders?: OrdersRepo }): ChecksPage {
   const cleanup = new Cleanup();
   let checks: Check[] | null = null;
   let checksError: unknown = null;
@@ -46,6 +49,24 @@ export function createChecksPage(ctx: { me: UserProfile; repo: ChecksRepo; live:
   let filter: Filter = "review";
   // Cards are kept by check, so a note being typed survives other checks arriving.
   const cards = new Map<string, { key: string; element: HTMLElement; photos: Photos }>();
+  // The part order under a check lives apart from its card, so parts being edited survive the card
+  // being redrawn when the check changes.
+  const orderViews = new Map<string, OrdersView>();
+  let ordersList: OrdersView | null = null;
+  function orderFor(c: Check): HTMLElement | null {
+    // The rules let the assistant draft an order only for a check that needs a look.
+    if (!ctx.orders || c.state === "pending" || c.verdict !== "attention") return null;
+    let view = orderViews.get(c.id);
+    if (!view) {
+      view = createOrderSection({ repo: ctx.orders, me: ctx.me, inspectionId: c.id });
+      orderViews.set(c.id, view);
+    }
+    return view.element;
+  }
+  function dropOrder(id: string): void {
+    orderViews.get(id)?.destroy();
+    orderViews.delete(id);
+  }
 
   const toolName = (id: string) => ctx.live.equipment()?.find((t) => t.id === id)?.name ?? "Removed tool";
   const tools = () => [...(ctx.live.equipment() ?? [])].sort((a, b) => a.name.localeCompare(b.name));
@@ -56,8 +77,8 @@ export function createChecksPage(ctx: { me: UserProfile; repo: ChecksRepo; live:
   const filterBar = el(
     "div",
     { class: "segmented", role: "group", "aria-label": "Which checks" },
-    ...(["review", "all"] as const).map((f) => {
-      const button = el("button", { type: "button", class: "segment" }, f === "review" ? "Needs review" : "All checks");
+    ...(ctx.orders ? (["review", "all", "orders"] as const) : (["review", "all"] as const)).map((f) => {
+      const button = el("button", { type: "button", class: "segment" }, f === "review" ? "Needs review" : f === "all" ? "All checks" : "Part orders");
       button.addEventListener("click", () => {
         filter = f;
         renderList();
@@ -119,14 +140,27 @@ export function createChecksPage(ctx: { me: UserProfile; repo: ChecksRepo; live:
         el("p", { class: "check-ai-text", dir: "auto" }, findingOf(c)) : null,
         c.state === "reviewed" ? el("p", { class: "muted small" }, `Note by ${c.reviewedByName} · ${formatWhen(c.reviewedAt)}`) : null,
         c.state === "pending" ? null : noteForm,
+        orderFor(c),
       ),
     );
     cards.set(c.id, { key, element, photos });
     return element;
   }
 
+  function updateReviewCount(): void {
+    const reviewCount = checks?.filter(needsReview).length ?? 0;
+    const reviewButton = filterButtons.get("review");
+    if (reviewButton) reviewButton.textContent = reviewCount ? `Needs review (${reviewCount})` : "Needs review";
+  }
+
   function renderList(): void {
     for (const [f, button] of filterButtons) button.setAttribute("aria-pressed", String(f === filter));
+    if (filter === "orders" && ctx.orders) {
+      ordersList ??= createOrdersList({ repo: ctx.orders, me: ctx.me });
+      if (list.firstChild !== ordersList.element || list.childNodes.length !== 1) list.replaceChildren(ordersList.element);
+      updateReviewCount();
+      return;
+    }
     if (checksError) {
       list.replaceChildren(errorState("checks", checksError));
       return;
@@ -136,9 +170,7 @@ export function createChecksPage(ctx: { me: UserProfile; repo: ChecksRepo; live:
       return;
     }
     const shown = newestFirst(filter === "review" ? checks.filter(needsReview) : checks);
-    const reviewCount = checks.filter(needsReview).length;
-    const reviewButton = filterButtons.get("review");
-    if (reviewButton) reviewButton.textContent = reviewCount ? `Needs review (${reviewCount})` : "Needs review";
+    updateReviewCount();
     // Release the photos of cards no longer shown.
     const keep = new Set(shown.map((c) => c.id));
     for (const [id, card] of cards) {
@@ -147,6 +179,7 @@ export function createChecksPage(ctx: { me: UserProfile; repo: ChecksRepo; live:
         cards.delete(id);
       }
     }
+    for (const id of [...orderViews.keys()]) if (!keep.has(id)) dropOrder(id);
     if (shown.length === 0) {
       list.replaceChildren(
         filter === "review"
@@ -330,6 +363,8 @@ export function createChecksPage(ctx: { me: UserProfile; repo: ChecksRepo; live:
   );
   cleanup.add(() => {
     for (const card of cards.values()) card.photos.release();
+    for (const id of [...orderViews.keys()]) dropOrder(id);
+    ordersList?.destroy();
     refPhotos.release();
   });
 

@@ -5,6 +5,7 @@ import type { AssistantRepo } from "../assistant/assistant-repo";
 import { createChecksPage } from "../checks/checks-page";
 import { needsReview, newlyNeedingReview } from "../checks/checks-model";
 import type { ChecksRepo } from "../checks/checks-repo";
+import type { OrdersRepo } from "../orders/orders-repo";
 import { createOverviewPage } from "../dashboard/overview-page";
 import type { EquipmentRepo } from "../equipment/equipment-repo";
 import { createEquipmentPage } from "../equipment/equipment-page";
@@ -34,6 +35,8 @@ export interface AppContext {
   assistant?: AssistantRepo;
   /** Maintenance checks; absent in tests. */
   checks?: ChecksRepo;
+  /** Part orders drafted after checks; absent in tests. */
+  orders?: OrdersRepo;
   signOut(): Promise<void>;
 }
 
@@ -177,7 +180,7 @@ export function mountApp(root: HTMLElement, ctx: AppContext): Unsubscribe {
         return createTrackingPage({ live, openTool });
       case "checks":
         return ctx.checks
-          ? createChecksPage({ me: ctx.me, repo: ctx.checks, live })
+          ? createChecksPage({ me: ctx.me, repo: ctx.checks, live, orders: ctx.orders })
           : { element: el("div", {}, el("h1", { tabindex: "-1" }, "Checks"), el("p", { class: "muted" }, "Checks aren't available.")), update: () => undefined, destroy: () => undefined };
       case "assistant":
         return ctx.assistant

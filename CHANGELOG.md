@@ -26,7 +26,7 @@ on a tool's page the beacon's signal finishes the last metre.
   and add (whole numbers 1 to 20, at most 6 parts, no duplicate names), an optional note, Approve
   order and Reject. Once decided it is read only and shows who decided; if someone else decided first
   it says so. Also a list of drafts first, then decided orders. 37 new tests (270 dashboard tests).
-  Built but not placed on the checks page yet.
+  On the Checks page: under each check that needs a look, and a Part orders tab with every recent order.
 - The assistant knows the app and who it is talking to (Salem, 2026-12-12): the person's name and
   role (from `users/{uid}`), what the dashboard and the phone app can do for that role
   (`ai/service/src/app-guide.ts`; employees are never sent to the dashboard), and what it is (fact

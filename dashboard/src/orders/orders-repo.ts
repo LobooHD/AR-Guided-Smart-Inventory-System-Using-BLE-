@@ -3,11 +3,11 @@
 // deletes an order. The rules ("match /partOrders/{orderId}") allow one decision per order.
 import { collection, doc, limit, onSnapshot, orderBy, query, serverTimestamp, updateDoc, where, type Firestore } from "firebase/firestore";
 import { UserFacingError, errorCode } from "../lib/errors";
+import { COLLECTIONS } from "../lib/schema";
 import type { Unsubscribe, UserProfile } from "../lib/types";
 import { buildDecision, mergeOrders, orderIdFor, toOrder, type Decision, type PartOrder } from "./orders-model";
 
-/** Kept here rather than in lib/schema.ts until that file is free to change. */
-export const PART_ORDERS = "partOrders";
+export const PART_ORDERS = COLLECTIONS.partOrders;
 
 /** The most recent orders the full list reads. */
 export const ORDERS_SHOWN = 50;

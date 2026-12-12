@@ -25,6 +25,8 @@ export const COLLECTIONS = {
   aiMemory: "aiMemory",
   aiReferences: "aiReferences",
   aiInspections: "aiInspections",
+  /** Parts a fix would need, drafted by the assistant after a check; a technician decides. */
+  partOrders: "partOrders",
 } as const;
 
 export const ROLES = ["admin", "technician", "employee"] as const;

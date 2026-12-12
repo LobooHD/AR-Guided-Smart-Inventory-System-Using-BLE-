@@ -11,6 +11,7 @@ import { createAssistantRepo } from "./assistant/assistant-repo";
 import { createChecksRepo } from "./checks/checks-repo";
 import { resolveConfig, type DashboardConfig } from "./config";
 import { createEquipmentRepo } from "./equipment/equipment-repo";
+import { createOrdersRepo } from "./orders/orders-repo";
 import { startFirebase } from "./firebase";
 import { Cleanup } from "./lib/dom";
 import type { UserProfile } from "./lib/types";
@@ -24,6 +25,7 @@ function start(root: HTMLElement, config: DashboardConfig): void {
   const positions = createPositionsRepo(db);
   const assistant = createAssistantRepo(db);
   const checks = createChecksRepo(db);
+  const orders = createOrdersRepo(db);
   let view = new Cleanup();
   let shown: UserProfile | null = null;
 
@@ -49,7 +51,7 @@ function start(root: HTMLElement, config: DashboardConfig): void {
         ]);
         break;
       case "signedIn":
-        view.add(mountApp(root, { me: state.profile, equipment, users, positions, assistant, checks, signOut: () => session.signOut() }));
+        view.add(mountApp(root, { me: state.profile, equipment, users, positions, assistant, checks, orders, signOut: () => session.signOut() }));
         if (!keepsSignedIn()) view.add(startIdleTimer(window, () => void session.signOut(ACCESS_MESSAGES.idle)));
         break;
     }
