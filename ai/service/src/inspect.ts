@@ -77,7 +77,8 @@ export function labelFrom(text: string): Label {
   return { verdict: "unsure", aiSaw: Notes.noAnswer };
 }
 
-export type CheckPhotos = { photo: Uint8Array; reference: Uint8Array | null };
+/** A check waiting for its label. equipmentId and instructions are there for the part order. */
+export type CheckPhotos = { photo: Uint8Array; reference: Uint8Array | null; equipmentId?: string; instructions?: string };
 
 /** Labels one check. Never throws: a model that fails or is down gives "unsure", which sends the check to a technician. */
 export async function inspect(check: CheckPhotos, deps: { ask: Ask; log: Logger }): Promise<Label> {

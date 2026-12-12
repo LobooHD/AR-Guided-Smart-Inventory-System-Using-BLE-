@@ -221,7 +221,18 @@ export async function connect(config: ServiceConfig): Promise<{
       const photo = photoFrom(data?.photo);
       if (!data || data.state !== "pending" || !photo || typeof data.equipmentId !== "string") return null;
       const reference = await getDoc(doc(db, "aiReferences", data.equipmentId));
-      return { photo, reference: photoFrom(reference.data()?.photo) ?? (await localReference(config.referencesDir, data.equipmentId)) };
+      const instructions = reference.data()?.instructions;
+      return { photo, reference: photoFrom(reference.data()?.photo) ?? (await localReference(config.referencesDir, data.equipmentId)), equipmentId: data.equipmentId, ...(typeof instructions === "string" ? { instructions } : {}) };
+    },
+    async draftOrder(order) {
+      // One draft per check; the rules refuse a second one.
+      const ref = doc(db, "partOrders", order.id);
+      if ((await getDoc(ref)).exists()) return false;
+      await setDoc(ref, {
+        inspectionId: order.inspectionId, equipmentId: order.equipmentId, equipmentName: order.equipmentName, reason: order.reason,
+        items: order.items, state: "draft", draftedAt: serverTimestamp(),
+      });
+      return true;
     },
     async label(id, label) {
       // The rules refuse this unless the check is still pending, so a check is labelled once.

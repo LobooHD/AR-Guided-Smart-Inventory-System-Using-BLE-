@@ -536,6 +536,48 @@ service cloud.firestore {
     function inspectionResult() { return ['verdict', 'aiSaw', 'model', 'checkedAt']; }
     function inspectionReview() { return ['note', 'reviewedBy', 'reviewedByName', 'reviewedAt']; }
 
+    // A part order the assistant drafted after a check that needs a look (Salem, 2026-12-12: "the
+    // technician approves part orders"). The assistant writes one draft per check; a technician or
+    // admin edits its items and approves or rejects it, once. Nothing is sent to a supplier, and
+    // employees never see orders. Nobody deletes one: it is the record of the decision.
+    function orderItemsOk(items) {
+      return items is list && items.size() <= 6
+        && (items.size() < 1 || orderItemOk(items[0])) && (items.size() < 2 || orderItemOk(items[1]))
+        && (items.size() < 3 || orderItemOk(items[2])) && (items.size() < 4 || orderItemOk(items[3]))
+        && (items.size() < 5 || orderItemOk(items[4])) && (items.size() < 6 || orderItemOk(items[5]));
+    }
+    function orderItemOk(item) {
+      return item is map && hasExactly(item, ['name', 'qty', 'note'])
+        && isFilledText(item.name, 80) && item.qty is int && item.qty >= 1 && item.qty <= 20 && isText(item.note, 120);
+    }
+    match /partOrders/{orderId} {
+      allow read: if isTechnician() || isAi();
+      allow create: if isAi()
+        && hasExactly(request.resource.data, ['inspectionId', 'equipmentId', 'equipmentName', 'reason', 'items', 'state', 'draftedAt'])
+        && orderId == 'order-' + request.resource.data.inspectionId
+        && exists(/databases/$(database)/documents/aiInspections/$(request.resource.data.inspectionId))
+        && get(/databases/$(database)/documents/aiInspections/$(request.resource.data.inspectionId)).data.verdict == 'attention'
+        && get(/databases/$(database)/documents/aiInspections/$(request.resource.data.inspectionId)).data.equipmentId == request.resource.data.equipmentId
+        && isFilledText(request.resource.data.equipmentName, 120)
+        && isText(request.resource.data.reason, 500)
+        && request.resource.data.items.size() >= 1
+        && orderItemsOk(request.resource.data.items)
+        && request.resource.data.state == 'draft'
+        && request.resource.data.draftedAt == request.time;
+      allow update: if isTechnician()
+        && resource.data.state == 'draft'
+        && request.resource.data.state in ['approved', 'rejected']
+        && changedOnly(['state', 'items', 'note', 'decidedBy', 'decidedByName', 'decidedAt'])
+        && request.resource.data.keys().hasAll(['decidedBy', 'decidedByName', 'decidedAt'])
+        && request.resource.data.decidedBy == request.auth.uid
+        && request.resource.data.decidedByName == profile().displayName
+        && request.resource.data.decidedAt == request.time
+        && isText(request.resource.data.get('note', ''), 500)
+        && orderItemsOk(request.resource.data.items)
+        && (request.resource.data.state == 'rejected' || request.resource.data.items.size() >= 1);
+      allow delete: if false;
+    }
+
     match /aiInspections/{inspectionId} {
       // The person who asked, technicians and admins, and the assistant.
       allow read: if isTechnician() || isAi()

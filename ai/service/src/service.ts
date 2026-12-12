@@ -6,9 +6,9 @@ import { AgentReplies, type Asker, type CheckRecord, DefaultProfile, type Fact, 
 import { type Ask, type ToolRecord, type Turn, answerQuestion } from "./answer.ts";
 import { type CheckPhotos, type Label, inspect } from "./inspect.ts";
 import type { Logger } from "./log.ts";
+import { type OrderDraft, OrderLimits, proposeParts } from "./orders.ts";
 
-/** at: the question's server time in ms, when known. */
-/** A person's question. conversationId: the conversation it was asked in; none for the old single chat. */
+/** A person's question. at: its server time in ms, when known; conversationId: the conversation it was asked in, none for the old single chat. */
 export type Question = { uid: string; id: string; text: string; at?: number; conversationId?: string };
 /** An earlier conversation to keep (aiMemory/{uid}/episodes/{id}). Times in ms. */
 export type NewEpisode = { id: string; summary: string; from: number; to: number; messages: number };
@@ -28,6 +28,8 @@ export type Store = {
   check(id: string): Promise<CheckPhotos | null>;
   /** Writes the label of a check, once. */
   label(id: string, label: Label): Promise<void>;
+  /** Writes a part-order draft for a check, once. Resolves false if it was already there. */
+  draftOrder?(order: OrderDraft): Promise<boolean>;
 
   // The conversational assistant's memory (ADR 0011). Optional so the strict mode needs none of it.
   /** The person's assistant settings; the defaults when they set none. */
@@ -218,6 +220,23 @@ export function createService(deps: ServiceDeps) {
     }
   }
 
+  async function order(inspectionId: string, equipmentId: string, problem: string, instructions: string): Promise<void> {
+    try {
+      const tools = await deps.store.tools();
+      const tool = tools.find((t) => t.id === equipmentId);
+      if (!tool || !deps.store.draftOrder) return;
+      const items = await proposeParts(tool.name, problem, instructions, { ask: deps.ask, log: deps.log });
+      if (items.length === 0) {
+        deps.log.event("order-none", { check: inspectionId });
+        return;
+      }
+      const written = await deps.store.draftOrder({ id: `order-${inspectionId}`, inspectionId, equipmentId, equipmentName: tool.name, reason: problem.slice(0, OrderLimits.reason), items });
+      deps.log.event(written ? "order-drafted" : "order-exists", { check: inspectionId, items: items.length });
+    } catch (error) {
+      deps.log.event("order-error", { check: inspectionId, error: String(error) });
+    }
+  }
+
   async function look(id: string): Promise<void> {
     const started = deps.now();
     try {
@@ -230,6 +249,8 @@ export function createService(deps: ServiceDeps) {
       await deps.store.label(id, label);
       attempts.delete(`check/${id}`);
       deps.log.event("checked", { check: id, verdict: label.verdict, ms: deps.now() - started });
+      // A check that needs a look: the parts a fix would need, as a draft for a technician.
+      if (label.verdict === "attention" && check.equipmentId && deps.store.draftOrder) enqueue(`order/${id}`, () => order(id, check.equipmentId as string, label.aiSaw, check.instructions ?? ""));
     } catch (error) {
       const key = `check/${id}`;
       const again = retryLater(key, () => submitCheck(id));

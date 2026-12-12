@@ -16,6 +16,12 @@ on a tool's page the beacon's signal finishes the last metre.
 (supersedes ADR 0002).
 
 ### Added
+- Part orders (Salem, 2026-12-12: "the technician approves part orders"): after a check the
+  assistant labels "needs a look", it drafts the parts a fix would need (`ai/service/src/orders.ts`,
+  up to 6 parts, generic names, no brands or prices; none when no part is needed) into
+  `partOrders/order-<checkId>`. A technician or admin edits the parts and approves or rejects it,
+  once; employees never see orders; nothing goes to a supplier and nobody deletes an order. New
+  rules with 7 tests (417 rules tests), 335 service tests. Dashboard screen to follow. Not deployed.
 - The assistant knows the app and who it is talking to (Salem, 2026-12-12): the person's name and
   role (from `users/{uid}`), what the dashboard and the phone app can do for that role
   (`ai/service/src/app-guide.ts`; employees are never sent to the dashboard), and what it is (fact
