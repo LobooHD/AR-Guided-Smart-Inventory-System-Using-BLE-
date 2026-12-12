@@ -76,7 +76,7 @@ export function createChecksPage(ctx: { me: UserProfile; repo: ChecksRepo; live:
   const filterButtons = new Map<Filter, HTMLButtonElement>();
   const filterBar = el(
     "div",
-    { class: "segmented", role: "group", "aria-label": "Which checks" },
+    { class: ctx.orders ? "segmented segmented-3" : "segmented", role: "group", "aria-label": "Which checks" },
     ...(ctx.orders ? (["review", "all", "orders"] as const) : (["review", "all"] as const)).map((f) => {
       const button = el("button", { type: "button", class: "segment" }, f === "review" ? "Needs review" : f === "all" ? "All checks" : "Part orders");
       button.addEventListener("click", () => {

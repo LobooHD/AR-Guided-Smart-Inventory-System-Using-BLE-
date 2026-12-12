@@ -1025,6 +1025,10 @@ a.icon-button:active { transform: scale(0.95); }
   .segmented { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; border-radius: var(--radius-md); }
   /* Each count sits right after its label, centred in the cell, so label and number read as one. */
   .segmented button { justify-content: center; gap: var(--space-sm); min-width: 0; padding: var(--space-xs) var(--space-sm); border-radius: var(--radius-sm); }
+  /* Three tabs (Checks: Needs review, All checks, Part orders) share one row; a long label wraps
+     inside its own cell instead of leaving one tab alone on a second row. */
+  .segmented.segmented-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .segmented.segmented-3 button { white-space: normal; text-align: center; line-height: 1.25; }
 }
 @media (max-width: 719px) and (hover: hover) and (pointer: fine) {
   .nav-item:hover .nav-label { transform: none; }
