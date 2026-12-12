@@ -1,0 +1,15 @@
+# First live chats with the assistant (2026-12-12)
+
+Salem chatted with the live assistant (6207697 on shelfie-f62d5) at about 19:40Z and sent a
+screenshot. Causes are from the live service log (function calls, looked-up ids, rejections; the log
+holds no message text) and the code.
+
+| Question | What happened | Cause | Fix |
+|---|---|---|---|
+| "i want you to name the users mr shelfinder" | "I can't list the individual user accounts…", and "the workshop admin set [the name Shelfinder]" | No function could read people (the rules let the assistant `get` one profile, never list). No function was called; the name claim was made up by the model. | `people` function; rules `allow get, list: if isAi()` on `users`; prompt says each person sets the name under Your assistant. |
+| "how many toold are available?" | 4 of 6 "available", "I don't have info on the Torque Wrench 1/2in Drive in this lookup"; the damaged gas detector counted as available | First draft rejected (place/holder without a lookup); the retry's `tool_info` returned 5 tools (`Limits.toolsPerLookup` = 5; the schema's `maxItems` is 5 too). Status said "available, nobody has it" for a damaged tool. | `inventory` function over every tool, called ahead of count/availability/list questions; `tool_info` looks up more than 5 in batches; a damaged tool nobody has is "not ready to use". |
+
+Also in the log (not a bug): at 19:51Z a drill check came back "needs a look" (bit missing, tape on
+the handle), a part order was drafted and the alert went to 1 phone.
+
+Tests: `ai/service/src/live-2026-12-12.test.ts`. UNVERIFIED with the real model until the next run.

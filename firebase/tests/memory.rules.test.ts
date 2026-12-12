@@ -138,10 +138,11 @@ describe("what the assistant is doing (aiChats/{uid}/live/now)", () => {
 });
 
 describe("the assistant's reads for a conversation", () => {
-  it("reads one person's profile for their role, but lists no profiles", async () => {
+  it("reads one person's profile for their role, and the list of people, but writes none", async () => {
     await assertSucceeds(getDoc(doc(as(AI), `users/${me}`)));
     await assertSucceeds(getDoc(doc(as(AI), `users/${UID.admin}`)));
-    await assertFails(getDocs(collection(as(AI), "users")));
+    await assertSucceeds(getDocs(collection(as(AI), "users")));
+    await assertFails(updateDoc(doc(as(AI), `users/${me}`), { role: "admin" }));
   });
   it("reads the maintenance checks of one tool, newest first", async () => {
     const { where, orderBy, query, limit } = await import("firebase/firestore");

@@ -168,7 +168,7 @@ describe.runIf(process.env.FIREBASE_AUTH_EMULATOR_HOST)("seeding the emulator", 
     expect((await db().doc(`users/${AI_ACCOUNT.uid}`).get()).exists).toBe(false);
     const ai = modular(env.authenticatedContext(AI_ACCOUNT.uid).firestore());
     await assertSucceeds(getDocs(collection(ai, "equipment")));
-    await assertFails(getDocs(collection(ai, "users")));
+    await assertSucceeds(getDocs(collection(ai, "users")));
   });
 
   it("seeds the portable power drill in storage, readable by every role and by the assistant", async () => {

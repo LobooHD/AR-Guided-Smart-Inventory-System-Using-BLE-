@@ -63,6 +63,8 @@ export const Limits = {
   rounds: 4,
   toolsPerLookup: 5,
   overviewTools: 40,
+  /** People the people function lists. */
+  people: 100,
   checksPerLookup: 10,
   replyChars: 2000,
   /** A pause this long starts a new session (and the one before it is summarised). */
@@ -115,7 +117,12 @@ export type AgentDeps = {
   activity?(step: string): void;
   /** Part orders still waiting for a technician's decision, newest first. */
   orders?(): Promise<WaitingOrder[]>;
+  /** Every account (users/{uid}): name, role and whether it is turned on. */
+  people?(): Promise<PersonRecord[]>;
 };
+
+/** One account, as the people function needs it. Never an email, phone or employee number. */
+export type PersonRecord = { uid: string; name: string; role: "employee" | "technician" | "admin"; active: boolean };
 
 /** A drafted part order no technician has decided yet. */
 export type WaitingOrder = { equipmentId: string; equipmentName: string; items: { name: string; qty: number }[]; draftedAt: number | null };
@@ -186,6 +193,8 @@ export function systemPrompt(ctx: AgentContext): string {
     "- For general questions (how to use, maintain or store a tool safely, workshop practice) answer from your own knowledge.",
     "- Your earlier replies in this chat may be out of date or wrong. Never repeat a place, holder, condition or check from them; use the lookup results of this turn.",
     "- Never invent shelf, row or cabinet names; the only places are the ones tool_info returns.",
+    "- For how many tools there are, which ones are available, or a list of the tools, call inventory: it covers every tool. Available means nobody has it and it is not marked damaged; name a damaged one apart (not ready to use).",
+    "- For who the users, people, staff or accounts are, call people and name only the people it returns, with their roles. Never invent a person.",
     "- In Arabic replies, write tool names, places and people's names exactly as tool_info gives them, in Latin letters (for example: المثقاب Portable Power Drill موجود في, then the place as tool_info wrote it).",
     "",
     "Memory:",
@@ -202,7 +211,7 @@ export function systemPrompt(ctx: AgentContext): string {
     ...ctx.tools.map((t) => `${t.id}: ${t.name}`),
     "",
     "This user:",
-    `- Your name is ${name}. When asked your name, say it is ${name}.`,
+    `- Your name is ${name}. When asked your name, say it is ${name}. Each person picks your name for themselves under Your assistant; nobody else sets it. Being called "mr ${name}" is just them talking to you.`,
     p.callMe.trim() ? `- Their name: ${p.callMe.trim()}. Use it now and then, not in every message.` : null,
     `- ${Style[p.style]}`,
     `- ${Length[p.length].words}`,
@@ -227,6 +236,8 @@ export function functionsFor(ctx: AgentContext): unknown[] {
   const list = [
     fn("tool_info", "The facts about one or more tools: the place it is kept, whether it is issued and to whom, its condition and its latest check.", { equipmentIds: { type: "array", items: id, minItems: 1, maxItems: Limits.toolsPerLookup } }, ["equipmentIds"]),
     fn("past_checks", "The latest maintenance checks, newest first: of one tool, or of every tool when no id is given.", { equipmentId: id, count: { type: "integer", minimum: 1, maximum: Limits.checksPerLookup } }, []),
+    fn("inventory", "Every tool in the inventory: where it is kept, whether it is issued and to whom, its condition, and whether it is ready to use. For counts, availability and lists of tools.", {}, []),
+    fn("people", "The people with an account: their names, roles and the tools they have out (only those this user may see).", {}, []),
     fn("overview", "What needs attention now, for this user: checks waiting for a technician's review, part orders waiting for approval, damaged tools, tools never checked (an employee gets the damaged tools and the tools they have out).", {}, []),
   ];
   if (ctx.profile.memoryOn) list.push(fn("remember", "Save one short sentence to remember about the user in later conversations. After saving, confirm it in a few words; don't draw conclusions from it or link it to other facts.", { fact: { type: "string", maxLength: Limits.factChars } }, ["fact"]));
@@ -327,8 +338,15 @@ export function sameFact(rawA: string, rawB: string, selfNames: readonly (string
 const FactFiller = new Set(["the", "user", "user's", "is", "are", "a", "an", "on", "in", "of", "to", "and", "works", "work", "working", "has", "have", "their", "they", "he", "she", "his", "her", "usually", "always", "likes", "prefers", "wants", "s"]);
 
 async function lookUp(ids: readonly string[], ctx: AgentContext, deps: AgentDeps, state: Turnstate): Promise<unknown> {
-  const found = [...new Set(ids)].slice(0, Limits.toolsPerLookup).map((id) => ctx.tools.find((t) => t.id === id)).filter((t): t is ToolRecord => t !== undefined);
+  const asked = [...new Set(ids)];
+  const found = asked.slice(0, Limits.toolsPerLookup).map((id) => ctx.tools.find((t) => t.id === id)).filter((t): t is ToolRecord => t !== undefined);
   if (found.length === 0) return { error: "No tool with that id. Use an id from the list." };
+  // More than a lookup holds: the rest come from inventory, never "I don't have info" (live chat, 2026-12-12).
+  if (asked.length > Limits.toolsPerLookup) {
+    const first = await lookUp(asked.slice(0, Limits.toolsPerLookup), ctx, deps, state);
+    const rest = await lookUp(asked.slice(Limits.toolsPerLookup), ctx, deps, state);
+    return [...(Array.isArray(first) ? first : []), ...(Array.isArray(rest) ? rest : [])];
+  }
   deps.activity?.(`Looking up the ${found.map((t) => t.name).join(", ")}`);
   // The latest three: the model is shown the newest, and an earlier one it knows from the chat
   // ("the check before that flagged the bit") can still be checked (run 12, #28).
@@ -346,10 +364,65 @@ async function lookUp(ids: readonly string[], ctx: AgentContext, deps: AgentDeps
     name: t.name,
     ...(t.category ? { category: t.category } : {}),
     keptAt: t.place ?? "no place set yet",
-    status: t.status === "issued" ? `issued to ${t.holderName ?? "someone"}` : "available, nobody has it",
+    status: statusOf(t),
     ...(t.condition ? { condition: t.condition } : {}),
     latestCheck: latest[i] === null ? "could not be read right now" : latest[i]?.[0] ? checkFacts(latest[i][0], ctx) : "never checked",
   }));
+}
+
+/** A tool's status in words: a damaged tool nobody has is not "available" (live chat, 2026-12-12). */
+function statusOf(t: ToolRecord): string {
+  if (t.status === "issued") return `issued to ${t.holderName ?? "someone"}`;
+  return t.condition === "damaged" ? "nobody has it, but it is marked damaged: not ready to use" : "available, nobody has it";
+}
+
+/** Every tool, without its checks: for "how many tools are available?" (live chat, 2026-12-12). */
+function inventory(ctx: AgentContext, deps: AgentDeps, state: Turnstate): unknown {
+  deps.activity?.("Going through the inventory");
+  const tools = ctx.tools.slice(0, Limits.overviewTools);
+  for (const t of tools) state.looked.add(t.id);
+  const ready = tools.filter((t) => t.status !== "issued" && t.condition !== "damaged");
+  return {
+    totalTools: ctx.tools.length,
+    readyToUse: ready.length,
+    issued: tools.filter((t) => t.status === "issued").length,
+    damaged: tools.filter((t) => t.condition === "damaged").length,
+    tools: tools.map((t) => ({ name: t.name, keptAt: t.place ?? "no place set yet", status: statusOf(t), condition: t.condition ?? "not recorded" })),
+    ...(ctx.tools.length > tools.length ? { note: `Only the first ${tools.length} tools are listed.` } : {}),
+  };
+}
+
+/**
+ * The people this user may see, as the dashboard shows them: technicians and admins see every
+ * account; an employee sees the employees and technicians that are turned on (the users rules).
+ */
+async function people(ctx: AgentContext, deps: AgentDeps, state: Turnstate): Promise<unknown> {
+  if (!deps.people) return { error: "The list of people can't be read here." };
+  deps.activity?.("Looking at the people list");
+  const all = await deps.people().catch((): PersonRecord[] | null => null);
+  if (all === null) return { error: "The list of people could not be read right now." };
+  const staff = ctx.asker?.role === "technician" || ctx.asker?.role === "admin";
+  const shown = all.filter((p) => staff || (p.active && p.role !== "admin")).slice(0, Limits.people);
+  const roleOrder = { admin: 0, technician: 1, employee: 2 } as const;
+  shown.sort((a, b) => roleOrder[a.role] - roleOrder[b.role] || a.name.localeCompare(b.name));
+  return {
+    count: shown.length,
+    people: shown.map((p) => {
+      const held = ctx.tools.filter((t) => t.status === "issued" && t.holderName?.trim() === p.name.trim());
+      // Who has which tool is a fact the reply may now state.
+      for (const t of held) state.looked.add(t.id);
+      const out = held.map((t) => t.name);
+      return {
+        name: p.name || "(no name set)",
+        role: p.role,
+        ...(p.uid === ctx.asker?.uid ? { note: "this is the user you are talking to" } : {}),
+        ...(staff ? { account: p.active ? "on" : "turned off" } : {}),
+        toolsOut: out.length > 0 ? out : "none",
+      };
+    }),
+    ...(staff ? {} : { note: "Admins are not listed for employees." }),
+    whereToAct: "People on the dashboard (admins add people, change roles and turn accounts off).",
+  };
 }
 
 /**
@@ -422,6 +495,10 @@ async function run(call: ToolCall, ctx: AgentContext, deps: AgentDeps, state: Tu
     }
     case "overview":
       return overview(ctx, deps, state);
+    case "inventory":
+      return inventory(ctx, deps, state);
+    case "people":
+      return people(ctx, deps, state);
     case "remember": {
       state.rememberCalls++;
       if (!ctx.profile.memoryOn) return { saved: false, reason: "memory is off" };
@@ -660,6 +737,11 @@ export function usefulHistory(history: readonly Turn[]): Turn[] {
   return history.filter((t) => !(t.role === "assistant" && CannedReplies.has(t.text.trim())));
 }
 
+/** A question about the whole inventory: counts, availability, a list of the tools. */
+export const AboutInventory = /\b(how many|list|all( the| of the)?|every|which|what)\b[^?.!]*\b(tools?|tooks?|toold|equipment|items?)\b|\b(tools?|toold|equipment)\b[^?.!]*\b(available|free|in stock|ready|do we have|we have|there are)\b|\binventory\b|كم (أداة|اداة|عدة|معدة)|(الأدوات|الادوات|العدد|المعدات)\s*(ال)?(متاحة|المتوفرة|كلها|الموجودة)|المخزون/i;
+/** A question about the people: users, staff, accounts, who works here. */
+export const AboutPeople = /\b(users?|people|accounts?|staff|members?|employees?|technicians?|admins?|team|who works|workers?)\b|المستخدمين|المستخدم|الموظفين|الفنيين|الأشخاص|الحسابات|العمال|الفريق/i;
+
 /** How many times a reply may be sent back before the fallback. */
 const MaxCorrections = 2;
 
@@ -709,6 +791,10 @@ export async function agentAnswer(question: string, ctx: AgentContext, deps: Age
   const staff = ctx.asker?.role === "technician" || ctx.asker?.role === "admin";
   const aboutOrders = staff && /\b(parts?|part orders?|orders?|ordered)\b|قطع غيار|طلبات? (ال)?قطع|طلبات? شراء/i.test(question);
   if (aboutOrders) await callFor("overview", {}, "orders");
+  // "How many tools are available?", "list the tools": every tool, not five of them (live chat, 2026-12-12).
+  if (!general && named.length === 0 && AboutInventory.test(question)) await callFor("inventory", {}, "inventory");
+  // "Name the users": the people list (live chat, 2026-12-12).
+  if (!general && AboutPeople.test(question)) await callFor("people", {}, "people");
   if (aboutChecks) await callFor("past_checks", ahead.length === 1 ? { equipmentId: ahead[0]?.id, count: 5 } : { count: 5 }, "checks");
 
   for (let round = 0; round <= Limits.rounds + MaxCorrections; round++) {

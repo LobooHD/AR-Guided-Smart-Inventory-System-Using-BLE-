@@ -127,8 +127,10 @@ service cloud.firestore {
       // User Management board). Employees read employees and technicians, never an admin: a list
       // query from an employee must ask for those two roles only, or it is refused as a whole.
       // The assistant reads one person's profile for their role, so it tells past checks only to
-      // those the aiInspections rules let read them (review 2026-12-12). It reads no lists.
-      allow get: if isAi();
+      // those the aiInspections rules let read them (review 2026-12-12). It also lists them, to
+      // answer "who are the users?" (Salem, 2026-12-12); it shows each person only the names and
+      // roles the dashboard would (ai/service/src/agent.ts people()).
+      allow get, list: if isAi();
       allow read: if (signedIn() && request.auth.uid == uid)
         || isTechnician()
         || (isActive() && resource.data.role in ['employee', 'technician']);

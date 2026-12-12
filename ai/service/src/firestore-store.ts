@@ -209,6 +209,16 @@ export async function connect(config: ServiceConfig): Promise<{
       const name = typeof data?.displayName === "string" ? data.displayName : typeof data?.name === "string" ? data.name : "";
       return { role: role === "employee" || role === "technician" || role === "admin" ? role : null, name: name.trim().slice(0, 80) };
     },
+    async people() {
+      const snapshot = await getDocs(query(collection(db, "users"), limit(Limits.people)));
+      return snapshot.docs.flatMap((d) => {
+        const data = d.data();
+        const role = data.role;
+        if (role !== "employee" && role !== "technician" && role !== "admin") return [];
+        const name = typeof data.displayName === "string" ? data.displayName.trim().slice(0, 80) : "";
+        return [{ uid: d.id, name, role, active: data.active !== false }];
+      });
+    },
     async activity(uid, questionId, step) {
       await setDoc(doc(db, "aiChats", uid, "live", "now"), { replyTo: questionId, step: step.slice(0, 120), updatedAt: serverTimestamp() });
     },

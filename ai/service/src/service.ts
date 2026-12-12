@@ -2,7 +2,7 @@
 // once, and keep the heartbeat fresh. All database access goes through Store, so the loop is
 // tested without Firebase.
 
-import { AgentReplies, type Asker, type WaitingOrder, type CheckRecord, DefaultProfile, type Fact, type Episode, Limits, type Profile, agentAnswer, previousSession, summarizeSession } from "./agent.ts";
+import { AgentReplies, type Asker, type PersonRecord, type WaitingOrder, type CheckRecord, DefaultProfile, type Fact, type Episode, Limits, type Profile, agentAnswer, previousSession, summarizeSession } from "./agent.ts";
 import { type Ask, type ToolRecord, type Turn, answerQuestion } from "./answer.ts";
 import { type CheckPhotos, type Label, inspect } from "./inspect.ts";
 import type { Logger } from "./log.ts";
@@ -59,6 +59,8 @@ export type Store = {
   role?(uid: string): Promise<Asker["role"]>;
   /** The asker's role and name (users/{uid}); preferred over role() when there. */
   person?(uid: string): Promise<{ role: Asker["role"]; name: string }>;
+  /** Every account: name, role, on or off. */
+  people?(): Promise<PersonRecord[]>;
 };
 
 export type ServiceDeps = {
@@ -209,6 +211,7 @@ export function createService(deps: ServiceDeps) {
         forget: (id) => (s.forget ? s.forget(question.uid, id) : Promise.resolve(false)),
         activity: (step) => void s.activity?.(question.uid, question.id, step).catch(() => undefined),
         ...(s.waitingOrders ? { orders: () => (s.waitingOrders as () => Promise<WaitingOrder[]>)() } : {}),
+        ...(s.people ? { people: () => (s.people as () => Promise<PersonRecord[]>)() } : {}),
       },
     );
     return { text, profile, facts: memory.facts };

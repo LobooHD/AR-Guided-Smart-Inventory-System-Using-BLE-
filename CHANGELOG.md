@@ -307,6 +307,15 @@ on a tool's page the beacon's signal finishes the last metre.
   `tags/{chipId}`, the `nfcTagId` field and the dashboard's chip line.
 
 ### Fixed
+- Assistant, from Salem's first live chats (2026-12-12): "how many tools are available?" looked up
+  five of the six tools and said it had no info on the Torque Wrench; a new `inventory` function
+  covers every tool (asked for ahead of such questions), a `tool_info` call for more than five tools
+  now looks them all up, and a damaged tool nobody has is "not ready to use", not "available".
+  "Name the users" got a refusal: a new `people` function lists names, roles and the tools each
+  person has out (no emails or ids). Technicians and admins see every account; an employee sees the
+  active employees and technicians, like the users rules. The rules now let the assistant account
+  list `users` (needs a rules deploy). The assistant no longer says an admin set its name: each
+  person sets it under Your assistant.
 - Dashboard hosting deploy (found while going live, 2026-12-12): `firebase deploy --only hosting`
   from `firebase/` failed with "../dashboard/dist is outside of project directory". Hosting now
   serves `firebase/hosting-dist/` (git-ignored), and `npm run deploy:hosting -- --project <id>` in

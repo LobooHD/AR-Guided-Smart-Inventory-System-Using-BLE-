@@ -249,12 +249,15 @@ describe("past_checks and memory tools (agentAnswer)", () => {
     const tool = r.requests[1]?.messages.find((m) => m.role === "tool");
     expect(JSON.parse((tool as { content: string }).content)).toEqual({ error: expect.stringMatching(/No tool/) });
   });
-  it("tool_info looks up at most toolsPerLookup tools and dedupes ids (L246)", async () => {
+  // More than toolsPerLookup ids are looked up in batches, all of them (live chat 2026-12-12: the
+  // sixth tool was dropped and the reply said it had no info on it).
+  it("tool_info looks up every tool asked for, in batches, and dedupes ids (L246)", async () => {
     const many = Array.from({ length: 8 }, (_, i) => ({ id: `t${i}`, name: `Tool ${i}`, status: "available" as const, holderName: null, place: `Shelf ${i}` }));
     const r = run([call("tool_info", { equipmentIds: [...many.map((t) => t.id), "t0", "t0"] }), say("Hello there.")]);
     await agentAnswer("hello", full({ tools: many }), r.d);
     const tool = r.requests[1]?.messages.find((m) => m.role === "tool");
-    expect(JSON.parse((tool as { content: string }).content)).toHaveLength(Limits.toolsPerLookup);
+    expect(JSON.parse((tool as { content: string }).content)).toHaveLength(many.length);
+    expect(many.length).toBeGreaterThan(Limits.toolsPerLookup);
   });
   it("forget: a failed delete is not reported as forgotten (L300-302)", async () => {
     const facts = [{ id: "m1", text: "Likes tea.", source: "ai" as const }];
