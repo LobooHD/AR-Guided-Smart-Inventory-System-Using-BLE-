@@ -24,4 +24,10 @@ although the drafts were right. Cause: the closing "1 is out on loan" was read a
 The employee was told to rename the assistant "in the app", but the phone app has no such setting
 (checked: only `assistantName` is read in `FirestoreAssistantRepository.cs`); the prompt now says so.
 Minor: Arabic "المشرفون لا يظهران" (dual verb for a plural).
-| "name all the users that have access to dashboard, users that can access the application" (21:20Z) | Staff under "Dashboard", employees under "Phone app only", then "4 active accounts can use the app"; corrected itself when asked | `people` gave roles but not access; the model guessed from roles | per-person `canUse` and an `access` line in the `people` result |
+
+## Live chat 21:20Z (0590f66)
+
+"Name all the users that have access to dashboard, users that can access the application": staff were
+listed under "Dashboard", employees under "Phone app only", then "4 active accounts can use the app";
+it corrected itself when asked. Cause: `people` gave roles but not access, so the model guessed from
+the roles. Fix 19d2471: a `canUse` line per person and an `access` line in the `people` result.
