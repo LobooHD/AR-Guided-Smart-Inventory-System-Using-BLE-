@@ -37,7 +37,11 @@ on a tool's page the beacon's signal finishes the last metre.
   claimed without forgetting and a recap fell back to a list of places; now a false "forgotten" is
   sent back, `forget` removes every copy, summaries keep no places or conditions, a failing recap
   keeps its safe sentences, check questions get the latest checks handed over with "N hours ago"
-  (128 service tests). Notes: docs/research/2026-12-12-conversational-assistant-*-run.md.
+  (128 service tests). Third run clean (0 wrong facts, no false save/forget claims), so it went
+  live on the real project on 2026-12-12 (Salem's approval). Polish afterwards: no lookups for
+  "thanks"/"bye", "no, it's on Shelf A" allowed for a place the user asked about, a full tool name
+  looks up only that tool, summaries keep no places or conditions (133 service tests).
+  Notes: docs/research/2026-12-12-conversational-assistant-*-run.md.
 - AI assistant: a tool with no reference photo on the dashboard can use one kept on the PC
   (`ai/service/references/<tool id>.jpg`, git-ignored), so the drill check works without setup.
   A dashboard photo always wins (75 service tests).

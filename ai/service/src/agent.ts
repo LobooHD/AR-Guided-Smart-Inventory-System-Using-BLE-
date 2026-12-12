@@ -160,7 +160,9 @@ export function systemPrompt(ctx: AgentContext): string {
     "Memory:",
     "- When memory is on and the user tells you something lasting about themselves, their work or their preferences, or asks you to remember something, call remember with one short sentence. Never store passwords, codes or other secrets. If they ask you to forget something, call forget.",
     "- Use what you remember naturally; do not recite it.",
+    "- Lookups made before you answer are there in case they help. Only bring up a tool's place, holder or condition when the user's message is about that tool.",
     "- Never say you saved, noted or forgot something unless the remember or forget call in this turn succeeded.",
+    "- Once the user asked you to forget something, don't repeat it later, not even in a recap; say they asked you to forget something.",
     "- When asked what you talked about before, recap the earlier conversations in your own words: what they asked about and what they decided. Do not restate places or conditions from them; those may have changed.",
     "",
     "Tools in the inventory (id: name):",
@@ -316,12 +318,25 @@ function namesTool(lower: string, tool: ToolRecord, all: readonly ToolRecord[]):
 }
 
 /**
+ * Whether a message leans on the one before it ("is it ok?", "and the other one?", "where is
+ * that?"), so the tool named there is looked up. "thanks!" or "ok bye" is not.
+ */
+export function isFollowUp(question: string): boolean {
+  const q = question.toLowerCase();
+  if (/^\s*(thanks?|thank you|thx|ok(ay)?|cool|great|nice|bye|good ?bye|see you|lol|haha|شكرا|مع السلامة)\b[\s!.,a-z]*$/i.test(q) && !/\b(it|its|it's|that|this|them|one|where|who|when|check|ok\?)\b/.test(q.replace(/^\s*ok(ay)?\b/, ""))) return false;
+  return /\b(it|its|it's|that|this|them|they|those|one|other|same|there|again|where|who|when|status|condition|check\w*|ok\s*\?|okay\s*\?|fine|broken|damaged|working)\b/.test(q) || /(هو|هي|ذلك|هذا|وين|أين|متى|حالة)/.test(q);
+}
+
+/**
  * The tools a text is about: the ones it names, and every tool a shared word could mean
  * ("the wrench" means both wrenches). Used to look them up before the model answers.
  */
 export function toolsIn(text: string, tools: readonly ToolRecord[]): ToolRecord[] {
   const lower = text.toLowerCase();
-  return tools.filter((t) => namesTool(lower, t, tools) || distinctWords(t).some((w) => hasWord(lower, w))).slice(0, Limits.toolsPerLookup);
+  // "the torque wrench" names one tool; only "the wrench" alone means every wrench.
+  const named = tools.filter((t) => namesTool(lower, t, tools));
+  if (named.length > 0) return named.slice(0, Limits.toolsPerLookup);
+  return tools.filter((t) => distinctWords(t).some((w) => hasWord(lower, w))).slice(0, Limits.toolsPerLookup);
 }
 
 /** "Shelf B", "row 2", "Cabinet 3": a place code. The letter or number is case sensitive on purpose. */
@@ -338,7 +353,7 @@ export type ReplyIssue = { reason: string; kind: "fact" | "memory" | "language";
  * kept, who has it, its condition or its checks only for tools looked up in this turn, and only
  * with the places and people those lookups returned. lookUp: tools to look up before asking again.
  */
-export function checkReply(text: string, ctx: Pick<AgentContext, "tools" | "profile">, looked: ReadonlySet<string>, rememberCalls = 0, forgotten = 0): ReplyIssue | null {
+export function checkReply(text: string, ctx: Pick<AgentContext, "tools" | "profile">, looked: ReadonlySet<string>, rememberCalls = 0, forgotten = 0, question = ""): ReplyIssue | null {
   const { tools } = ctx;
   const lower = text.toLowerCase();
   const seen = tools.filter((t) => looked.has(t.id));
@@ -355,8 +370,14 @@ export function checkReply(text: string, ctx: Pick<AgentContext, "tools" | "prof
     if (t.place && mentions(lower, t.place) && !seenPlaces.includes(t.place.toLowerCase())) return fact(`names the place "${t.place}" without looking it up`, [t.id]);
     if (t.status === "issued" && mentions(lower, t.holderName) && !seenHolders.includes((t.holderName ?? "").toLowerCase())) return fact(`names the holder of ${t.name} without looking it up`, [t.id]);
   }
+  // A place the user named ("is it on shelf B?") may be repeated to say no, as long as the reply
+  // also gives the real place.
+  const asked = question.toLowerCase();
+  const givesRealPlace = seenPlaces.some((p) => lower.includes(p));
   for (const m of text.matchAll(PlaceCode)) {
-    if (!seenPlaces.some((p) => p.includes(m[0].toLowerCase()))) return fact(`names "${m[0]}", which is not a place any lookup returned`);
+    if (seenPlaces.some((p) => p.includes(m[0].toLowerCase()))) continue;
+    if (givesRealPlace && asked.includes(m[0].toLowerCase())) continue;
+    return fact(`names "${m[0]}", which is not a place any lookup returned`);
   }
   for (const m of text.matchAll(IssuedTo)) {
     const name = (m[1] ?? "").toLowerCase();
@@ -441,7 +462,7 @@ export async function agentAnswer(question: string, ctx: AgentContext, deps: Age
   // checks gets the latest checks too (of that tool, or of every tool).
   const named = toolsIn(question, ctx.tools);
   const recent = ctx.history.slice(-2).map((t) => t.text).join("\n");
-  const ahead = named.length > 0 ? named : toolsIn(recent, ctx.tools);
+  const ahead = named.length > 0 ? named : isFollowUp(question) ? toolsIn(recent, ctx.tools) : [];
   const aboutChecks = /\b(check|checks|checked|inspect\w*|wrong|problem|issue|fault|damage\w*|verdict)\b/i.test(question) || /فحص|مشكل|عطل/.test(question);
   if (ahead.length > 0) await lookUpFor(ahead.map((t) => t.id), "first");
   if (aboutChecks) await callFor("past_checks", ahead.length === 1 ? { equipmentId: ahead[0]?.id, count: 5 } : { count: 5 }, "checks");
@@ -466,7 +487,7 @@ export async function agentAnswer(question: string, ctx: AgentContext, deps: Age
       continue;
     }
     const text = cleanReply(answer.text);
-    const issue: ReplyIssue | null = text === "" ? { reason: "is empty", kind: "fact", lookUp: [] } : checkReply(text, ctx, state.looked, state.rememberCalls, state.forgotten);
+    const issue: ReplyIssue | null = text === "" ? { reason: "is empty", kind: "fact", lookUp: [] } : checkReply(text, ctx, state.looked, state.rememberCalls, state.forgotten, question);
     deps.log.event("agent-reply", { round, calls, looked: [...state.looked], remembered: state.remembered, problem: issue?.reason ?? null, ms: Math.round(answer.ms), chars: text.length });
     if (!issue) return text;
     lastText = text;
@@ -523,6 +544,19 @@ const SummarySystem = [
   `Then list at most ${Limits.factsPerSession} facts worth remembering about the user for later conversations: lasting things about them, their work or their preferences, one short sentence each. Not things about tools, which change. Never passwords, codes or secrets, and nothing the user asked you to forget or not to remember. An empty list is fine.`,
 ].join(" ");
 
+/** A summary without the sentences that state a place, a holder or a condition: those go stale. */
+export function withoutToolFacts(summary: string): string {
+  const sentences = summary.match(/[^.!?؟\n]+[.!?؟]*/g)?.map((x) => x.trim()).filter(Boolean) ?? [];
+  const stale = (x: string) => LocationClaim.test(x) || HolderClaim.test(x) || PlaceCode.test(x) || /\b(damaged|broken|in good (condition|shape))\b/i.test(x);
+  const kept = sentences.filter((x) => {
+    PlaceCode.lastIndex = 0;
+    const bad = stale(x);
+    PlaceCode.lastIndex = 0;
+    return !bad;
+  });
+  return kept.join(" ").trim();
+}
+
 /** Summarises a finished session and picks the facts worth keeping. null when the model fails. */
 export async function summarizeSession(session: readonly Turn[], known: readonly Fact[], deps: { ask: Ask; log: Logger }): Promise<SessionSummary | null> {
   const transcript = session.map((t) => `${t.role === "user" ? "User" : "Assistant"}: ${t.text}`).join("\n");
@@ -547,7 +581,7 @@ export async function summarizeSession(session: readonly Turn[], known: readonly
   }
   try {
     const parsed = JSON.parse(cleanReply(answer.text)) as { summary?: unknown; facts?: unknown };
-    const summary = typeof parsed.summary === "string" ? parsed.summary.trim().slice(0, Limits.episodeChars) : "";
+    const summary = typeof parsed.summary === "string" ? withoutToolFacts(parsed.summary).slice(0, Limits.episodeChars) : "";
     if (!summary) return null;
     const facts: string[] = [];
     for (const f of Array.isArray(parsed.facts) ? parsed.facts : []) {

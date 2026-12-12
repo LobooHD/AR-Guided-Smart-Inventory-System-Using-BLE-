@@ -393,3 +393,41 @@ describe("memory honesty, recaps and checks (second real-model run, 2026-12-12)"
     expect(ago(0, 3 * 86_400_000)).toBe("3 days ago");
   });
 });
+
+describe("live polish (third run, 2026-12-12)", () => {
+  const history: Turn[] = [{ role: "user", text: "where is the drill" }, { role: "assistant", text: "It's in the middle of the room." }];
+  it("doesn't look up the last tool for thanks, a joke or a goodbye", async () => {
+    for (const q of ["thanks!", "ok bye", "lol", "Thank you so much", "tell me a joke"]) {
+      const m = model(text("Anytime!"));
+      await agentAnswer(q, ctx({ history }), deps(m.ask).d);
+      expect(m.requests[0]?.messages.some((x) => x.role === "tool")).toBe(false);
+    }
+  });
+  it("still looks it up for a real follow-up", async () => {
+    for (const q of ["is it ok?", "and who has it?", "when was it checked?", "ok, where is that?"]) {
+      const m = model(text("It's in the middle of the room."));
+      await agentAnswer(q, ctx({ history }), deps(m.ask).d);
+      expect(JSON.stringify(m.requests[0]?.messages)).toContain("eq-drill");
+    }
+  });
+  it("may repeat a place the user asked about to say no, when it gives the real one", () => {
+    const pwShelf: ToolRecord = { ...pipe, place: "Shelf A, row 1" };
+    const c = ctx({ tools: [drill, torque, pwShelf] });
+    expect(checkReply("No, it's not on Shelf B. The pipe wrench is kept on Shelf A, row 1.", c, new Set(["eq-pw"]), 0, 0, "is the pipe wrench on shelf B?")).toBeNull();
+    expect(checkReply("Yes, it's on Shelf B.", c, new Set(["eq-pw"]), 0, 0, "is the pipe wrench on shelf B?")?.kind).toBe("fact");
+    expect(checkReply("It's on Shelf C, row 1.", c, new Set(["eq-pw"]), 0, 0, "is the pipe wrench on shelf B?")?.kind).toBe("fact");
+  });
+});
+
+describe("fewer unasked facts", () => {
+  it("a full name looks up only that tool; a shared word alone looks up all", () => {
+    expect(toolsIn("where is the torque wrench?", tools).map((t) => t.id)).toEqual(["eq-tw"]);
+    expect(toolsIn("where is the wrench?", tools).map((t) => t.id)).toEqual(["eq-tw", "eq-pw"]);
+  });
+  it("summaries drop sentences with places, holders or conditions", async () => {
+    const { withoutToolFacts } = await import("./agent.ts");
+    expect(withoutToolFacts("The user asked about the gas detector. The gas detector is damaged. It is kept in Cabinet B. They asked which tools need maintenance.")).toBe(
+      "The user asked about the gas detector. They asked which tools need maintenance.",
+    );
+  });
+});
