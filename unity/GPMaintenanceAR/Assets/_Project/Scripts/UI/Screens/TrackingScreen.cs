@@ -15,8 +15,8 @@ namespace GP.UI.Screens
     /// 1. Picker: search the trackable tools; each row shows its beacon's live signal, if heard.
     /// 2. Finder: one tool's details, where the room's receivers place it (a live map of the room
     ///    with the tool's dot and, when the receivers place the phone too, the person's, ADR 0006
-    ///    and 0007), and its beacon's real signal as the phone hears it (proximity, estimated
-    ///    distance, dBm) for the last metre. From here "Find with camera" opens the camera view
+    ///    and 0007), and its beacon's real signal as the phone hears it (proximity and estimated
+    ///    distance) for the last metre. From here "Find with camera" opens the camera view
     ///    (ADR 0008) on the same tool.
     /// Nothing is made up: with no reading, the screen says the beacon isn't heard; with no fix
     /// from the receivers, it says so.
@@ -26,9 +26,9 @@ namespace GP.UI.Screens
         private readonly ScreenServices _services;
         private readonly VisualTreeAsset _rowLayout;
         private VisualElement _picker, _finder;
-        private VisualElement _pickerScan, _finderScan, _signalFill;
-        private Label _pickerScanText, _finderScanText, _finderName, _finderId, _finderStatus, _finderCondition,
-            _finderLocation, _finderGuidance, _finderMessage, _signalProximity, _signalDistance, _signalRssi, _pickerMessage;
+        private VisualElement _pickerScan, _signalCard, _signalFill;
+        private Label _pickerScanText, _finderName, _finderId, _finderStatus, _finderCondition,
+            _finderLocation, _finderGuidance, _finderMessage, _signalProximity, _signalDistance, _signalHint, _pickerMessage;
         private TextField _pickerSearch;
         private Button _findWithCamera;
         private IReadOnlyList<Equipment> _trackable = Array.Empty<Equipment>();
@@ -74,8 +74,6 @@ namespace GP.UI.Screens
             _pickerScan = Q<VisualElement>("picker-scan");
             _pickerScanText = Q<Label>("picker-scan-text");
             _pickerSearch = Q<TextField>("picker-search");
-            _finderScan = Q<VisualElement>("finder-scan");
-            _finderScanText = Q<Label>("finder-scan-text");
             _finderName = Q<Label>("finder-name");
             _finderId = Q<Label>("finder-id");
             _finderStatus = Q<Label>("finder-status");
@@ -85,7 +83,8 @@ namespace GP.UI.Screens
             _finderMessage = Q<Label>("finder-message");
             _signalProximity = Q<Label>("signal-proximity");
             _signalDistance = Q<Label>("signal-distance");
-            _signalRssi = Q<Label>("signal-rssi");
+            _signalCard = Q<VisualElement>("finder-signal");
+            _signalHint = Q<Label>("signal-hint");
             _signalFill = Q<VisualElement>("signal-fill");
             _roomCard = Q<VisualElement>("finder-room");
             _roomWhere = Q<Label>("room-where");
@@ -205,20 +204,23 @@ namespace GP.UI.Screens
             var term = _pickerSearch.value ?? string.Empty;
             var shown = _trackable.Where(e => EquipmentSearch.Matches(e, term)).ToList();
             _binder.Show(shown);
-            if (_trackable.Count == 0) ShowPickerMessage("No tools can be tracked yet. Tools need a beacon or a storage spot.");
-            else if (shown.Count == 0) ShowPickerMessage("No tools match.");
-            else if (_pickerMessage.text == "No tools match." || _pickerMessage.text.StartsWith("No tools can be tracked", StringComparison.Ordinal)) ShowPickerMessage(null);
+            if (_trackable.Count == 0) ShowPickerMessage(NothingToFind);
+            else if (shown.Count == 0) ShowPickerMessage(NoMatch);
+            else if (_pickerMessage.text == NoMatch || _pickerMessage.text == NothingToFind) ShowPickerMessage(null);
         }
 
-        // The picker's right-hand column: the tool's beacon as heard right now.
+        private const string NothingToFind = "No tools to find yet.";
+        private const string NoMatch = "No tools match.";
+
+        // The picker's right-hand column: the tool's tag as heard right now.
         private void PickerSignal(Label label, Equipment item)
         {
-            if (string.IsNullOrEmpty(item.BeaconId)) Badges.SetText(label, "No beacon", Badges.Tone.Muted);
-            else if (!ScanState.CanScan(_services.Beacons)) Badges.SetText(label, "Beacon", Badges.Tone.Muted);
+            if (string.IsNullOrEmpty(item.BeaconId)) Badges.SetText(label, "No tag", Badges.Tone.Muted);
+            else if (!ScanState.CanScan(_services.Beacons)) Badges.SetText(label, "–", Badges.Tone.Muted);
             else
             {
                 var reading = _services.Nearby.ReadingOf(item.BeaconId);
-                if (!reading.HasValue) Badges.SetText(label, "Not heard", Badges.Tone.Muted);
+                if (!reading.HasValue) Badges.SetText(label, "Not nearby", Badges.Tone.Muted);
                 else Badges.SetText(label, BeaconText.Short(reading.Value),
                     reading.Value.Proximity == BeaconProximity.Far ? Badges.Tone.Warning : Badges.Tone.Good);
             }
@@ -247,7 +249,7 @@ namespace GP.UI.Screens
                 }
                 if (!EquipmentPolicy.CanTrack(item))
                 {
-                    ShowPicker($"{item.Name} has no beacon and no storage spot yet. Ask your admin to add one.");
+                    ShowPicker($"{item.Name} has no tag or storage spot yet. Ask your admin.");
                     return;
                 }
                 var location = EquipmentPolicy.CanGuideWithArrows(item) ? await _services.Equipment.GetLocationAsync(item.LocationId) : null;
@@ -274,12 +276,13 @@ namespace GP.UI.Screens
             var item = _selected;
             if (item == null) return;
             _finderName.text = item.Name;
-            _finderId.text = string.IsNullOrEmpty(item.SerialNumber) ? item.Id : $"{item.Id} · Serial {item.SerialNumber}";
+            _finderId.text = string.IsNullOrEmpty(item.SerialNumber) ? string.Empty : $"Serial {item.SerialNumber}";
+            SetVisible(_finderId, !string.IsNullOrEmpty(item.SerialNumber));
             Badges.SetStatus(_finderStatus, item);
             Badges.SetCondition(_finderCondition, item.Condition);
             _finderLocation.text = item.IsIssued
                 ? $"With {item.HolderName ?? "someone"}"
-                : _selectedLocation != null ? $"Stored at {_selectedLocation.Name} · {_selectedLocation.Zone}" : "No storage spot set";
+                : _selectedLocation != null ? PlaceText(_selectedLocation) : "No storage spot yet";
             _finderGuidance.text = FinderGuidanceText(item);
             UpdateFinderSignal();
             WatchPosition(item.BeaconId);
@@ -289,11 +292,14 @@ namespace GP.UI.Screens
         private string FinderGuidanceText(Equipment item)
         {
             if (string.IsNullOrEmpty(item.BeaconId))
-                return "This tool has no beacon. Its storage spot above is the last word on where it should be.";
+                return _selectedLocation != null ? $"No tag. It should be at {_selectedLocation.Name}." : "No tag on this tool.";
             if (_rooms != null && _rooms.Count > 0)
-                return "Walk to the dot on the room plan. Close to the tool, the signal meter takes over: hold the phone next to it to confirm.";
-            return "Walk towards a stronger signal. Hold the phone next to the tool to confirm it's the one.";
+                return "Walk to the dot, then hold your phone next to the tool.";
+            return "Walk until the signal gets stronger.";
         }
+
+        private static string PlaceText(StorageLocation place) =>
+            string.IsNullOrEmpty(place.Zone) ? place.Name : $"{place.Name} · {place.Zone}";
 
         // ---------- where the receivers place it ----------
 
@@ -387,8 +393,8 @@ namespace GP.UI.Screens
 
             if (_positionError != null)
             {
-                _roomWhere.text = "Location unavailable";
-                _roomDetail.text = FailureText.ForLoad(_positionError, "Couldn't load where the room's receivers place this tool. Check your connection.");
+                _roomWhere.text = "Can't load the location.";
+                _roomDetail.text = FailureText.ForLoad(_positionError, "Check your connection.");
                 SetVisible(_roomPlan, false);
                 return;
             }
@@ -411,35 +417,34 @@ namespace GP.UI.Screens
             var cannotBroadcast = _services.PhoneBeaconId != null && _you == null && _services.Beacons.IsSupported && !_services.Beacons.CanAdvertise;
             SetVisible(_roomYou, (_you != null && _services.PhoneBeaconId != null) || cannotBroadcast);
             if (_you != null) _roomYou.text = RoomPositionText.YouAre(_you, _position, now);
-            else if (cannotBroadcast) _roomYou.text = "This phone can't broadcast, so the receivers can't put you on the map.";
+            else if (cannotBroadcast) _roomYou.text = "Your phone can't be shown on the map. Use the signal instead.";
             if (_selected != null && !_finder.ClassListContains("gp-hidden")) _finderGuidance.text = FinderGuidanceText(_selected);
         }
 
-        // The tool's beacon as the phone hears it right now. No reading means "not heard", never a guess.
+        // The tool's tag as the phone hears it right now. No reading means "not found", never a guess.
         private void UpdateFinderSignal()
         {
             if (_selected == null) return;
-            ShowScanState(_finderScan, _finderScanText);
             var beaconId = _selected.BeaconId;
+            // A tool without a tag has no signal: the guidance line says where it should be instead.
+            SetVisible(_signalCard, !string.IsNullOrEmpty(beaconId));
+            if (string.IsNullOrEmpty(beaconId)) return;
             BeaconReading? reading = null;
-            if (!string.IsNullOrEmpty(beaconId) && ScanState.CanScan(_services.Beacons)) reading = _services.Nearby.ReadingOf(beaconId);
+            var canScan = ScanState.CanScan(_services.Beacons);
+            if (canScan) reading = _services.Nearby.ReadingOf(beaconId);
 
-            string proximity, rssi;
+            string proximity, hint;
             var proximityClass = "gp-prox--far";
-            if (string.IsNullOrEmpty(beaconId))
+            if (!canScan)
             {
-                proximity = "No beacon";
-                rssi = "This tool has no beacon, so there's no signal to show.";
-            }
-            else if (!ScanState.CanScan(_services.Beacons))
-            {
-                proximity = "Can't read beacons";
-                rssi = "Turn on Bluetooth and allow it for Shelfinder to see this tool's signal.";
+                proximity = "No signal";
+                // The exact reason: Bluetooth off, Location off, or not allowed.
+                hint = ScanState.Describe(_services.Beacons, 0).Text;
             }
             else if (!reading.HasValue)
             {
-                proximity = "Not heard";
-                rssi = "No signal from this tool's beacon right now. It may be out of range: walk around slowly.";
+                proximity = "Not found";
+                hint = "No signal yet. Walk around slowly.";
             }
             else
             {
@@ -458,7 +463,7 @@ namespace GP.UI.Screens
                     BeaconProximity.Near => "gp-prox--near",
                     _ => "gp-prox--far",
                 };
-                rssi = $"{r.SmoothedRssi} dBm · distance estimated from signal strength";
+                hint = null;
             }
 
             _signalProximity.text = proximity;
@@ -467,7 +472,8 @@ namespace GP.UI.Screens
             _signalDistance.text = BeaconText.Meter(reading);
             var strength = reading.HasValue ? BeaconDistance.Strength(reading.Value.SmoothedRssi) : 0f;
             _signalFill.style.width = Length.Percent(strength * 100f);
-            _signalRssi.text = rssi;
+            _signalHint.text = hint ?? string.Empty;
+            SetVisible(_signalHint, !string.IsNullOrEmpty(hint));
         }
 
         private void ShowFinderMessage(string message)

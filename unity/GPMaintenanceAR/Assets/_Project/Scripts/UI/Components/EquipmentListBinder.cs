@@ -29,7 +29,12 @@ namespace GP.UI.Components
             _list.selectionType = SelectionType.None;
             _list.horizontalScrollingEnabled = false;
             var scroller = _list.Q<ScrollView>();
-            if (scroller != null) scroller.touchScrollBehavior = ScrollView.TouchScrollBehavior.Clamped;
+            if (scroller != null)
+            {
+                scroller.touchScrollBehavior = ScrollView.TouchScrollBehavior.Clamped;
+                // Touch only: a scroll bar is just clutter next to the rows.
+                scroller.verticalScrollerVisibility = ScrollerVisibility.Hidden;
+            }
             _list.makeItem = () => MakeRow(rowLayout, onPicked);
             _list.bindItem = (row, index) =>
             {
@@ -79,7 +84,7 @@ namespace GP.UI.Components
         {
             row.Q<Label>("name").text = item.Name;
             var where = item.IsIssued && !string.IsNullOrEmpty(item.HolderName) ? $"with {item.HolderName}" : item.Category;
-            row.Q<Label>("detail").text = string.IsNullOrEmpty(where) ? item.Id : $"{item.Id} · {where}";
+            row.Q<Label>("detail").text = where ?? string.Empty;
 
             // The dot always shows where the tool is, by the same rules as the status tabs.
             var dot = row.Q<VisualElement>("dot");

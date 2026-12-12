@@ -10,7 +10,7 @@ using UnityEngine.UIElements;
 namespace GP.UI.Screens
 {
     /// <summary>
-    /// One tool's page. Opened from the lists, or by holding the phone against the tool's beacon.
+    /// One tool's page. Opened from the lists, or by holding the phone against the tool's tag.
     /// Shows status, condition, holder, last user and the latest two technician notes.
     /// Technicians also get the note editor. The page follows changes made elsewhere (another phone,
     /// the dashboard) while it is open, so its buttons always match the tool as it is now.
@@ -93,7 +93,7 @@ namespace GP.UI.Screens
 
             if (argument is UnknownBeacon)
             {
-                ShowError("This beacon isn't linked to any tool yet. Ask your admin to register it.");
+                ShowError("This tag isn't linked to a tool. Ask your admin.");
                 return;
             }
             if (argument is BeaconLookupFailed failed)
@@ -110,7 +110,7 @@ namespace GP.UI.Screens
             if (_noteFor != equipmentId) _noteMessage.value = string.Empty;
             _noteFor = equipmentId;
 
-            _name.text = "Loading...";
+            _name.text = "Loading…";
             await LoadSafely(equipmentId, token, "Couldn't load this tool. Check your connection.");
             if (token != _loadToken) return;
 
@@ -152,7 +152,8 @@ namespace GP.UI.Screens
         // Nothing from the previous tool stays on screen while the next one loads.
         private void ShowEmpty()
         {
-            foreach (var label in new[] { _name, _holder, _lastUser, _location, _serial }) label.text = string.Empty;
+            _name.text = string.Empty;
+            foreach (var label in new[] { _holder, _lastUser, _location, _serial }) SetLine(label, null);
             Badges.Clear(_status);
             Badges.Clear(_condition);
             _notes.Clear();
@@ -193,9 +194,10 @@ namespace GP.UI.Screens
             _name.text = item.Name;
             Badges.SetStatus(_status, item);
             Badges.SetCondition(_condition, item.Condition);
-            _holder.text = item.IsIssued ? $"With: {(string.IsNullOrEmpty(item.HolderName) ? "someone" : item.HolderName)}" : "In storage";
-            _lastUser.text = $"Last user: {(string.IsNullOrEmpty(item.LastUserName) ? "nobody yet" : item.LastUserName)}";
-            _serial.text = $"ID: {item.Id} · Serial: {item.SerialNumber}";
+            // The status badge already says when it's on the shelf, so only a holder gets a line.
+            SetLine(_holder, item.IsIssued ? $"With {(string.IsNullOrEmpty(item.HolderName) ? "someone" : item.HolderName)}" : null);
+            SetLine(_lastUser, string.IsNullOrEmpty(item.LastUserName) ? null : $"Last used by {item.LastUserName}");
+            SetLine(_serial, string.IsNullOrEmpty(item.SerialNumber) ? null : $"Serial {item.SerialNumber}");
 
             // Guidance leads to the storage spot, which is the wrong place while someone has the tool.
             SetVisible(_track, EquipmentPolicy.CanTrack(item));
@@ -203,21 +205,25 @@ namespace GP.UI.Screens
             SetVisible(_return, EquipmentPolicy.CanReturn(item, user));
             SetVisible(_noteEditor, EquipmentPolicy.CanWriteConditionNote(user));
             SetVisible(_check, true);
-            // A redraw for someone else's change keeps a "damaged" box the technician just ticked.
+            // One box that changes the condition: "Damaged" on a working tool, "Mark repaired" on a
+            // damaged one. Left unticked, the note keeps the condition as it is.
+            _noteDamaged.label = item.Condition == EquipmentCondition.Damaged ? "Mark repaired" : "Damaged";
+            // A redraw for someone else's change keeps a box the technician just ticked.
             if (previous == null || previous.Id != item.Id || previous.Condition != item.Condition)
-                _noteDamaged.value = item.Condition == EquipmentCondition.Damaged;
+                _noteDamaged.value = false;
 
             // The tool itself is on screen now; a missing place or notes only cost their own line.
             try
             {
                 var location = await _services.Equipment.GetLocationAsync(item.LocationId);
                 if (token != _loadToken) return;
-                _location.text = location == null ? "Storage spot not set yet." : $"Kept at: {location.Name} ({location.Zone})";
+                SetLine(_location, location == null ? "No storage spot yet."
+                    : string.IsNullOrEmpty(location.Zone) ? location.Name : $"{location.Name} · {location.Zone}");
             }
             catch (Exception)
             {
                 if (token != _loadToken) return;
-                _location.text = "Couldn't load the storage spot.";
+                SetLine(_location, "Couldn't load the storage spot.");
             }
 
             try
@@ -256,7 +262,9 @@ namespace GP.UI.Screens
                 return;
             }
 
-            var condition = _noteDamaged.value ? EquipmentCondition.Damaged : EquipmentCondition.Good;
+            // Ticked changes the condition (damages a working tool, repairs a damaged one).
+            var damagedNow = _item?.Condition == EquipmentCondition.Damaged;
+            var condition = _noteDamaged.value != damagedNow ? EquipmentCondition.Damaged : EquipmentCondition.Good;
             RunAction(async () =>
             {
                 await _services.Equipment.AddConditionNoteAsync(_item.Id, _services.CurrentUser, condition, message);
@@ -305,6 +313,13 @@ namespace GP.UI.Screens
             _track.SetEnabled(enabled);
             _check.SetEnabled(enabled);
             _noteEditor.SetEnabled(enabled);
+        }
+
+        // A detail line shows only when it has something to say.
+        private static void SetLine(Label label, string text)
+        {
+            label.text = text ?? string.Empty;
+            SetVisible(label, !string.IsNullOrEmpty(text));
         }
 
         private void ShowError(string message)

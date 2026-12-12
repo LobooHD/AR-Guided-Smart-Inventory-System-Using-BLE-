@@ -91,7 +91,7 @@ namespace GP.Detection
                 var preloaded = _preload != null && _preload.isDone;
                 var asset = preloaded ? _preload.asset as ModelAsset : null;
                 if (asset == null) asset = Resources.Load<ModelAsset>(ResourcePath);
-                if (asset == null) return new NullToolDetector("The tool detector isn't in this build of the app.");
+                if (asset == null) return new NullToolDetector("Live view isn't available on this phone.");
                 var assetMs = clock.ElapsedMilliseconds;
                 var detector = new InferenceToolDetector(asset);
                 // Which of the three steps holds the frame up, to know what is worth moving (2026-12-12).
@@ -102,7 +102,7 @@ namespace GP.Detection
             catch (Exception e)
             {
                 Debug.LogException(e);
-                return new NullToolDetector("The tool detector couldn't start on this phone.");
+                return new NullToolDetector("Live view isn't available on this phone.");
             }
         }
 
@@ -185,7 +185,7 @@ namespace GP.Detection
         public float MainThreadMs { get; private set; }
 
         public bool IsAvailable => !_disposed;
-        public string Unavailable => _disposed ? "The tool detector was stopped." : null;
+        public string Unavailable => _disposed ? "Live view has stopped." : null;
         public bool Busy { get; private set; }
         public float LastMs { get; private set; }
 

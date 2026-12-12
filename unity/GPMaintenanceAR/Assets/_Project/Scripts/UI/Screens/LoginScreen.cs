@@ -45,7 +45,7 @@ namespace GP.UI.Screens
             _password.value = string.Empty;
             SetPasswordShown(false);
             ShowError(argument is SignedOutNotice
-                ? "You were signed out: your session ended or the account was switched off. Sign in again, or ask your admin."
+                ? "You've been signed out. Sign in again."
                 : null);
         }
 
@@ -107,7 +107,7 @@ namespace GP.UI.Screens
         {
             AuthFailure.InvalidCredentials => "That email and password don't match. Check them and try again.",
             AuthFailure.AccountDisabled => "This account is turned off. Ask your admin to turn it back on.",
-            AuthFailure.NoProfile => "Your account isn't set up in GP yet. Ask your admin to add you.",
+            AuthFailure.NoProfile => "Your account isn't set up yet. Ask your admin.",
             AuthFailure.TooManyAttempts => "Too many tries. Wait a few minutes, then try again.",
             AuthFailure.Network => "No connection. Move to better signal and try again.",
             _ => "Couldn't sign in. Try again.",

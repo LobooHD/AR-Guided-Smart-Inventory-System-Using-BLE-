@@ -87,17 +87,17 @@ namespace GP.Core.Domain
         public static string Explanation(MaintenanceCheck check)
         {
             if (check == null || check.Verdict == CheckVerdict.None)
-                return "The assistant on the workshop PC compares your photo with a photo of the tool in good condition. If it is not running, a technician still sees your photo on the dashboard.";
+                return "Your photo is compared with one of the tool in good condition. A technician sees it too.";
             switch (check.Verdict)
             {
                 case CheckVerdict.Good:
-                    return "The assistant saw nothing different from the photo of the tool in good condition.";
+                    return "Nothing looks different from the tool in good condition.";
                 case CheckVerdict.Attention:
-                    var saw = string.IsNullOrWhiteSpace(check.AiSaw) ? "something different from the photo of the tool in good condition" : check.AiSaw;
-                    return $"The assistant saw: {saw}. A technician has been asked to look at it. Its description can be wrong in detail.";
+                    var saw = string.IsNullOrWhiteSpace(check.AiSaw) ? "something unusual" : check.AiSaw;
+                    return $"Spotted: {saw}. A technician will take a look.";
                 default:
                     var why = string.IsNullOrWhiteSpace(check.AiSaw) ? string.Empty : $" ({check.AiSaw})";
-                    return $"The assistant could not decide{why}. A technician will look at your photo. If you can, take another with the whole tool in view.";
+                    return $"Couldn't tell{why}. A technician will look at your photo. If you can, take another with the whole tool in view.";
             }
         }
     }

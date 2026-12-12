@@ -8,6 +8,7 @@ namespace GP.Core.Navigation
     /// How a receiver position is worded on the phone. Confidence, age and staleness use the same
     /// words and limits as the dashboard's Tracking page (dashboard/src/tracking/position-text.ts),
     /// so the two never disagree; the doorway sentence is the phone's own, for someone walking in.
+    /// The words are for the person holding the phone: no receivers, beacons or signal numbers.
     /// </summary>
     public static class RoomPositionText
     {
@@ -45,7 +46,7 @@ namespace GP.Core.Navigation
         /// </summary>
         public static string Where(ToolPosition position, RoomPlan room, bool stale = false)
         {
-            if (position == null) return "Not placed by the receivers yet";
+            if (position == null) return "Locating…";
             var name = RoomName(position, room);
             if (room == null || position.Confidence < RoughlyFrom) return stale ? $"Last seen somewhere in {name}" : $"Somewhere in {name}";
 
@@ -59,7 +60,8 @@ namespace GP.Core.Navigation
         }
 
         /// <summary>
-        /// "Workshop · Sure · 4 receivers · 20 s ago", or why the position can't be trusted any more.
+        /// "Workshop · 20 s ago", or why the position can't be trusted any more. How sure the fix is
+        /// shows in <see cref="Where"/> already ("About 1.2 m..." or "Somewhere in...").
         /// <paramref name="offline"/>: the phone shows what it had cached, so an old time is the
         /// phone's doing, not the receivers'.
         /// </summary>
@@ -67,19 +69,12 @@ namespace GP.Core.Navigation
         {
             if (position == null)
                 return offline
-                    ? "The phone is offline, so it can't check where the receivers place this tool."
-                    : "The receivers haven't heard this tool's beacon. It may be outside the room, or its battery is flat.";
-            var name = RoomName(position, room);
-            if (offline) return $"The phone is offline: this is where the receivers placed it {Ago(position.At, nowUtc)}.";
+                    ? "You're offline. Reconnect to see where this tool is."
+                    : "Can't find this tool. It may be in another room, or its tag battery is flat.";
+            if (offline) return $"You're offline. Last seen {Ago(position.At, nowUtc)}.";
             if (IsStale(position, nowUtc))
-                return position.At.HasValue
-                    ? $"Last heard {Ago(position.At, nowUtc)}: the receivers may be off, or the tool has left {name}."
-                    : "Waiting for the receivers' first update.";
-            // A vague fix already says "somewhere in the room" above, and without the plan there is no confidence to show on it.
-            var parts = room != null && position.Confidence >= RoughlyFrom
-                ? new[] { name, ConfidenceWord(position.Confidence), Receivers(position.Receivers), Ago(position.At, nowUtc) }
-                : new[] { name, Receivers(position.Receivers), Ago(position.At, nowUtc) };
-            return string.Join(" · ", parts);
+                return position.At.HasValue ? $"Last seen {Ago(position.At, nowUtc)}." : "Locating…";
+            return $"{RoomName(position, room)} · {Ago(position.At, nowUtc)}";
         }
 
         /// <summary>
@@ -88,22 +83,19 @@ namespace GP.Core.Navigation
         /// </summary>
         public static string YouAre(ToolPosition you, ToolPosition tool, DateTime nowUtc)
         {
-            if (you == null) return "You're not on the map yet: the receivers haven't heard this phone.";
-            if (IsStale(you, nowUtc)) return $"You were last placed {Ago(you.At, nowUtc)}.";
-            if (you.Confidence < RoughlyFrom) return "You're somewhere in the room; the receivers can't say where yet.";
-            if (tool == null || IsStale(tool, nowUtc)) return "You're on the map; the tool isn't placed right now.";
-            // Placed, only not to a spot: the camera view still draws its circle, so "isn't placed" would be untrue.
-            if (tool.Confidence < RoughlyFrom) return "You're on the map; the receivers can't say where in the room the tool is yet.";
+            if (you == null) return "Finding you…";
+            if (IsStale(you, nowUtc)) return $"You were last seen {Ago(you.At, nowUtc)}.";
+            if (you.Confidence < RoughlyFrom) return "Finding you…";
+            // Not placed, or placed only to the room: there is no spot to measure to yet.
+            if (tool == null || IsStale(tool, nowUtc) || tool.Confidence < RoughlyFrom) return "Finding the tool…";
             if (tool.RoomId != you.RoomId) return "You're in another room from the tool.";
             var metres = (float)Math.Sqrt((you.X - tool.X) * (you.X - tool.X) + (you.Z - tool.Z) * (you.Z - tool.Z));
-            if (metres < 1.5f) return "You're right by it. Hold the phone next to the tool to confirm.";
+            if (metres < 1.5f) return "You're right by it.";
             return string.Format(CultureInfo.InvariantCulture, "You're about {0} m from it.", Metres(metres, you.Confidence >= SureFrom && tool.Confidence >= SureFrom));
         }
 
         private static string RoomName(ToolPosition position, RoomPlan room) =>
             room?.Name ?? (string.IsNullOrEmpty(position.RoomId) ? "the room" : position.RoomId);
-
-        private static string Receivers(int count) => count == 1 ? "1 receiver" : $"{count} receivers";
 
         // A sure fix to 0.1 m, a rough one to the half metre: "1.2" or "1.0".
         private static string Metres(float value, bool sure) =>

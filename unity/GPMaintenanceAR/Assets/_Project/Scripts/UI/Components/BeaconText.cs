@@ -21,17 +21,17 @@ namespace GP.UI.Components
             return $"About {Round(metres.Value)} m";
         }
 
-        /// <summary>Sentence for the Tracking screen: "About 2.5 m away (from the tool's beacon)".</summary>
+        /// <summary>Sentence for the Tracking screen: "About 2.5 m away".</summary>
         public static string Distance(BeaconReading? reading)
         {
-            if (!reading.HasValue) return "No signal from the tool's beacon yet";
+            if (!reading.HasValue) return "No signal yet";
             var r = reading.Value;
             if (r.Proximity == BeaconProximity.Immediate) return "Right next to you";
             var metres = r.Metres;
             if (!metres.HasValue) return string.Empty;
-            if (metres.Value < 1f) return "Less than 1 m away (from the tool's beacon)";
-            if (metres.Value > 10f) return "More than 10 m away (from the tool's beacon)";
-            return $"About {Round(metres.Value)} m away (from the tool's beacon)";
+            if (metres.Value < 1f) return "Less than 1 m away";
+            if (metres.Value > 10f) return "More than 10 m away";
+            return $"About {Round(metres.Value)} m away";
         }
 
         /// <summary>Big number for the signal meter: "3 m", "Under 1 m", "Here", or a dash without a signal.</summary>

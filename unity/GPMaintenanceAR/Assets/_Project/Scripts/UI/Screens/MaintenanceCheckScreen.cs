@@ -106,6 +106,8 @@ namespace GP.UI.Screens
             _preview.Add(_layer);
             _speed = new Label { pickingMode = PickingMode.Ignore };
             _speed.AddToClassList("gp-live-speed");
+            // The timings are for tuning the live view: development builds only.
+            if (!Debug.isDebugBuild) _speed.AddToClassList("gp-hidden");
             _layer.Add(_speed);
             _preview.RegisterCallback<GeometryChangedEvent>(e =>
             {
@@ -228,7 +230,7 @@ namespace GP.UI.Screens
             if (live == _live) return;
             if (live && !_services.ToolDetector.IsAvailable)
             {
-                ShowError(_services.ToolDetector.Unavailable ?? "The live view can't run on this phone.");
+                ShowError(_services.ToolDetector.Unavailable ?? "Live view isn't available on this phone.");
                 return;
             }
             _live = live;
@@ -307,7 +309,7 @@ namespace GP.UI.Screens
                 if (token != _run) return;
                 if (!granted)
                 {
-                    ShowError("The camera is needed to check the tool. Allow it in the phone's settings for this app.");
+                    ShowError("Allow camera access in Settings.");
                     return;
                 }
                 StartCamera(token);
@@ -321,7 +323,7 @@ namespace GP.UI.Screens
             var devices = WebCamTexture.devices;
             if (devices.Length == 0)
             {
-                ShowError("This phone has no camera the app can use.");
+                ShowError("This phone has no camera Shelfinder can use.");
                 return;
             }
             var name = devices[0].name;
@@ -405,7 +407,7 @@ namespace GP.UI.Screens
             {
                 // Tapped before the warm-up finished: finish it here, as fast as the frames allow.
                 detector.Prepare(urgent: true);
-                SetHint("Getting the live view ready...");
+                SetHint("Getting the live view ready…");
                 return;
             }
             // The same camera picture twice would be the same boxes for twice the GPU work.
@@ -426,7 +428,7 @@ namespace GP.UI.Screens
             _idlePaused = true;
             _smoother.Reset();
             ClearBoxes();
-            SetHint("Paused to save the battery. Tap the picture to go on.");
+            SetHint("Paused. Tap to resume.");
             Debug.Log("[live-perf] paused: nothing happened for a while");
         }
 
@@ -462,6 +464,7 @@ namespace GP.UI.Screens
         // "38 ms (6) · 416 px · 19/s": picture to boxes, of which the main thread; input side; results a second.
         private void ShowSpeed(float now)
         {
+            if (!Debug.isDebugBuild) return;
             _results++;
             if (now - _speedShownAt < 0.25f) return;
             var detector = _services.ToolDetector;
@@ -638,7 +641,7 @@ namespace GP.UI.Screens
             _watch?.Dispose();
             _watch = null;
             ShowCheck(null);
-            if (_live) _hint.text = "Sending the photo...";
+            if (_live) _hint.text = "Sending the photo…";
             try
             {
                 var checkId = await _services.Checks.SubmitAsync(_equipmentId, _services.CurrentUser, jpeg);

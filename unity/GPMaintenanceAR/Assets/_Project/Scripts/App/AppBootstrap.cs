@@ -42,7 +42,7 @@ namespace GP.App
                 var (auth, equipment, positions, checks) = await BackendFactory.CreateAsync();
                 if (auth == null)
                 {
-                    ShowFatal("GP couldn't start. Please reinstall or contact your admin.");
+                    ShowFatal("Shelfinder couldn't start. Reinstall the app or ask your admin.");
                     return;
                 }
 
@@ -65,7 +65,7 @@ namespace GP.App
             {
                 // An exception in async void Start would otherwise leave a blank screen.
                 Debug.LogException(e);
-                ShowFatal("GP couldn't start. Please restart the app or contact your admin.");
+                ShowFatal("Shelfinder couldn't start. Restart the app or ask your admin.");
                 return;
             }
 
@@ -108,7 +108,7 @@ namespace GP.App
 #if GP_INFERENCE
             return GP.Detection.InferenceToolDetector.Create();
 #else
-            return new GP.UI.Components.NullToolDetector("The live view isn't in this build of the app.");
+            return new GP.UI.Components.NullToolDetector("Live view isn't available on this phone.");
 #endif
         }
 
@@ -119,6 +119,8 @@ namespace GP.App
             // Screens stay clear of the camera cut-out and the gesture bar.
             GP.UI.Components.SafeArea.Apply(host);
             var router = new ScreenRouter(host);
+            // The safe-area strips are painted like the screens, except over the camera view.
+            router.Navigated += screen => GP.UI.Components.SafeArea.Paint(host, screen != ScreenId.ArFinder);
 
             var tracking = new TrackingScreen(services, layouts.equipmentRow);
 

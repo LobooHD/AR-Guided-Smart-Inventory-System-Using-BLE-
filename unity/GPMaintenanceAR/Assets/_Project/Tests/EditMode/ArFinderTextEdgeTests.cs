@@ -34,6 +34,9 @@ namespace GP.Core.Tests
                         Assert.That(s, Does.Not.Contain("Issue"));
                         Assert.That(s, Does.Not.Contain("Tool"), $"{status}/{issue}: '{s}' has a code word");
                         Assert.That(s, Does.Not.Contain("_"));
+                        // Plain words for the person holding the phone, not the hardware behind them.
+                        Assert.That(s, Does.Not.Contain("receiver").IgnoreCase, $"{status}/{issue}: '{s}'");
+                        Assert.That(s, Does.Not.Contain("beacon").IgnoreCase, $"{status}/{issue}: '{s}'");
                         if (s.Length > 0) Assert.AreEqual(s, s.Trim());
                     }
                     if (detail.Length > 0) Assert.That(detail, Does.EndWith("."), $"{status}/{issue}: '{detail}'");

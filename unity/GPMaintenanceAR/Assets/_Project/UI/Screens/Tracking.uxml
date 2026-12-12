@@ -3,55 +3,50 @@
     <ui:Template name="TabBar" src="TabBar.uxml" />
     <ui:VisualElement name="tracking" class="gp-screen">
 
-        <!-- 1. Pick a tool: search, live beacon signal per tool. -->
+        <!-- 1. Pick a tool: search, and each tool's live signal. -->
         <ui:VisualElement name="picker" class="gp-grow">
-            <ui:Label text="Find equipment" class="gp-title" style="margin-bottom: 4px;" />
-            <ui:Label text="Pick a tool to see where the room's receivers place it and its live beacon signal." class="gp-label--muted" style="margin-bottom: 24px;" />
+            <ui:Label text="Find a tool" class="gp-title" />
             <ui:VisualElement name="picker-scan" class="gp-state">
                 <ui:VisualElement class="gp-state-dot" />
                 <ui:Label name="picker-scan-text" class="gp-label--muted gp-grow" />
             </ui:VisualElement>
             <ui:TextField name="picker-search" label="Search" max-length="60" class="gp-input" />
-            <ui:Label name="picker-message" class="gp-label--error gp-hidden" style="margin-bottom: 12px;" />
-            <ui:ListView name="picker-list" fixed-item-height="136" selection-type="None" class="gp-list" />
+            <ui:Label name="picker-message" class="gp-label--error gp-hidden" style="margin-bottom: 18px;" />
+            <ui:ListView name="picker-list" fixed-item-height="180" selection-type="None" class="gp-list" />
         </ui:VisualElement>
 
-        <!-- 2. Tracking one tool: who/where it is, the room plan with its dot, its live beacon signal. -->
+        <!-- 2. Finding one tool: who/where it is, the room plan with its dot, its live signal. -->
         <ui:VisualElement name="finder" class="gp-grow gp-hidden">
-            <ui:ScrollView class="gp-grow" touch-scroll-type="Clamped">
-                <ui:Label text="TRACKING" class="gp-section-title" />
+            <ui:ScrollView class="gp-grow gp-scroll" touch-scroll-type="Clamped" vertical-scroller-visibility="Hidden">
+                <ui:Label text="Finding" class="gp-section-title" />
                 <ui:VisualElement class="gp-card">
                     <ui:Label name="finder-name" class="gp-finder-name" />
-                    <ui:Label name="finder-id" class="gp-label--muted" style="margin-top: 4px;" />
+                    <ui:Label name="finder-id" class="gp-label--muted" style="margin-top: 6px;" />
                     <ui:VisualElement class="gp-finder-badges">
                         <ui:Label name="finder-status" class="gp-badge" />
                         <ui:Label name="finder-condition" class="gp-badge" />
                     </ui:VisualElement>
-                    <ui:Label name="finder-location" class="gp-label--muted" style="margin-top: 12px;" />
+                    <ui:Label name="finder-location" class="gp-label--muted" style="margin-top: 18px;" />
                 </ui:VisualElement>
                 <ui:VisualElement name="finder-room" class="gp-card gp-hidden">
-                    <ui:Label text="IN THE ROOM" class="gp-section-title" />
+                    <ui:Label text="Location" class="gp-section-title" />
                     <ui:Label name="room-where" class="gp-label" />
-                    <ui:Label name="room-detail" class="gp-label--muted" style="margin-top: 4px;" />
+                    <ui:Label name="room-detail" class="gp-label--muted" style="margin-top: 6px;" />
                     <ui:VisualElement name="room-plan-slot" />
-                    <ui:Label name="room-you" class="gp-label gp-hidden" style="margin-top: 8px;" />
-                    <ui:Label text="The lime dot is the tool, the white one is you. A ring grows when the receivers are less sure; grey hasn't been updated lately." class="gp-label--muted" style="margin-top: 8px; font-size: 24px;" />
+                    <ui:Label name="room-you" class="gp-label gp-hidden" style="margin-top: 12px;" />
+                    <ui:Label text="● Tool   ○ You" class="gp-room-legend" />
                 </ui:VisualElement>
                 <ui:VisualElement name="finder-signal" class="gp-card gp-signal">
-                    <ui:Label text="BEACON SIGNAL" class="gp-section-title" />
+                    <ui:Label text="Signal" class="gp-section-title" />
                     <ui:Label name="signal-proximity" text="–" class="gp-signal-proximity" />
                     <ui:Label name="signal-distance" text="–" class="gp-signal-distance" />
                     <ui:VisualElement name="signal-track" class="gp-meter-track">
                         <ui:VisualElement name="signal-fill" class="gp-meter-fill" />
                     </ui:VisualElement>
-                    <ui:Label name="signal-rssi" class="gp-signal-rssi" />
-                </ui:VisualElement>
-                <ui:VisualElement name="finder-scan" class="gp-state">
-                    <ui:VisualElement class="gp-state-dot" />
-                    <ui:Label name="finder-scan-text" class="gp-label--muted gp-grow" />
+                    <ui:Label name="signal-hint" class="gp-signal-hint gp-hidden" />
                 </ui:VisualElement>
                 <ui:Label name="finder-guidance" class="gp-label--muted" />
-                <ui:Label name="finder-message" class="gp-label--error gp-hidden" style="margin-top: 12px;" />
+                <ui:Label name="finder-message" class="gp-label--error gp-hidden" style="margin-top: 18px;" />
             </ui:ScrollView>
             <ui:VisualElement class="gp-actions">
                 <ui:Button name="find-with-camera" text="Find with camera" class="gp-button gp-button--primary gp-hidden" />

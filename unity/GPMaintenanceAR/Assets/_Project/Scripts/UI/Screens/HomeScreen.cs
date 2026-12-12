@@ -9,15 +9,17 @@ using UnityEngine.UIElements;
 namespace GP.UI.Screens
 {
     /// <summary>
-    /// Home: who you are, the inventory numbers (same rules as the Equipment tabs and the
-    /// dashboard), the tools you have out (only when you have some), and the tools whose beacons are
-    /// heard nearby. When the phone can't read beacons, that section is one line saying why.
+    /// Home: a greeting with a round profile button (who is signed in, and Sign out), the
+    /// inventory numbers (same rules as the Equipment tabs and the dashboard), the tools you have
+    /// out (only when you have some), and the tools nearby. When the phone can't find tools, that
+    /// section is one line saying why.
     /// </summary>
     public sealed class HomeScreen : ScreenController
     {
         private readonly ScreenServices _services;
-        private Label _greeting, _role, _summary, _scanHint, _myTitle;
-        private VisualElement _scanState, _nearby, _myEquipment, _myList;
+        private Label _greeting, _role, _profileName, _summary, _scanHint;
+        private Button _avatar;
+        private VisualElement _profile, _scanState, _nearby, _myEquipment, _myList;
         private readonly Dictionary<StatusTab, Label> _counts = new Dictionary<StatusTab, Label>();
         private IDisposable _watch;
         private IReadOnlyList<Equipment> _items = Array.Empty<Equipment>();
@@ -33,18 +35,22 @@ namespace GP.UI.Screens
         {
             _greeting = Q<Label>("greeting");
             _role = Q<Label>("role");
+            _profileName = Q<Label>("profile-name");
+            _profile = Q<VisualElement>("profile");
+            _avatar = Q<Button>("avatar");
             _summary = Q<Label>("summary");
             _scanState = Q<VisualElement>("scan-state");
             _scanHint = Q<Label>("scan-hint");
             _nearby = Q<VisualElement>("nearby");
             _myEquipment = Q<VisualElement>("my-equipment");
-            _myTitle = Q<Label>("my-title");
             _myList = Q<VisualElement>("my-list");
             foreach (var tab in new[] { StatusTab.All, StatusTab.Active, StatusTab.Idle, StatusTab.Maintenance })
             {
                 var label = Q<Label>($"count-{tab.ToString().ToLowerInvariant()}");
                 if (label != null) _counts[tab] = label;
             }
+            _avatar.focusable = false;
+            _avatar.clicked += () => SetVisible(_profile, _profile.ClassListContains("gp-hidden"));
             Q<Button>("sign-out").clicked += SignOut;
             TabBar.Bind(Root, Router, ScreenId.Home);
 
@@ -58,8 +64,12 @@ namespace GP.UI.Screens
         public override void OnShow(object argument)
         {
             var user = _services.CurrentUser;
-            _greeting.text = user == null ? "Hello" : $"Hello, {user.DisplayName}";
-            _role.text = user == null ? string.Empty : $"{user.Role} · {user.EmployeeId}";
+            var firstName = FirstName(user?.DisplayName);
+            _greeting.text = firstName.Length == 0 ? "Hi" : $"Hi, {firstName}";
+            _avatar.text = Initials(user?.DisplayName);
+            _profileName.text = user?.DisplayName ?? string.Empty;
+            _role.text = user == null ? string.Empty : string.IsNullOrEmpty(user.EmployeeId) ? user.Role.ToString() : $"{user.Role} · {user.EmployeeId}";
+            SetVisible(_profile, false);
             _shownNearby = null;
             _services.Nearby.Changed += ShowNearby;
             ShowNearby();
@@ -109,17 +119,16 @@ namespace GP.UI.Screens
             SetVisible(_myEquipment, mine.Count > 0);
             _myList.Clear();
             if (mine.Count == 0) return;
-            _myTitle.text = $"MY ACTIVE EQUIPMENT · {mine.Count}";
             foreach (var item in mine)
             {
                 var status = new Label(EquipmentTabs.IsDamaged(item) ? "In use · damaged" : "In use");
                 status.AddToClassList("gp-badge");
                 status.AddToClassList(EquipmentTabs.IsDamaged(item) ? "gp-badge--damaged" : "gp-badge--issued");
-                _myList.Add(Row(item, item.Id, status, "gp-row-dot--issued"));
+                _myList.Add(Row(item, item.Category, status, "gp-row-dot--issued"));
             }
         }
 
-        // Only beacons that belong to a tool are listed; a beacon nobody registered means nothing here.
+        // Only tags that belong to a tool are listed; a tag nobody registered means nothing here.
         private void ShowNearby()
         {
             var canScan = ScanState.CanScan(_services.Beacons);
@@ -155,7 +164,7 @@ namespace GP.UI.Screens
                 var distance = new Label(row.Distance);
                 distance.AddToClassList("gp-badge");
                 distance.AddToClassList("gp-badge--available");
-                _nearby.Add(Row(row.Item, row.Item.Id, distance, DotClass(row.Item)));
+                _nearby.Add(Row(row.Item, row.Item.Category, distance, DotClass(row.Item)));
             }
             SetVisible(_nearby, rows.Count > 0);
         }
@@ -175,10 +184,13 @@ namespace GP.UI.Screens
             text.style.overflow = Overflow.Hidden;
             var name = new Label(item.Name);
             name.AddToClassList("gp-label");
-            var sub = new Label(detail);
-            sub.AddToClassList("gp-label--muted");
             text.Add(name);
-            text.Add(sub);
+            if (!string.IsNullOrEmpty(detail))
+            {
+                var sub = new Label(detail);
+                sub.AddToClassList("gp-label--muted");
+                text.Add(sub);
+            }
             row.Add(dot);
             row.Add(text);
             row.Add(trailing);
@@ -187,8 +199,24 @@ namespace GP.UI.Screens
             return row;
         }
 
+        private static string FirstName(string displayName)
+        {
+            var parts = (displayName ?? string.Empty).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            return parts.Length == 0 ? string.Empty : parts[0];
+        }
+
+        // "Employee One" -> "EO"; one name -> its first letter; no name -> "?".
+        private static string Initials(string displayName)
+        {
+            var parts = (displayName ?? string.Empty).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 0) return "?";
+            var first = char.ToUpperInvariant(parts[0][0]).ToString();
+            return parts.Length == 1 ? first : first + char.ToUpperInvariant(parts[parts.Length - 1][0]);
+        }
+
         private void SignOut()
         {
+            SetVisible(_profile, false);
             _services.Session.SignOut();
             _services.CurrentUser = null;
             Router.Navigate(ScreenId.Login, clearHistory: true);

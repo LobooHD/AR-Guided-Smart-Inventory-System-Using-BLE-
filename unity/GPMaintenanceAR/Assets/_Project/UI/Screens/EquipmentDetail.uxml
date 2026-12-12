@@ -2,7 +2,7 @@
     <ui:Style src="../Theme/Theme.uss" />
     <ui:VisualElement name="equipment-detail" class="gp-screen">
         <ui:Button name="back" text="Back" class="gp-button" style="align-self: flex-start;" />
-        <ui:ScrollView class="gp-grow" touch-scroll-type="Clamped">
+        <ui:ScrollView class="gp-grow gp-scroll" touch-scroll-type="Clamped" vertical-scroller-visibility="Hidden">
             <ui:Label name="name" class="gp-title" />
             <ui:VisualElement class="gp-card">
                 <ui:VisualElement class="gp-row">
@@ -19,22 +19,21 @@
                 <ui:Label name="serial" class="gp-label--muted" />
             </ui:VisualElement>
             <ui:VisualElement class="gp-card">
-                <ui:Label text="Maintenance notes" class="gp-label" style="-unity-font-style: bold; margin-bottom: 12px;" />
+                <ui:Label text="Notes" class="gp-section-title" />
                 <ui:VisualElement name="notes" />
                 <ui:Label name="no-notes" text="No notes yet." class="gp-label--muted gp-hidden" />
             </ui:VisualElement>
             <ui:VisualElement name="note-editor" class="gp-card gp-hidden">
-                <ui:Label text="Add a maintenance note" class="gp-label" style="-unity-font-style: bold;" />
-                <ui:Label text="Tick to report damage (the tool moves to Maintenance). Untick on a damaged tool to mark it repaired. Leave it as it is for a general note." class="gp-label--muted" />
-                <ui:Toggle name="note-damaged" label="Tool is damaged" class="gp-toggle" />
+                <ui:Label text="Add a note" class="gp-section-title" />
+                <ui:Toggle name="note-damaged" label="Damaged" class="gp-toggle" />
                 <ui:TextField name="note-message" multiline="true" max-length="500" class="gp-input" />
                 <ui:Button name="note-save" text="Save note" class="gp-button" />
             </ui:VisualElement>
             <ui:Label name="error" class="gp-label--error gp-hidden" />
         </ui:ScrollView>
-        <ui:Button name="issue" text="Issue to me" class="gp-button gp-button--primary gp-hidden" />
-        <ui:Button name="return" text="Return tool" class="gp-button gp-hidden" />
+        <ui:Button name="issue" text="Borrow" class="gp-button gp-button--primary gp-hidden" />
+        <ui:Button name="return" text="Return" class="gp-button gp-hidden" />
         <ui:Button name="track" text="Find" class="gp-button" />
-        <ui:Button name="check" text="Check condition" class="gp-button" />
+        <ui:Button name="check" text="Check with camera" class="gp-button" />
     </ui:VisualElement>
 </ui:UXML>

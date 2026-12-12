@@ -4,7 +4,7 @@ using UnityEngine.UIElements;
 namespace GP.UI.Components
 {
     /// <summary>
-    /// Whether this phone can listen for tool beacons right now, worded for a one-line status with a
+    /// Whether this phone can find tools nearby right now, worded for a one-line status with a
     /// coloured dot (.gp-state). Read from the real scanner every time; nothing is assumed.
     /// </summary>
     public static class ScanState
@@ -13,17 +13,17 @@ namespace GP.UI.Components
 
         public static (string Text, Level Level) Describe(IBeaconScanner beacons, int heard)
         {
-            if (beacons == null || !beacons.IsSupported) return ("This phone has no Bluetooth LE, so beacons can't be read here.", Level.Off);
-            if (!beacons.IsEnabled) return ("Bluetooth is off. Turn it on in the phone's Settings to read beacons.", Level.Off);
-            if (!beacons.HasPermission) return ("Allow Bluetooth and location for Shelfinder in the phone's Settings to read beacons.", Level.Warning);
+            if (beacons == null || !beacons.IsSupported) return ("This phone can't detect tools.", Level.Off);
+            if (!beacons.IsEnabled) return ("Bluetooth is off. Turn it on in Settings.", Level.Off);
+            if (!beacons.HasPermission) return ("Allow Bluetooth and Location for Shelfinder in Settings.", Level.Warning);
             // Android hands over no scan results at all while Location is off, so without this the
             // screen said "listening" and simply never heard anything.
-            if (!beacons.IsLocationOn) return ("Location is off. Turn it on in the phone's quick settings to read beacons.", Level.Off);
-            if (heard == 0) return ("Bluetooth on · listening, no tool beacons heard yet", Level.Ok);
-            return ($"Bluetooth on · {heard} tool beacon{(heard == 1 ? "" : "s")} heard nearby", Level.Ok);
+            if (!beacons.IsLocationOn) return ("Location is off. Turn it on in Settings.", Level.Off);
+            if (heard == 0) return ("No tools nearby", Level.Ok);
+            return ($"{heard} tool{(heard == 1 ? "" : "s")} nearby", Level.Ok);
         }
 
-        /// <summary>True when the scanner can actually hear beacons (supported, on, allowed, location on).</summary>
+        /// <summary>True when the scanner can actually hear tool tags (supported, on, allowed, location on).</summary>
         public static bool CanScan(IBeaconScanner beacons) =>
             beacons != null && beacons.IsSupported && beacons.IsEnabled && beacons.HasPermission && beacons.IsLocationOn;
 

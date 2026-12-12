@@ -17,7 +17,7 @@ namespace GP.UI
         {
             // Loaded the first time the live view is opened, not at start-up: the model is a few MB on the GPU.
             _toolDetector = new Lazy<IToolDetector>(() =>
-                toolDetector?.Invoke() ?? new NullToolDetector("The live view isn't in this build of the app."));
+                toolDetector?.Invoke() ?? new NullToolDetector("Live view isn't available on this phone."));
             Checks = checks;
             RequestCamera = requestCamera;
             Session = session;

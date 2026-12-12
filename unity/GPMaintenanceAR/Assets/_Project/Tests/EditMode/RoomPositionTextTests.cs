@@ -44,10 +44,10 @@ namespace GP.Core.Tests
         }
 
         [Test]
-        public void AFreshPositionSaysRoomConfidenceAndAge()
+        public void AFreshPositionSaysRoomAndAge()
         {
-            Assert.AreEqual("Workshop · Sure · 4 receivers · 20 s ago", RoomPositionText.Detail(At(1f, 1f, 0.8f, Now.AddSeconds(-20)), Workshop, Now));
-            Assert.AreEqual("Workshop · Roughly · 4 receivers · just now", RoomPositionText.Detail(At(1f, 1f, 0.5f, Now.AddSeconds(-3)), Workshop, Now));
+            Assert.AreEqual("Workshop · 20 s ago", RoomPositionText.Detail(At(1f, 1f, 0.8f, Now.AddSeconds(-20)), Workshop, Now));
+            Assert.AreEqual("Workshop · just now", RoomPositionText.Detail(At(1f, 1f, 0.5f, Now.AddSeconds(-3)), Workshop, Now));
         }
 
         [Test]
@@ -55,7 +55,7 @@ namespace GP.Core.Tests
         {
             var old = At(1f, 1f, 0.8f, Now.AddMinutes(-5));
             Assert.IsTrue(RoomPositionText.IsStale(old, Now));
-            StringAssert.StartsWith("Last heard 5 min ago", RoomPositionText.Detail(old, Workshop, Now));
+            Assert.AreEqual("Last seen 5 min ago.", RoomPositionText.Detail(old, Workshop, Now));
         }
 
         [Test]
@@ -100,7 +100,7 @@ namespace GP.Core.Tests
         [Test]
         public void AVagueFixDoesNotSayItTwice()
         {
-            Assert.AreEqual("Workshop · 3 receivers · just now",
+            Assert.AreEqual("Workshop · just now",
                 RoomPositionText.Detail(new ToolPosition("b", "workshop", 1f, 1f, 0.1f, 3, Now), Workshop, Now));
         }
 
@@ -109,14 +109,14 @@ namespace GP.Core.Tests
         {
             var noRoomId = new ToolPosition("b", null, 1f, 1f, 0.9f, 4, Now);
             Assert.AreEqual("Somewhere in the room", RoomPositionText.Where(noRoomId, null));
-            Assert.AreEqual("the room · 4 receivers · just now", RoomPositionText.Detail(noRoomId, null, Now));
+            Assert.AreEqual("the room · just now", RoomPositionText.Detail(noRoomId, null, Now));
         }
 
         [Test]
         public void OfflineTheOldTimeIsThePhonesDoing()
         {
-            StringAssert.StartsWith("The phone is offline", RoomPositionText.Detail(At(1f, 1f, 0.8f, Now.AddMinutes(-5)), Workshop, Now, offline: true));
-            StringAssert.StartsWith("The phone is offline", RoomPositionText.Detail(null, Workshop, Now, offline: true));
+            Assert.AreEqual("You're offline. Last seen 5 min ago.", RoomPositionText.Detail(At(1f, 1f, 0.8f, Now.AddMinutes(-5)), Workshop, Now, offline: true));
+            StringAssert.StartsWith("You're offline", RoomPositionText.Detail(null, Workshop, Now, offline: true));
         }
 
         [Test]
@@ -135,19 +135,39 @@ namespace GP.Core.Tests
         public void ThePersonIsToldWhenTheLineCantBeDrawn()
         {
             var tool = At(1.5f, 1.4f, 0.9f, Now);
-            StringAssert.StartsWith("You're not on the map yet", RoomPositionText.YouAre(null, tool, Now));
-            StringAssert.StartsWith("You were last placed 5 min ago", RoomPositionText.YouAre(new ToolPosition("b", "workshop", 1f, 1f, 0.9f, 4, Now.AddMinutes(-5)), tool, Now));
-            StringAssert.StartsWith("You're somewhere in the room", RoomPositionText.YouAre(new ToolPosition("b", "workshop", 1f, 1f, 0.1f, 4, Now), tool, Now));
-            StringAssert.StartsWith("You're on the map; the tool isn't placed", RoomPositionText.YouAre(new ToolPosition("b", "workshop", 1f, 1f, 0.9f, 4, Now), null, Now));
-            StringAssert.StartsWith("You're on the map; the receivers can't say where in the room the tool is", RoomPositionText.YouAre(new ToolPosition("b", "workshop", 1f, 1f, 0.9f, 4, Now), new ToolPosition("t", "workshop", 2f, 2f, 0.2f, 4, Now), Now));
+            Assert.AreEqual("Finding you…", RoomPositionText.YouAre(null, tool, Now));
+            StringAssert.StartsWith("You were last seen 5 min ago", RoomPositionText.YouAre(new ToolPosition("b", "workshop", 1f, 1f, 0.9f, 4, Now.AddMinutes(-5)), tool, Now));
+            Assert.AreEqual("Finding you…", RoomPositionText.YouAre(new ToolPosition("b", "workshop", 1f, 1f, 0.1f, 4, Now), tool, Now));
+            Assert.AreEqual("Finding the tool…", RoomPositionText.YouAre(new ToolPosition("b", "workshop", 1f, 1f, 0.9f, 4, Now), null, Now));
+            Assert.AreEqual("Finding the tool…", RoomPositionText.YouAre(new ToolPosition("b", "workshop", 1f, 1f, 0.9f, 4, Now), new ToolPosition("t", "workshop", 2f, 2f, 0.2f, 4, Now), Now));
             StringAssert.StartsWith("You're in another room", RoomPositionText.YouAre(new ToolPosition("b", "yard", 1f, 1f, 0.9f, 4, Now), tool, Now));
         }
 
         [Test]
-        public void NoPositionSaysTheReceiversHaventHeardIt()
+        public void NoPositionSaysTheToolCantBeFound()
         {
-            Assert.AreEqual("Not placed by the receivers yet", RoomPositionText.Where(null, Workshop));
-            StringAssert.StartsWith("The receivers haven't heard", RoomPositionText.Detail(null, Workshop, Now));
+            Assert.AreEqual("Locating…", RoomPositionText.Where(null, Workshop));
+            StringAssert.StartsWith("Can't find this tool", RoomPositionText.Detail(null, Workshop, Now));
+        }
+
+        [Test]
+        public void NothingTheUserReadsNamesTheHardware()
+        {
+            var tool = At(1.5f, 1.4f, 0.9f, Now);
+            var lines = new[]
+            {
+                RoomPositionText.Where(null, Workshop),
+                RoomPositionText.Detail(null, Workshop, Now),
+                RoomPositionText.Detail(null, Workshop, Now, offline: true),
+                RoomPositionText.Detail(tool, Workshop, Now),
+                RoomPositionText.Detail(At(1f, 1f, 0.8f, Now.AddMinutes(-5)), Workshop, Now),
+                RoomPositionText.Detail(At(1f, 1f, 0.8f, null), Workshop, Now),
+                RoomPositionText.YouAre(null, tool, Now),
+                RoomPositionText.YouAre(new ToolPosition("b", "workshop", 1f, 1f, 0.9f, 4, Now), null, Now),
+            };
+            foreach (var line in lines)
+                foreach (var word in new[] { "receiver", "beacon", "dBm", "Bluetooth LE" })
+                    Assert.That(line, Does.Not.Contain(word).IgnoreCase, line);
         }
     }
 }
