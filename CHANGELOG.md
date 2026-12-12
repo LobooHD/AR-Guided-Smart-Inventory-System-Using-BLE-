@@ -16,6 +16,9 @@ on a tool's page the beacon's signal finishes the last metre.
 (supersedes ADR 0002).
 
 ### Added
+- Research note `docs/research/2026-12-12-drill-detector-v1.md`: first drill detector (YOLO26n).
+  In places it never saw it finds 72 of 92 drills at confidence 0.25, all misses in one cluttered
+  place; no false box on no-drill photos; 5 ms per image on the PC. Not yet exported for the phone.
 - Research note `docs/research/2026-12-12-drill-photos-and-damage-check.md`: the two drill photo
   batches (779 photos) and the damage check on the first: 271 of 273 damaged flagged with a
   reference photo, no good photo flagged; naming the faults made it worse.
