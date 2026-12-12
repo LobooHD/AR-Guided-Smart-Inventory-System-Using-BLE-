@@ -16,6 +16,10 @@ on a tool's page the beacon's signal finishes the last metre.
 (supersedes ADR 0002).
 
 ### Added
+- `npm run add-tool:signed-in -- eq-power-drill` (in `firebase/`): adds one tool from the data file
+  to a real project by signing in as an admin (email and password typed in the terminal, nothing
+  stored), for a PC with no service account. The rules check the write; a tool or place that exists
+  is left alone. Tried on the emulators: admin adds, second run changes nothing, technician refused.
 - Research note `docs/research/2026-12-12-maintenance-check-first-run.md`: the maintenance check
   with the real model on the emulators labelled all 30 drill photos right (10 good as good, 20
   damaged as needs a look), median 1.8 s per check. Same desk and camera as the reference, so an
