@@ -307,6 +307,8 @@ on a tool's page the beacon's signal finishes the last metre.
   `tags/{chipId}`, the `nfcTagId` field and the dashboard's chip line.
 
 ### Fixed
+- An Arabic question whose draft answer is sent back by the fact check is asked again for an
+  Arabic answer (real-model run 10, #21: an Arabic how-to got an English reply).
 - CI: the Android plugin job could not start (`gradlew` was not marked executable), and the
   dashboard job failed its dependency audit (`cross-spawn` and `minimatch`, development tools
   only). `gradlew` is executable now and the dashboard's lock file is updated; no dashboard code
