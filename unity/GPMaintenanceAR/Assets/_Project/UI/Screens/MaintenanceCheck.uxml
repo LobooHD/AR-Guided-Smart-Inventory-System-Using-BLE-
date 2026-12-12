@@ -7,7 +7,7 @@
             <ui:Label name="tool" class="gp-label" />
             <ui:VisualElement name="mode" class="gp-mode-switch">
                 <ui:Button name="mode-photo" text="Photo" class="gp-button gp-button--selected" />
-                <ui:Button name="mode-live" text="Live" class="gp-button" />
+                <ui:Button name="mode-live" text="Live" class="gp-button gp-mode-last" />
             </ui:VisualElement>
             <ui:Label name="hint" text="Hold the phone so the whole tool is in view, on a plain surface with good light." class="gp-label--muted" />
             <ui:VisualElement name="preview" class="gp-card" style="padding: 0; overflow: hidden; background-color: rgb(0, 0, 0);" />

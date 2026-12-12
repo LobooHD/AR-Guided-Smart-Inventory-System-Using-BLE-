@@ -389,7 +389,7 @@
 
 .gp-mode-switch { flex-direction: row; margin-top: var(--gp-space-sm); margin-bottom: var(--gp-space-sm); }
 .gp-mode-switch > .gp-button { flex-grow: 1; flex-basis: 0; margin-left: 0; margin-right: var(--gp-space-sm); }
-.gp-mode-switch > .gp-button:last-child { margin-right: 0; }
+.gp-mode-switch > .gp-mode-last { margin-right: 0; }
 .gp-button--selected, .gp-button--selected:hover, .gp-button--selected:focus { background-color: var(--gp-color-selected); border-color: var(--gp-color-selected); color: var(--gp-color-selected-ink); -unity-font-style: bold; }
 .gp-live-layer { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
 .gp-live-box { position: absolute; border-width: 6px; border-color: var(--gp-color-success); border-radius: 12px; }
